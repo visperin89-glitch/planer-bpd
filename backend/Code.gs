@@ -170,10 +170,14 @@ function doPost(e) {
     var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     var body = JSON.parse(raw);
 
-    // Обробка вхідних повідомлень від Telegram Webhook
+    // Обробка вхідних повідомлень від Telegram Webhook (HtmlService повертає HTTP 200 без 302-редіректу)
     if (body && (body.message || body.callback_query)) {
-      handleTelegramWebhook_(body);
-      return jsonResponse_({ ok: true });
+      try {
+        handleTelegramWebhook_(body);
+      } catch (tgErr) {
+        Logger.log('Telegram webhook error: ' + tgErr.message);
+      }
+      return HtmlService.createHtmlOutput('OK');
     }
 
     lock.waitLock(15000);
@@ -287,6 +291,7 @@ function sendTelegramMessage(chatId, text) {
   if (!chatId || !text) return false;
   var token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
   if (!token) return false;
+  token = String(token).trim();
 
   var url = 'https://api.telegram.org/bot' + token + '/sendMessage';
   var payload = {
@@ -334,34 +339,45 @@ function notifyOnCreate_(sheetName, record) {
   }
 }
 
+function bindTelegramByEmail_(chatId, emailArg, staffRows) {
+  var email = String(emailArg || '').trim().toLowerCase();
+  for (var i = 0; i < staffRows.length; i++) {
+    if (String(staffRows[i].email).trim().toLowerCase() === email) {
+      staffRows[i].telegram_chat_id = chatId;
+      updateRowObject_('Staff', staffRows[i]);
+      sendTelegramMessage(chatId, 'Профіль <b>' + escapeTg_(staffRows[i].full_name) + '</b> успішно підключено до сповіщень планера БПД!\nДоступна команда: /today');
+      return;
+    }
+  }
+  sendTelegramMessage(chatId, 'Працівника з email <code>' + escapeTg_(email) + '</code> не знайдено у штатному розписі.');
+}
+
 function handleTelegramWebhook_(update) {
   var msg = update.message;
   if (!msg || !msg.chat || !msg.text) return;
 
   var chatId = String(msg.chat.id);
   var text = String(msg.text).trim();
+  var cmd = text.split(/\s+/)[0].split('@')[0].toLowerCase();
   var staffRows = readSheetObjects_('Staff');
 
-  if (text.indexOf('/start') === 0) {
+  if (cmd === '/start') {
     var parts = text.split(/\s+/);
     if (parts.length > 1) {
-      var emailArg = parts[1].toLowerCase();
-      for (var i = 0; i < staffRows.length; i++) {
-        if (String(staffRows[i].email).toLowerCase() === emailArg) {
-          staffRows[i].telegram_chat_id = chatId;
-          updateRowObject_('Staff', staffRows[i]);
-          sendTelegramMessage(chatId, 'Профіль <b>' + escapeTg_(staffRows[i].full_name) + '</b> успішно підключено до сповіщень планера БПД!');
-          return;
-        }
-      }
-      sendTelegramMessage(chatId, 'Працівника з email <code>' + escapeTg_(emailArg) + '</code> не знайдено у штатному розписі.');
+      bindTelegramByEmail_(chatId, parts[1], staffRows);
       return;
     }
-    sendTelegramMessage(chatId, 'Вітаємо у боті <b>Одеського відділу БПД</b>!\nВаш Chat ID: <code>' + chatId + '</code>\nДля автоматичної прив\'язки надішліть: <code>/start ваш_email@legalaid.od.ua</code>\nДоступна команда: /today');
+    sendTelegramMessage(chatId, 'Вітаємо у боті <b>Одеського відділу БПД</b>!\nВаш Chat ID: <code>' + chatId + '</code>\nДля автоматичної прив\'язки надішліть свій службовий email (наприклад, <code>ihor.turovskyi@legalaid.od.ua</code>) або команду <code>/start ваш_email@legalaid.od.ua</code>.\nДоступна команда: /today');
     return;
   }
 
-  if (text === '/today') {
+  // Підтримка прямої відправки email без /start
+  if (text.indexOf('@') !== -1 && text.indexOf(' ') === -1) {
+    bindTelegramByEmail_(chatId, text, staffRows);
+    return;
+  }
+
+  if (cmd === '/today') {
     var user = null;
     for (var j = 0; j < staffRows.length; j++) {
       if (String(staffRows[j].telegram_chat_id) === chatId) {
@@ -370,11 +386,14 @@ function handleTelegramWebhook_(update) {
       }
     }
     if (!user) {
-      sendTelegramMessage(chatId, 'Ваш Chat ID (<code>' + chatId + '</code>) ще не прив\'язано. Виконайте <code>/start email</code>.');
+      sendTelegramMessage(chatId, 'Ваш Chat ID (<code>' + chatId + '</code>) ще не прив\'язано. Надішліть свій службовий email або виконайте <code>/start email</code>.');
       return;
     }
     sendPersonalDigest_(user);
+    return;
   }
+
+  sendTelegramMessage(chatId, 'Доступні команди:\n• <code>/start ваш_email@legalaid.od.ua</code> — прив\'язка профілю\n• /today — план завдань та клієнтів на сьогодні');
 }
 
 /**

@@ -10,9 +10,10 @@ var SHEET_SCHEMAS = {
   Staff: ['id', 'full_name', 'position', 'bureau_id', 'email', 'phone', 'role', 'telegram_chat_id', 'is_active'],
   Tasks: ['id', 'created_at', 'author_id', 'bureau_id', 'assignee_id', 'title', 'description', 'priority', 'deadline', 'status', 'report_text', 'closed_at'],
   Directives: ['id', 'created_at', 'initiator', 'askod_ref', 'summary', 'bureau_id', 'assignee_id', 'intermediate_date', 'deadline', 'status', 'result_text'],
-  Appointments: ['id', 'ticket_number', 'bureau_id', 'staff_id', 'visit_date', 'visit_time', 'duration_min', 'client_name', 'client_phone', 'is_repeat', 'status', 'created_by'],
+  Appointments: ['id', 'ticket_number', 'bureau_id', 'staff_id', 'visit_date', 'visit_time', 'duration_min', 'client_name', 'client_phone', 'internal_note', 'is_repeat', 'status', 'created_by'],
   Availability: ['id', 'staff_id', 'date', 'status', 'note', 'time_from', 'time_to'],
-  RecurringTemplates: ['id', 'title', 'description', 'frequency', 'day_trigger', 'target_bureau_ids', 'is_active']
+  RecurringTemplates: ['id', 'title', 'description', 'frequency', 'day_trigger', 'target_bureau_ids', 'is_active'],
+  AuditLog: ['id', 'created_at', 'actor_id', 'actor_name', 'actor_email', 'action', 'entity', 'entity_id', 'summary']
 };
 
 var BLOCKING_STATUSES = ['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом', 'Правопросвітництво'];
@@ -97,12 +98,8 @@ function setupDatabase() {
 }
 
 /**
- * Автоматичне створення щоденних часових тригерів:
- * 07:00 — processRecurringTasks()
- * 09:00, 12:00, 15:00 — dailyMorningDigest()
- *
- * Telegram Webhook (/start і /today) приймає миттєвий Cloudflare Worker `planer-bpd-tg`
- * (pollTelegramUpdates() залишено нижче лише як резервний ручний інструмент).
+ * Видалення старих часових тригерів GAS, оскільки весь розклад, нагадування та Telegram-бот
+ * тепер обслуговуються миттєвим Cloudflare Worker `planer-bpd-tg` (Cron кожні 15 хв + Webhook).
  */
 function setupTriggers() {
   var triggers = ScriptApp.getProjectTriggers();
@@ -111,22 +108,6 @@ function setupTriggers() {
     if (fn === 'processRecurringTasks' || fn === 'dailyMorningDigest' || fn === 'pollTelegramUpdates') {
       ScriptApp.deleteTrigger(tr);
     }
-  });
-
-  ScriptApp.newTrigger('processRecurringTasks')
-    .timeBased()
-    .everyDays(1)
-    .atHour(7)
-    .nearMinute(0)
-    .create();
-
-  [9, 12, 15].forEach(function (hour) {
-    ScriptApp.newTrigger('dailyMorningDigest')
-      .timeBased()
-      .everyDays(1)
-      .atHour(hour)
-      .nearMinute(0)
-      .create();
   });
 }
 
@@ -188,9 +169,46 @@ function setTelegramWebhook(webAppUrl, secretToken) {
 
 // ==================== REST API (doGet / doPost) ====================
 
+function verifyProxySecret_(body, e) {
+  var expected = PropertiesService.getScriptProperties().getProperty('PROXY_SECRET');
+  if (!expected) return true; // Сумісність, доки PROXY_SECRET ще не задано у Властивостях скрипта
+  var provided = (body && body.proxy_secret) || (e && e.parameter && e.parameter.secret) || '';
+  return String(provided).trim() === String(expected).trim();
+}
+
+function syncFullBackup_(data) {
+  if (!data || typeof data !== 'object') throw new Error('Порожні дані для бекапу');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(SHEET_SCHEMAS).forEach(function (sheetName) {
+    var headers = SHEET_SCHEMAS[sheetName];
+    var sheet = ss.getSheetByName(sheetName);
+    if (!sheet) sheet = ss.insertSheet(sheetName);
+    var rows = Array.isArray(data[sheetName]) ? data[sheetName] : [];
+    sheet.clearContents();
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setBackground('#286E28')
+      .setFontColor('#FFFFFF')
+      .setFontWeight('bold');
+    if (rows.length) {
+      var matrix = rows.map(function (obj) {
+        return headers.map(function (h) {
+          return obj && obj[h] !== undefined && obj[h] !== null ? obj[h] : '';
+        });
+      });
+      sheet.getRange(2, 1, matrix.length, headers.length).setValues(matrix);
+    }
+  });
+  return { ok: true, backedUpAt: new Date().toISOString() };
+}
+
 function doGet(e) {
   try {
     var params = (e && e.parameter) || {};
+    if (!verifyProxySecret_(null, e)) {
+      return jsonResponse_({ ok: false, error: 'Forbidden' });
+    }
     var action = params.action || 'getAll';
 
     if (action === 'ping') {
@@ -231,8 +249,15 @@ function doPost(e) {
     }
 
     lock.waitLock(15000);
+    if (!verifyProxySecret_(body, e)) {
+      return jsonResponse_({ ok: false, error: 'Forbidden' });
+    }
     var action = body.action;
     var sheetName = body.sheet;
+
+    if (action === 'syncFullBackup') {
+      return jsonResponse_(syncFullBackup_(body.data));
+    }
 
     if (action === 'sendTestTelegram') {
       var sent = sendTelegramMessage(body.chatId, body.text || 'Тестове сповіщення від Робочого планера Одеського відділу БПД.');

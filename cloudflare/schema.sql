@@ -1,0 +1,114 @@
+-- Cloudflare D1 Schema for Робочий планер Одеського відділу БПД
+
+CREATE TABLE IF NOT EXISTS bureaus (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  short_name TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  shelter_address TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  inactive_from_date TEXT NOT NULL DEFAULT '',
+  inactive_to_date TEXT NOT NULL DEFAULT '',
+  inactive_time_from TEXT NOT NULL DEFAULT '',
+  inactive_time_to TEXT NOT NULL DEFAULT '',
+  inactive_reason TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS staff (
+  id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  position TEXT NOT NULL DEFAULT '',
+  short_position TEXT NOT NULL DEFAULT '',
+  bureau_id TEXT NOT NULL DEFAULT 'DEPT',
+  email TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'USER',
+  telegram_chat_id TEXT NOT NULL DEFAULT '',
+  pin_code TEXT NOT NULL DEFAULT '1111',
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT '',
+  author_id TEXT NOT NULL DEFAULT '',
+  bureau_id TEXT NOT NULL DEFAULT '',
+  assignee_id TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  priority TEXT NOT NULL DEFAULT 'Звичайний',
+  deadline TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Нове',
+  report_text TEXT NOT NULL DEFAULT '',
+  closed_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS directives (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT '',
+  initiator TEXT NOT NULL DEFAULT '',
+  askod_ref TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL,
+  bureau_id TEXT NOT NULL DEFAULT '',
+  assignee_id TEXT NOT NULL DEFAULT '',
+  intermediate_date TEXT NOT NULL DEFAULT '',
+  deadline TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'В роботі',
+  result_text TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS appointments (
+  id TEXT PRIMARY KEY,
+  ticket_number TEXT NOT NULL DEFAULT '',
+  bureau_id TEXT NOT NULL,
+  staff_id TEXT NOT NULL DEFAULT '',
+  visit_date TEXT NOT NULL,
+  visit_time TEXT NOT NULL,
+  duration_min INTEGER NOT NULL DEFAULT 30,
+  client_name TEXT NOT NULL,
+  client_phone TEXT NOT NULL DEFAULT '',
+  internal_note TEXT NOT NULL DEFAULT '',
+  is_repeat INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'Записаний',
+  created_by TEXT NOT NULL DEFAULT '',
+  reminded_30m INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS availability (
+  id TEXT PRIMARY KEY,
+  staff_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'На робочому місці',
+  note TEXT NOT NULL DEFAULT '',
+  time_from TEXT NOT NULL DEFAULT '',
+  time_to TEXT NOT NULL DEFAULT '',
+  UNIQUE(staff_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS recurring_templates (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  frequency TEXT NOT NULL DEFAULT 'monthly',
+  day_trigger TEXT NOT NULL DEFAULT '1',
+  target_bureau_ids TEXT NOT NULL DEFAULT 'ALL',
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  actor_id TEXT NOT NULL DEFAULT '',
+  actor_name TEXT NOT NULL DEFAULT '',
+  actor_email TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(visit_date, bureau_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_deadline ON tasks(deadline, status);
+CREATE INDEX IF NOT EXISTS idx_availability_staff_date ON availability(staff_id, date);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);

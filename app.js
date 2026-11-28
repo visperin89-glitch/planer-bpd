@@ -120,6 +120,10 @@
   var state = {
     db: null,
     currentUser: null,
+    accessAuth: null,
+    ssoLoggedOut: false,
+    storageMode: 'local',
+    lastFingerprint: '',
     activeView: 'dashboard',
     syncMode: 'local', // 'cloud' | 'local' | 'syncing'
     lastSyncedAt: null,
@@ -137,7 +141,13 @@
       taskViewMode: 'table', // 'table' | 'kanban'
       dirTab: 'all', // 'all' | 'director' | 'head' | 'interim' | 'overdue'
       dirSearch: '',
-      availWeekStart: getWeekMondayIso(todayIso())
+      availWeekStart: getWeekMondayIso(todayIso()),
+      availShowWeekend: false,
+      analyticsPreset: 'month', // 'today' | 'week' | 'month' | 'quarter' | 'custom'
+      analyticsFrom: '',
+      analyticsTo: '',
+      auditEntity: 'ALL',
+      auditSearch: ''
     },
     ticketDraft: {
       appointment_id: '',
@@ -240,6 +250,9 @@
       });
     });
 
+    appointments = appointments.map(function (a) {
+      return Object.assign({}, a, { internal_note: a.internal_note ? String(a.internal_note) : '' });
+    });
     return {
       Bureaus: bureaus,
       Staff: staff,
@@ -247,7 +260,8 @@
       Directives: Array.isArray(data.Directives) ? data.Directives : [],
       Appointments: appointments,
       Availability: availability,
-      RecurringTemplates: recurring
+      RecurringTemplates: recurring,
+      AuditLog: Array.isArray(data.AuditLog) ? data.AuditLog : []
     };
   }
 
@@ -281,13 +295,25 @@
       })
       .then(function (res) {
         if (!res || !res.ok || !res.data) throw new Error((res && res.error) || 'Некоректна відповідь сервера');
-        state.db = normalizeDbStructure(res.data);
+        var prevFp = state.lastFingerprint;
+        if (res.auth) state.accessAuth = res.auth;
+        state.storageMode = res.storage || (getApiUrl() === '/api' ? 'd1' : 'sheets');
+        var normalized = normalizeDbStructure(res.data);
+        var nextFp = JSON.stringify(normalized);
+        var dataChanged = prevFp !== nextFp;
+        state.db = normalized;
+        state.lastFingerprint = nextFp;
         state.syncMode = 'cloud';
         state.lastSyncedAt = new Date();
         recalculateDeadlines(false);
         saveDbToCache();
         updateSyncBadge();
-        if (!silent) showToast('Дані синхронізовано з Google Таблицями', 'safe');
+        if (!silent) {
+          showToast('Дані синхронізовано з ' + (state.storageMode === 'd1' ? 'Cloudflare D1' : 'Google Таблицями'), 'safe');
+        } else if (dataChanged && state.currentUser) {
+          var mr = document.getElementById('modal-root');
+          if (!mr || mr.classList.contains('hidden')) renderCurrentView();
+        }
         return true;
       })
       .catch(function (err) {
@@ -300,27 +326,53 @@
       });
   }
 
-  function syncMutationToCloud(action, sheet, payload) {
+  function getActorMeta() {
+    var u = state.currentUser;
+    if (!u) return null;
+    return {
+      id: u.id || '',
+      name: u.full_name || '',
+      email: u.email || (state.accessAuth && state.accessAuth.email) || ''
+    };
+  }
+
+  function postApiAction(payload) {
     var apiUrl = getApiUrl();
-    if (!apiUrl) return Promise.resolve(false);
+    if (!apiUrl) return Promise.resolve({ ok: false, offline: true, error: 'Немає підключення до сервера' });
+
+    var bodyObj = Object.assign({}, payload || {});
+    if (!bodyObj.actor) {
+      var actor = getActorMeta();
+      if (actor) bodyObj.actor = actor;
+    }
 
     return fetch(apiUrl, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ action: action, sheet: sheet }, payload)),
+      body: JSON.stringify(bodyObj),
       redirect: 'follow'
-    })
-      .then(function (r) {
-        var contentType = (r.headers && r.headers.get('content-type')) || '';
-        if ((r.redirected && r.url && r.url.indexOf('cloudflareaccess.com') !== -1) || contentType.indexOf('text/html') !== -1) {
-          throw new Error('Потрібно оновити сесію входу Cloudflare Access (оновіть сторінку)');
-        }
+    }).then(function (r) {
+      var contentType = (r.headers && r.headers.get('content-type')) || '';
+      if ((r.redirected && r.url && r.url.indexOf('cloudflareaccess.com') !== -1) || contentType.indexOf('text/html') !== -1) {
+        throw new Error('Потрібно оновити сесію входу Cloudflare Access (оновіть сторінку)');
+      }
+      return r.json().catch(function () { return null; }).then(function (data) {
+        if (data && typeof data === 'object') return data;
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      })
+        throw new Error('Некоректна відповідь сервера');
+      });
+    });
+  }
+
+  function syncMutationToCloud(action, sheet, payload) {
+    var apiUrl = getApiUrl();
+    if (!apiUrl) return Promise.resolve(false);
+
+    return postApiAction(Object.assign({ action: action, sheet: sheet }, payload))
       .then(function (res) {
         if (res && res.ok) {
+          state.lastFingerprint = JSON.stringify(state.db);
           state.syncMode = 'cloud';
           state.lastSyncedAt = new Date();
           updateSyncBadge();
@@ -746,7 +798,11 @@
   function updateUserProfileChrome() {
     if (!state.currentUser) return;
     document.getElementById('sidebar-user-name').textContent = shortName(state.currentUser.full_name);
-    document.getElementById('sidebar-user-role').textContent = state.currentUser.role;
+    var roleText = state.currentUser.role || '';
+    if (state.accessAuth && state.accessAuth.email && !state.ssoLoggedOut) {
+      roleText += ' · SSO';
+    }
+    document.getElementById('sidebar-user-role').textContent = roleText;
     document.getElementById('sidebar-user-bureau').textContent = getBureauShortName(state.currentUser.bureau_id);
     document.getElementById('mobile-more-user').textContent = state.currentUser.full_name;
     document.getElementById('mobile-more-role').textContent = (state.currentUser.short_position || state.currentUser.position) + ' · ' + state.currentUser.role;
@@ -789,7 +845,7 @@
     var badge = document.getElementById('sync-status-badge');
     if (!badge) return;
     if (state.syncMode === 'cloud') {
-      var label = getApiUrl() === '/api' ? 'Cloudflare + Google Таблиці' : 'Google Таблиці';
+      var label = state.storageMode === 'd1' ? 'Cloudflare D1' : (getApiUrl() === '/api' ? 'Cloudflare + Google Таблиці' : 'Google Таблиці');
       badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-safe dark:bg-dark-safe"></span><span>' + label + '</span>';
     } else if (state.syncMode === 'syncing') {
       badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-warning dark:bg-dark-warning animate-pulse"></span><span>Синхронізація...</span>';
@@ -837,6 +893,7 @@
       tasks: ['Завдання з контрольними строками', 'Контроль виконання в АСКОД та КІАС · Автоматичний світлофор строків'],
       directives: ['Доручення керівництва', 'Реєстр доручень начальника Південного управління та начальника відділу'],
       ticket: ['Талон попереднього запису', 'Генерація офіційного талона на 1 аркуші (PDF, Word .docx, QR-код)'],
+      analytics: ['Аналітика', 'Статистика прийому громадян, виконання завдань та навантаження по підрозділах'],
       admin: ['Табель і Адміністрування', 'Матриця присутності, циклічні завдання, довідник 6 бюро, укриття та Telegram']
     };
 
@@ -928,7 +985,303 @@
     else if (state.activeView === 'tasks') renderTasksView(container);
     else if (state.activeView === 'directives') renderDirectivesView(container);
     else if (state.activeView === 'ticket') renderTicketView(container);
+    else if (state.activeView === 'analytics') renderAnalyticsView(container);
     else if (state.activeView === 'admin') renderAdminView(container);
+  }
+
+  // ==================== МОДУЛЬ 3.5: АНАЛІТИКА ====================
+  function getAnalyticsDateRange() {
+    var today = todayIso();
+    var preset = state.filters.analyticsPreset || 'month';
+    var parts = today.split('-').map(Number);
+    var yr = parts[0], mo = parts[1], da = parts[2];
+
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+    function toIso(dt) {
+      return dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+    }
+
+    if (preset === 'today') return { from: today, to: today };
+    if (preset === 'week') {
+      var mon = getWeekMondayIso(today);
+      var mParts = mon.split('-').map(Number);
+      var sunDt = new Date(Date.UTC(mParts[0], mParts[1] - 1, mParts[2] + 6));
+      return { from: mon, to: toIso(sunDt) };
+    }
+    if (preset === 'quarter') {
+      var qStartMo = Math.floor((mo - 1) / 3) * 3;
+      var qStart = new Date(Date.UTC(yr, qStartMo, 1));
+      var qEnd = new Date(Date.UTC(yr, qStartMo + 3, 0));
+      return { from: toIso(qStart), to: toIso(qEnd) };
+    }
+    if (preset === 'custom') {
+      var f = state.filters.analyticsFrom || (yr + '-' + pad2(mo) + '-01');
+      var t = state.filters.analyticsTo || today;
+      if (f > t) { var tmp = f; f = t; t = tmp; }
+      return { from: f, to: t };
+    }
+    var mStart = new Date(Date.UTC(yr, mo - 1, 1));
+    var mEnd = new Date(Date.UTC(yr, mo, 0));
+    return { from: toIso(mStart), to: toIso(mEnd) };
+  }
+
+  function exportAnalyticsXlsx(range, kpi, bureauRows, staffRows) {
+    if (!window.XLSX || !window.XLSX.utils) {
+      showToast('Бібліотека Excel (XLSX) ще завантажується або недоступна офлайн.', 'warning');
+      return;
+    }
+    var wb = window.XLSX.utils.book_new();
+    var kpiSheet = window.XLSX.utils.json_to_sheet([
+      { 'Показник': 'Період з', 'Значення': range.from },
+      { 'Показник': 'Період по', 'Значення': range.to },
+      { 'Показник': 'Всього записів на прийом', 'Значення': kpi.apptsTotal },
+      { 'Показник': 'Прийшло клієнтів', 'Значення': kpi.apptsAttended },
+      { 'Показник': 'Не зʼявились', 'Значення': kpi.apptsNoShow },
+      { 'Показник': 'Повторних звернень', 'Значення': kpi.apptsRepeat },
+      { 'Показник': 'Завдань у періоді', 'Значення': kpi.tasksTotal },
+      { 'Показник': 'Виконано завдань', 'Значення': kpi.tasksDone },
+      { 'Показник': 'Прострочено завдань', 'Значення': kpi.tasksOverdue },
+      { 'Показник': 'Доручень керівництва', 'Значення': kpi.dirsTotal },
+      { 'Показник': 'Виконано доручень', 'Значення': kpi.dirsDone }
+    ]);
+    var bSheet = window.XLSX.utils.json_to_sheet(bureauRows.map(function (r) {
+      return {
+        'Підрозділ': r.name,
+        'Активних фахівців': r.staffCount,
+        'Записів на прийом': r.appts,
+        'Прийшло': r.attended,
+        'Повторних': r.repeat,
+        'Завдань всього': r.tasks,
+        'Завдань виконано': r.tasksDone,
+        'Завдань прострочено': r.tasksOverdue,
+        'Доручень всього': r.dirs,
+        'Доручень виконано': r.dirsDone
+      };
+    }));
+    var sSheet = window.XLSX.utils.json_to_sheet(staffRows.map(function (r) {
+      return {
+        'Фахівець': r.name,
+        'Підрозділ': r.bureau,
+        'Записів': r.appts,
+        'Прийшло': r.attended,
+        'Завдань всього': r.tasks,
+        'Виконано': r.tasksDone,
+        'Прострочено': r.tasksOverdue,
+        'Доручень': r.dirs,
+        'Чергування 0 800': r.dutyCount,
+        'Виїзд / Правопросвітництво': r.outreachCount,
+        'Відпустка / Лікарняний / Відрядження': r.absenceCount
+      };
+    }));
+    window.XLSX.utils.book_append_sheet(wb, kpiSheet, 'Зведення');
+    window.XLSX.utils.book_append_sheet(wb, bSheet, 'Підрозділи');
+    window.XLSX.utils.book_append_sheet(wb, sSheet, 'Фахівці');
+    window.XLSX.writeFile(wb, 'Аналітика_БПД_' + range.from + '_' + range.to + '.xlsx');
+    showToast('Звіт Excel сформовано', 'safe');
+  }
+
+  function renderAnalyticsView(container) {
+    var range = getAnalyticsDateRange();
+    function inRange(iso) {
+      var d = String(iso || '').slice(0, 10);
+      return Boolean(d) && d >= range.from && d <= range.to;
+    }
+
+    var appts = (state.db.Appointments || []).filter(function (a) { return inRange(a.visit_date); });
+    var tasks = (state.db.Tasks || []).filter(function (t) { return inRange(t.deadline || t.created_at); });
+    var dirs = (state.db.Directives || []).filter(function (d) { return inRange(d.deadline || d.created_at); });
+    var avails = (state.db.Availability || []).filter(function (av) { return inRange(av.date); });
+
+    var apptsTotal = appts.length;
+    var apptsAttended = appts.filter(function (a) { return a.status === 'Прийшов' || a.status === 'Завершено'; }).length;
+    var apptsNoShow = appts.filter(function (a) { return a.status === "Клієнт не з'явився"; }).length;
+    var apptsRepeat = appts.filter(function (a) { return Boolean(a.is_repeat); }).length;
+
+    var tasksTotal = tasks.length;
+    var tasksDone = tasks.filter(function (t) { return t.status === 'Виконано'; }).length;
+    var tasksOverdue = tasks.filter(function (t) { return t.status === 'Прострочено'; }).length;
+    var dirsTotal = dirs.length;
+    var dirsDone = dirs.filter(function (d) { return d.status === 'Виконано'; }).length;
+    var dirsOverdue = dirs.filter(function (d) { return d.status === 'Прострочено'; }).length;
+
+    var dutyAll = avails.filter(function (a) { return a.status === 'Чергування на 0 800'; }).length;
+    var outreachAll = avails.filter(function (a) { return a.status === 'Виїзний прийом' || a.status === 'Правопросвітництво'; }).length;
+    var absenceAll = avails.filter(function (a) { return a.status === 'Відпустка' || a.status === 'Лікарняний' || a.status === 'Відрядження'; }).length;
+
+    var kpi = {
+      apptsTotal: apptsTotal,
+      apptsAttended: apptsAttended,
+      apptsNoShow: apptsNoShow,
+      apptsRepeat: apptsRepeat,
+      tasksTotal: tasksTotal,
+      tasksDone: tasksDone,
+      tasksOverdue: tasksOverdue,
+      dirsTotal: dirsTotal,
+      dirsDone: dirsDone
+    };
+
+    var bureauRows = (state.db.Bureaus || []).map(function (b) {
+      var bAppts = appts.filter(function (a) { return a.bureau_id === b.id; });
+      var bTasks = tasks.filter(function (t) { return t.bureau_id === b.id; });
+      var bDirs = dirs.filter(function (d) { return d.bureau_id === b.id; });
+      return {
+        id: b.id,
+        name: b.short_name || b.name,
+        staffCount: (state.db.Staff || []).filter(function (s) { return s.bureau_id === b.id && s.is_active !== false; }).length,
+        appts: bAppts.length,
+        attended: bAppts.filter(function (a) { return a.status === 'Прийшов' || a.status === 'Завершено'; }).length,
+        repeat: bAppts.filter(function (a) { return Boolean(a.is_repeat); }).length,
+        tasks: bTasks.length,
+        tasksDone: bTasks.filter(function (t) { return t.status === 'Виконано'; }).length,
+        tasksOverdue: bTasks.filter(function (t) { return t.status === 'Прострочено'; }).length,
+        dirs: bDirs.length,
+        dirsDone: bDirs.filter(function (d) { return d.status === 'Виконано'; }).length
+      };
+    });
+
+    var staffRows = (state.db.Staff || []).filter(function (s) { return s.is_active !== false; }).map(function (s) {
+      var sAppts = appts.filter(function (a) { return a.staff_id === s.id; });
+      var sTasks = tasks.filter(function (t) { return t.assignee_id === s.id; });
+      var sDirs = dirs.filter(function (d) { return d.assignee_id === s.id; });
+      var sAv = avails.filter(function (av) { return av.staff_id === s.id; });
+      return {
+        name: s.full_name,
+        bureau: getBureauShortName(s.bureau_id),
+        appts: sAppts.length,
+        attended: sAppts.filter(function (a) { return a.status === 'Прийшов' || a.status === 'Завершено'; }).length,
+        tasks: sTasks.length,
+        tasksDone: sTasks.filter(function (t) { return t.status === 'Виконано'; }).length,
+        tasksOverdue: sTasks.filter(function (t) { return t.status === 'Прострочено'; }).length,
+        dirs: sDirs.length,
+        dutyCount: sAv.filter(function (av) { return av.status === 'Чергування на 0 800'; }).length,
+        outreachCount: sAv.filter(function (av) { return av.status === 'Виїзний прийом' || av.status === 'Правопросвітництво'; }).length,
+        absenceCount: sAv.filter(function (av) { return av.status === 'Відпустка' || av.status === 'Лікарняний' || av.status === 'Відрядження'; }).length
+      };
+    });
+
+    var presets = [
+      { id: 'today', label: 'Сьогодні' },
+      { id: 'week', label: 'Тиждень' },
+      { id: 'month', label: 'Місяць' },
+      { id: 'quarter', label: 'Квартал' },
+      { id: 'custom', label: 'Період' }
+    ];
+
+    container.innerHTML =
+      '<div class="flex flex-col gap-gutter-lg">' +
+        '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">' +
+          '<div class="flex flex-wrap items-center gap-gutter-xs">' +
+            presets.map(function (p) {
+              var active = (state.filters.analyticsPreset || 'month') === p.id;
+              return '<button type="button" data-an-preset="' + p.id + '" class="px-gutter-md py-gutter-xs rounded border font-label text-label-md ' +
+                (active ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary' : 'border-light-outline dark:border-dark-outline bg-light-surface-variant/60 dark:bg-dark-surface-variant/60') +
+              '">' + esc(p.label) + '</button>';
+            }).join('') +
+            (state.filters.analyticsPreset === 'custom'
+              ? '<div class="flex items-center gap-gutter-xs ml-gutter-xs">' +
+                  '<input id="an-from" type="date" value="' + esc(range.from) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+                  '<span class="font-body text-body-sm">—</span>' +
+                  '<input id="an-to" type="date" value="' + esc(range.to) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+                '</div>'
+              : '<span class="ml-gutter-sm font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(formatUaShortDate(range.from) + ' – ' + formatUaShortDate(range.to)) + '</span>') +
+          '</div>' +
+          '<button type="button" id="btn-export-analytics-xlsx" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">' +
+            '<span>📥 Експорт в Excel (.xlsx)</span>' +
+          '</button>' +
+        '</div>' +
+
+        '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">' +
+          '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">' +
+            '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Прийом громадян</span>' +
+            '<span class="font-display text-headline-lg tabular-nums">' + apptsTotal + '</span>' +
+            '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Прийшло: ' + apptsAttended + ' · Повторних: ' + apptsRepeat + ' · Не зʼявились: ' + apptsNoShow + '</span>' +
+          '</div>' +
+          '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">' +
+            '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Завдання (строки)</span>' +
+            '<span class="font-display text-headline-lg tabular-nums">' + tasksDone + ' / ' + tasksTotal + '</span>' +
+            '<span class="font-body text-body-sm ' + (tasksOverdue > 0 ? 'text-light-critical dark:text-dark-critical font-medium' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant') + '">Виконано: ' + (tasksTotal ? Math.round((tasksDone / tasksTotal) * 100) : 0) + '% · Прострочено: ' + tasksOverdue + '</span>' +
+          '</div>' +
+          '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">' +
+            '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Доручення керівництва</span>' +
+            '<span class="font-display text-headline-lg tabular-nums">' + dirsDone + ' / ' + dirsTotal + '</span>' +
+            '<span class="font-body text-body-sm ' + (dirsOverdue > 0 ? 'text-light-critical dark:text-dark-critical font-medium' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant') + '">Прострочено: ' + dirsOverdue + '</span>' +
+          '</div>' +
+          '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">' +
+            '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Табель: активності</span>' +
+            '<span class="font-display text-headline-lg tabular-nums">' + (dutyAll + outreachAll) + '</span>' +
+            '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">0 800: ' + dutyAll + ' · Виїзди/Лекції: ' + outreachAll + ' · Відсутності: ' + absenceAll + '</span>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
+          '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex items-center justify-between">' +
+            '<h3 class="font-headline text-title-lg">Розріз по підрозділах (бюро / відділ)</h3>' +
+          '</div>' +
+          '<div class="overflow-x-auto">' +
+            '<table class="w-full text-left border-collapse">' +
+              '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+                '<tr><th class="p-gutter-md">Підрозділ</th><th class="p-gutter-md">Штат</th><th class="p-gutter-md">Записів</th><th class="p-gutter-md">Прийшло</th><th class="p-gutter-md">Повторні</th><th class="p-gutter-md">Завдань (Вик. / Простр.)</th><th class="p-gutter-md">Доручень (Вик.)</th></tr>' +
+              '</thead>' +
+              '<tbody class="divide-y divide-light-outline dark:divide-dark-outline font-body text-body-md">' +
+                bureauRows.map(function (r) {
+                  return '<tr>' +
+                    '<td class="p-gutter-md font-medium">' + esc(r.name) + '</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.staffCount + '</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.appts + '</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.attended + '</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.repeat + '</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.tasks + ' (' + r.tasksDone + ' / <span class="' + (r.tasksOverdue > 0 ? 'text-light-critical dark:text-dark-critical font-semibold' : '') + '">' + r.tasksOverdue + '</span>)</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.dirs + ' (' + r.dirsDone + ')</td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
+          '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline">' +
+            '<h3 class="font-headline text-title-lg">Продуктивність і завантаженість фахівців</h3>' +
+          '</div>' +
+          '<div class="overflow-x-auto">' +
+            '<table class="w-full text-left border-collapse">' +
+              '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+                '<tr><th class="p-gutter-md">Фахівець</th><th class="p-gutter-md">Підрозділ</th><th class="p-gutter-md">Записів</th><th class="p-gutter-md">Завдань (Вик. / Простр.)</th><th class="p-gutter-md">Доручень</th><th class="p-gutter-md">0 800 / Виїзди / Відсутності</th></tr>' +
+              '</thead>' +
+              '<tbody class="divide-y divide-light-outline dark:divide-dark-outline font-body text-body-md">' +
+                staffRows.map(function (r) {
+                  return '<tr>' +
+                    '<td class="p-gutter-md font-medium">' + esc(r.name) + '</td>' +
+                    '<td class="p-gutter-md text-body-sm">' + esc(r.bureau) + '</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.appts + ' (прийшло: ' + r.attended + ')</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.tasks + ' (' + r.tasksDone + ' / ' + r.tasksOverdue + ')</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.dirs + '</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md">' + r.dutyCount + ' / ' + r.outreachCount + ' / ' + r.absenceCount + '</td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    container.querySelectorAll('[data-an-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.filters.analyticsPreset = btn.dataset.anPreset;
+        if (state.filters.analyticsPreset === 'custom') {
+          state.filters.analyticsFrom = range.from;
+          state.filters.analyticsTo = range.to;
+        }
+        renderAnalyticsView(container);
+      });
+    });
+    var anFrom = document.getElementById('an-from');
+    var anTo = document.getElementById('an-to');
+    if (anFrom) anFrom.addEventListener('change', function () { state.filters.analyticsFrom = anFrom.value; renderAnalyticsView(container); });
+    if (anTo) anTo.addEventListener('change', function () { state.filters.analyticsTo = anTo.value; renderAnalyticsView(container); });
+    document.getElementById('btn-export-analytics-xlsx').addEventListener('click', function () {
+      exportAnalyticsXlsx(range, kpi, bureauRows, staffRows);
+    });
   }
 
   // ==================== МОДУЛЬ 1: ОГЛЯД ВІДДІЛУ (DASHBOARD) ====================
@@ -1283,6 +1636,7 @@
               '<span class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">' +
                 (sp ? esc(shortName(sp.full_name)) : 'Черговий') + (dur > 30 ? (' · ' + esc(a.visit_time + '–' + endLbl)) : '') +
               '</span>' +
+              (a.internal_note ? '<span class="font-body text-[10px] text-light-primary dark:text-dark-primary truncate" title="' + esc(a.internal_note) + '">📝 ' + esc(a.internal_note) + '</span>' : '') +
               '<div class="flex items-center justify-between gap-1 mt-0.5">' +
                 '<span class="px-1.5 py-0.2 rounded-full text-[10px] font-label ' + getApptStatusBadge(a.status) + '">' + esc(a.status) + '</span>' +
                 '<button type="button" data-open-ticket="' + esc(a.id) + '" class="font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline">Талон</button>' +
@@ -1362,6 +1716,7 @@
           '</div>' +
           '<p class="font-title text-title-md">' + esc(a.client_name) + (a.is_repeat ? ' (Повторне)' : '') + '</p>' +
           '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(phoneLbl) + ' · ' + esc(getBureauShortName(a.bureau_id)) + '</p>' +
+          (a.internal_note ? '<p class="font-body text-body-sm text-light-primary dark:text-dark-primary">📝 ' + esc(a.internal_note) + '</p>' : '') +
           '<div class="flex items-center gap-2 pt-1">' +
             '<button type="button" data-open-ticket="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Талон PDF / Word</button>' +
             '<button type="button" data-edit-appt="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Деталі</button>' +
@@ -1442,6 +1797,7 @@
                 (a.is_repeat ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[11px]" title="Повторне звернення"><span class="material-symbols-outlined text-[13px]">repeat</span>Повторно</span>' : '') +
               '</div>' +
               '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(phoneLbl) + ' · ' + esc(spLabel) + ' · <span class="font-mono">' + esc(a.ticket_number) + '</span></p>' +
+              (a.internal_note ? '<p class="font-body text-body-sm text-light-primary dark:text-dark-primary">📝 Службова нотатка: ' + esc(a.internal_note) + '</p>' : '') +
             '</div>' +
             '<div class="lg:col-span-5 flex flex-wrap items-center justify-end gap-gutter-xs">' +
               '<select data-appt-status="' + esc(a.id) + '" aria-label="Статус прийому" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-sm py-1 px-2">' +
@@ -1962,6 +2318,11 @@
             '</div>'
           : '') +
 
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="m-appt-internal-note">Службова нотатка (лише для колег, не друкується в талоні)</label>' +
+          '<input id="m-appt-internal-note" type="text" value="' + esc(rec.internal_note || '') + '" placeholder="Напр., уточнення питання / додаткові документи" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+        '</div>' +
+
         '<label class="p-gutter-sm rounded border border-light-warning dark:border-dark-warning bg-light-warning-container dark:bg-dark-warning-container flex items-start gap-gutter-sm cursor-pointer">' +
           '<input id="m-appt-repeat" type="checkbox"' + (rec.is_repeat ? ' checked' : '') + ' class="mt-0.5 rounded border-light-warning text-light-warning">' +
           '<span class="font-label text-label-md text-light-on-warning-container dark:text-dark-on-warning-container">Повторне звернення (у талон буде додано жовте попередження про повний пакет документів)</span>' +
@@ -2064,6 +2425,7 @@
         }
       }
 
+      var internalNoteEl = document.getElementById('m-appt-internal-note');
       var saved = {
         id: isEdit ? rec.id : genId('APT'),
         ticket_number: TG.buildTicketNumber(dIn.value, tSel.value),
@@ -2074,6 +2436,7 @@
         duration_min: Number(durSel.value) || 30,
         client_name: document.getElementById('m-appt-client').value.trim(),
         client_phone: phoneVal,
+        internal_note: internalNoteEl ? internalNoteEl.value.trim() : (isEdit ? (rec.internal_note || '') : ''),
         is_repeat: document.getElementById('m-appt-repeat').checked,
         status: isEdit ? document.getElementById('m-appt-status').value : 'Записаний',
         created_by: isEdit ? rec.created_by : state.currentUser.id
@@ -2999,7 +3362,10 @@
   // ==================== МОДУЛЬ 5: ТАБЕЛЬ І АДМІНІСТРУВАННЯ ====================
   function renderAdminView(container) {
     var weekStart = state.filters.availWeekStart;
-    var weekDates = [0, 1, 2, 3, 4].map(function (i) { return shiftIsoDate(weekStart, i); });
+    var showWeekend = Boolean(state.filters.availShowWeekend);
+    var dayIndices = showWeekend ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4];
+    var weekDates = dayIndices.map(function (i) { return shiftIsoDate(weekStart, i); });
+    var dayLabels = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 
     var availRowsHtml = state.db.Staff.filter(function (s) { return s.is_active !== false; }).map(function (s) {
       var editable = canEditAvailability(s);
@@ -3056,6 +3422,26 @@
       '</div>';
     }).join('');
 
+    var staffAdminHtml = state.db.Staff.map(function (s) {
+      var active = s.is_active !== false;
+      return '<div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-2 ' + (active ? '' : 'opacity-65') + '">' +
+        '<div class="min-w-0 flex-1">' +
+          '<div class="flex flex-wrap items-center gap-1.5">' +
+            '<p class="font-title text-label-lg">' + esc(s.full_name) + '</p>' +
+            '<span class="px-1.5 py-0.5 rounded-full font-label text-[10px] ' + (active ? 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container' : 'bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container') + '">' + (active ? esc(s.role) : 'Деактивовано') + '</span>' +
+          '</div>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(s.position || s.short_position || '') + ' · ' + esc(getBureauShortName(s.bureau_id)) + '</p>' +
+          '<p class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(s.email || 'без email') + (s.phone ? (' · ' + esc(s.phone)) : '') + '</p>' +
+        '</div>' +
+        (isAdmin()
+          ? '<div class="flex flex-wrap items-center gap-1">' +
+              '<button type="button" data-edit-staff="' + esc(s.id) + '" class="px-2 py-1 rounded border border-light-outline dark:border-dark-outline hover:border-light-primary font-label text-label-sm">Змінити</button>' +
+              '<button type="button" data-reset-pin="' + esc(s.id) + '" class="px-2 py-1 rounded border border-light-outline dark:border-dark-outline text-light-warning dark:text-dark-warning font-label text-label-sm" title="Скинути PIN на 1111">PIN 1111</button>' +
+            '</div>'
+          : '') +
+      '</div>';
+    }).join('');
+
     var staffTgHtml = state.db.Staff.map(function (s) {
       return '<div class="py-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-light-outline dark:border-dark-outline last:border-b-0">' +
         '<div class="min-w-0"><p class="font-title text-label-lg truncate">' + esc(shortName(s.full_name)) + ' <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant font-normal">(' + esc(s.role) + ')</span></p><p class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(s.email) + '</p></div>' +
@@ -3065,15 +3451,71 @@
       '</div>';
     }).join('');
 
+    function buildAuditRowsHtml() {
+      var entFilter = state.filters.auditEntity || 'ALL';
+      var q = (state.filters.auditSearch || '').trim().toLowerCase();
+      var logs = (state.db.AuditLog || []).filter(function (row) {
+        var rowEnt = row.entity || row.entity_type || '';
+        if (entFilter !== 'ALL' && rowEnt !== entFilter) return false;
+        if (q) {
+          var hay = ((row.actor_name || '') + ' ' + (row.action || '') + ' ' + rowEnt + ' ' + (row.summary || '')).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      }).slice(0, 100);
+      if (!logs.length) {
+        return '<tr><td colspan="5" class="p-gutter-md text-center text-light-on-surface-variant dark:text-dark-on-surface-variant font-body text-body-sm">Записів журналу не знайдено</td></tr>';
+      }
+      return logs.map(function (row) {
+        var rowEnt = row.entity || row.entity_type || '';
+        return '<tr>' +
+          '<td class="px-gutter-sm py-gutter-xs font-mono text-[12px] whitespace-nowrap">' + esc(String(row.created_at || '').replace('T', ' ').slice(0, 16)) + '</td>' +
+          '<td class="px-gutter-sm py-gutter-xs font-body text-body-sm">' + esc(row.actor_name || 'Система') + '</td>' +
+          '<td class="px-gutter-sm py-gutter-xs font-mono text-[11px]">' + esc(row.action || '') + '</td>' +
+          '<td class="px-gutter-sm py-gutter-xs font-label text-label-sm">' + esc(rowEnt) + '</td>' +
+          '<td class="px-gutter-sm py-gutter-xs font-body text-body-sm">' + esc(row.summary || '') + '</td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    var auditEntities = ['ALL', 'Appointments', 'Tasks', 'Directives', 'Availability', 'Staff', 'Bureaus', 'RecurringTemplates', 'Auth', 'Backup'];
+    var auditSectionHtml = (isAdmin() || isBureauHead())
+      ? '<section aria-label="Журнал дій" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
+          '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
+            '<div>' +
+              '<h2 class="font-headline text-title-lg">Журнал дій (Audit Log)</h2>' +
+              '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Останні 100 подій у системі: зміни статусів, входи, табель, бекапи</p>' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center gap-gutter-xs">' +
+              '<select id="adm-audit-entity" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-1 font-label text-label-sm">' +
+                auditEntities.map(function (en) {
+                  return '<option value="' + esc(en) + '"' + ((state.filters.auditEntity || 'ALL') === en ? ' selected' : '') + '>' + (en === 'ALL' ? 'Всі розділи' : esc(en)) + '</option>';
+                }).join('') +
+              '</select>' +
+              '<input id="adm-audit-search" type="search" value="' + esc(state.filters.auditSearch || '') + '" placeholder="Пошук у журналі..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-1 font-body text-body-sm">' +
+            '</div>' +
+          '</div>' +
+          '<div class="overflow-x-auto max-h-96">' +
+            '<table class="min-w-[780px] w-full text-left border-collapse">' +
+              '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+                '<tr><th class="px-gutter-sm py-2">Час</th><th class="px-gutter-sm py-2">Працівник</th><th class="px-gutter-sm py-2">Дія</th><th class="px-gutter-sm py-2">Розділ</th><th class="px-gutter-sm py-2">Опис</th></tr>' +
+              '</thead>' +
+              '<tbody id="adm-audit-tbody" class="divide-y divide-light-outline dark:divide-dark-outline">' + buildAuditRowsHtml() + '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</section>'
+      : '';
+
     container.innerHTML =
       '<!-- Матриця табеля присутності та чергувань -->' +
       '<section aria-label="Матриця присутності та чергувань" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-x-auto">' +
         '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
           '<div>' +
-            '<h2 class="font-headline text-title-lg">Табель присутності та чергувань (' + formatUaDayMonth(weekDates[0]) + ' – ' + formatUaDayMonth(weekDates[4]) + ')</h2>' +
+            '<h2 class="font-headline text-title-lg">Табель присутності та чергувань (' + formatUaDayMonth(weekDates[0]) + ' – ' + formatUaDayMonth(weekDates[weekDates.length - 1]) + ')</h2>' +
             '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Статуси «Відпустка», «Лікарняний», «Відрядження», «Виїзний прийом», «Правопросвітництво» блокують запис у відповідний час; якщо в бюро 1 юрист — підрозділ стає неактивним на період його відсутності</p>' +
           '</div>' +
-          '<div class="flex items-center gap-gutter-xs">' +
+          '<div class="flex flex-wrap items-center gap-gutter-xs">' +
+            '<button type="button" id="av-toggle-weekend" class="px-gutter-sm py-1 rounded border font-label text-label-md ' + (showWeekend ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary' : 'border-light-outline dark:border-dark-outline') + '">Вихідні (Сб–Нд)</button>' +
             '<button type="button" id="av-prev-week" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_left</span></button>' +
             '<button type="button" id="av-curr-week" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">Поточний тиждень</button>' +
             '<button type="button" id="av-next-week" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_right</span></button>' +
@@ -3084,7 +3526,7 @@
             '<tr>' +
               '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Працівник / Бюро</th>' +
               weekDates.map(function (d, idx) {
-                return '<th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">' + UA_WEEKDAYS_SHORT[idx] + ' ' + formatUaDayMonth(d) + '</th>';
+                return '<th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">' + dayLabels[dayIndices[idx]] + ' ' + formatUaDayMonth(d) + '</th>';
               }).join('') +
             '</tr>' +
           '</thead>' +
@@ -3093,11 +3535,21 @@
       '</section>' +
 
       '<section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-start">' +
-        '<!-- Довідник 6 бюро та укриттів -->' +
-        '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
-          '<div class="flex items-center justify-between"><h2 class="font-headline text-title-lg">Довідник 6 бюро та адреси укриттів</h2></div>' +
-          '<div class="flex flex-col gap-gutter-sm">' + bureausAdminHtml + '</div>' +
-        '</article>' +
+        '<!-- Довідник 6 бюро та штатний розпис -->' +
+        '<div class="flex flex-col gap-gutter-md">' +
+          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+            '<div class="flex items-center justify-between"><h2 class="font-headline text-title-lg">Довідник 6 бюро та адреси укриттів</h2></div>' +
+            '<div class="flex flex-col gap-gutter-sm">' + bureausAdminHtml + '</div>' +
+          '</article>' +
+
+          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<h2 class="font-headline text-title-lg">Штатний розпис (персонал)</h2>' +
+              (isAdmin() ? '<button type="button" id="adm-new-staff" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">+ Додати працівника</button>' : '') +
+            '</div>' +
+            '<div class="flex flex-col gap-gutter-sm">' + staffAdminHtml + '</div>' +
+          '</article>' +
+        '</div>' +
 
         '<!-- Циклічні завдання та хмарний бекенд -->' +
         '<div class="flex flex-col gap-gutter-md">' +
@@ -3115,20 +3567,26 @@
           '</article>' +
 
           '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">' +
-            '<h2 class="font-headline text-title-lg">Підключення API та Звіти</h2>' +
-            '<label for="adm-api-url" class="font-label text-label-md">API endpoint (за замовчуванням /api через Cloudflare Worker)</label>' +
+            '<h2 class="font-headline text-title-lg">Підключення API, Бекап та Звіти</h2>' +
+            '<label for="adm-api-url" class="font-label text-label-md">API endpoint (за замовчуванням /api через Cloudflare Worker + D1)</label>' +
             '<div class="flex gap-gutter-xs">' +
               '<input id="adm-api-url" type="text" value="' + esc(getApiUrl()) + '" placeholder="/api або https://script.google.com/macros/s/.../exec" class="flex-1 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
               '<button type="button" id="adm-save-api" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Зберегти</button>' +
             '</div>' +
             '<div class="flex flex-wrap gap-gutter-sm pt-gutter-xs">' +
+              (isAdmin() ? '<button type="button" id="adm-backup-sheets" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-md"><span class="material-symbols-outlined text-[16px]">cloud_upload</span>Бекап у Google Таблицю зараз</button>' : '') +
               '<button type="button" id="adm-export-reports" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-md"><span class="material-symbols-outlined text-[16px]">download</span>Експорт звітів (.xlsx / .csv)</button>' +
               '<button type="button" id="adm-reset-demo" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline text-light-warning dark:text-dark-warning font-label text-label-md"><span class="material-symbols-outlined text-[16px]">restart_alt</span>Скинути локальний кеш</button>' +
             '</div>' +
           '</article>' +
         '</div>' +
-      '</section>';
+      '</section>' +
+      auditSectionHtml;
 
+    document.getElementById('av-toggle-weekend').addEventListener('click', function () {
+      state.filters.availShowWeekend = !state.filters.availShowWeekend;
+      renderCurrentView();
+    });
     document.getElementById('av-prev-week').addEventListener('click', function () {
       state.filters.availWeekStart = shiftIsoDate(state.filters.availWeekStart, -7);
       renderCurrentView();
@@ -3153,6 +3611,32 @@
       btn.addEventListener('click', function () {
         var b = getBureauById(btn.getAttribute('data-edit-bureau'));
         if (b) openBureauModal(b);
+      });
+    });
+
+    var newStaffBtn = document.getElementById('adm-new-staff');
+    if (newStaffBtn) newStaffBtn.addEventListener('click', function () { openStaffModal(null); });
+
+    container.querySelectorAll('[data-edit-staff]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var st = getStaffById(btn.getAttribute('data-edit-staff'));
+        if (st) openStaffModal(st);
+      });
+    });
+
+    container.querySelectorAll('[data-reset-pin]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var st = getStaffById(btn.getAttribute('data-reset-pin'));
+        if (!st) return;
+        setUserPin(st.id, '1111');
+        postApiAction({ action: 'resetStaffPin', staffId: st.id }).then(function (res) {
+          if (res && res.ok) {
+            showToast('PIN для ' + shortName(st.full_name) + ' скинуто на 1111', 'safe');
+            loadData(true);
+          } else {
+            showToast('PIN скинуто локально (сервер: ' + ((res && res.error) || 'офлайн') + ')', 'warning');
+          }
+        });
       });
     });
 
@@ -3186,10 +3670,29 @@
         loadData(false).then(function () { renderCurrentView(); });
       } else {
         state.syncMode = 'local';
+        state.storageMode = 'local';
         updateSyncBadge();
         showToast('Перемкнуто на локальний режим (localStorage)', 'safe');
       }
     });
+
+    var backupBtn = document.getElementById('adm-backup-sheets');
+    if (backupBtn) {
+      backupBtn.addEventListener('click', function () {
+        backupBtn.disabled = true;
+        backupBtn.classList.add('opacity-50');
+        postApiAction({ action: 'backupToSheets' }).then(function (res) {
+          backupBtn.disabled = false;
+          backupBtn.classList.remove('opacity-50');
+          if (res && res.ok) {
+            showToast('Резервну копію збережено в Google Таблиці', 'safe');
+            loadData(true);
+          } else {
+            showToast('Помилка бекапу: ' + ((res && res.error) || 'невідома'), 'warning');
+          }
+        });
+      });
+    }
 
     document.getElementById('adm-export-reports').addEventListener('click', openExportModal);
     document.getElementById('adm-reset-demo').addEventListener('click', function () {
@@ -3199,6 +3702,101 @@
       saveDbToCache();
       renderCurrentView();
       showToast('Локальний кеш скинуто до початкових даних Одеського відділу', 'safe');
+    });
+
+    var auditEntEl = document.getElementById('adm-audit-entity');
+    var auditSearchEl = document.getElementById('adm-audit-search');
+    var auditTbodyEl = document.getElementById('adm-audit-tbody');
+    if (auditEntEl && auditTbodyEl) {
+      auditEntEl.addEventListener('change', function () {
+        state.filters.auditEntity = auditEntEl.value;
+        auditTbodyEl.innerHTML = buildAuditRowsHtml();
+      });
+    }
+    if (auditSearchEl && auditTbodyEl) {
+      auditSearchEl.addEventListener('input', function () {
+        state.filters.auditSearch = auditSearchEl.value;
+        auditTbodyEl.innerHTML = buildAuditRowsHtml();
+      });
+    }
+  }
+
+  function openStaffModal(rec) {
+    var isEdit = Boolean(rec && rec.id);
+    var st = rec || {
+      id: '',
+      full_name: '',
+      position: 'Головний юрист',
+      short_position: 'Головний юрист',
+      bureau_id: 'B4',
+      email: '',
+      phone: '',
+      role: 'USER',
+      telegram_chat_id: '',
+      is_active: true
+    };
+    var roles = ['USER', 'BUREAU_HEAD', 'ADMIN'];
+    var subOptions = '<option value="DEPT"' + (st.bureau_id === 'DEPT' ? ' selected' : '') + '>Одеський відділ (управління)</option>' +
+      state.db.Bureaus.map(function (b) {
+        return '<option value="' + esc(b.id) + '"' + (st.bureau_id === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+      }).join('');
+
+    var html =
+      '<form id="staff-modal-form" class="flex flex-col gap-gutter-sm">' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-name">ПІБ працівника *</label><input id="m-st-name" type="text" required value="' + esc(st.full_name) + '" placeholder="Прізвище Імʼя По батькові" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-pos">Посада *</label><input id="m-st-pos" type="text" required value="' + esc(st.position) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-short-pos">Скорочена посада</label><input id="m-st-short-pos" type="text" value="' + esc(st.short_position || st.position) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-bureau">Підрозділ *</label><select id="m-st-bureau" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' + subOptions + '</select></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-role">Роль доступу *</label><select id="m-st-role" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            roles.map(function (rl) { return '<option value="' + rl + '"' + (st.role === rl ? ' selected' : '') + '>' + rl + '</option>'; }).join('') +
+          '</select></div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-email">Email (для Cloudflare SSO)</label><input id="m-st-email" type="email" value="' + esc(st.email || '') + '" placeholder="user@legalaid.od.ua" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-phone">Телефон</label><input id="m-st-phone" type="text" value="' + esc(st.phone || '') + '" placeholder="+380..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+        '</div>' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-st-tg">Telegram Chat ID</label><input id="m-st-tg" type="text" value="' + esc(st.telegram_chat_id || '') + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+        '<label class="flex items-center gap-gutter-sm font-body text-body-md cursor-pointer"><input id="m-st-active" type="checkbox"' + (st.is_active !== false ? ' checked' : '') + ' class="rounded"><span>Працівник активний (показувати у списках та табелі)</span></label>' +
+        '<div class="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<button type="button" id="m-st-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+          '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">' + (isEdit ? 'Зберегти зміни' : 'Додати працівника') + '</button>' +
+        '</div>' +
+      '</form>';
+
+    openModal(isEdit ? ('Редагування працівника: ' + shortName(st.full_name)) : 'Новий працівник штату', html);
+    document.getElementById('m-st-cancel').addEventListener('click', closeModal);
+    document.getElementById('staff-modal-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var fullName = document.getElementById('m-st-name').value.trim();
+      var pos = document.getElementById('m-st-pos').value.trim();
+      var shortPos = document.getElementById('m-st-short-pos').value.trim() || pos;
+      var saved = {
+        id: isEdit ? st.id : ('S' + String(Date.now()).slice(-4)),
+        full_name: fullName,
+        position: pos,
+        short_position: shortPos,
+        bureau_id: document.getElementById('m-st-bureau').value,
+        email: document.getElementById('m-st-email').value.trim(),
+        phone: document.getElementById('m-st-phone').value.trim(),
+        role: document.getElementById('m-st-role').value,
+        telegram_chat_id: document.getElementById('m-st-tg').value.trim(),
+        is_active: document.getElementById('m-st-active').checked
+      };
+      if (isEdit) {
+        var idx = state.db.Staff.findIndex(function (x) { return x.id === st.id; });
+        if (idx !== -1) state.db.Staff[idx] = Object.assign({}, state.db.Staff[idx], saved);
+        syncMutationToCloud('update', 'Staff', { record: saved });
+      } else {
+        state.db.Staff.push(saved);
+        syncMutationToCloud('create', 'Staff', { record: saved });
+      }
+      saveDbToCache();
+      closeModal();
+      renderCurrentView();
+      showToast((isEdit ? 'Оновлено працівника: ' : 'Додано працівника: ') + shortName(saved.full_name), 'safe');
     });
   }
 
@@ -3223,6 +3821,16 @@
       '<form id="av-modal-form" class="flex flex-col gap-gutter-md">' +
         '<div><p class="font-title text-title-md">' + esc(st ? st.full_name : staffId) + '</p><p class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Дата: ' + formatUaShortDate(dateIso) + '</p></div>' +
         '<div id="av-time-error" class="hidden p-gutter-xs rounded bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-md"></div>' +
+        '<div class="grid grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-sm" for="m-av-date-from">Дата з</label>' +
+            '<input id="m-av-date-from" type="date" required value="' + esc(dateIso) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-sm" for="m-av-date-to">Дата по (для діапазону)</label>' +
+            '<input id="m-av-date-to" type="date" required value="' + esc(dateIso) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+          '</div>' +
+        '</div>' +
         '<div class="flex flex-col gap-gutter-xs">' +
           '<label class="font-label text-label-md" for="m-av-status">Статус присутності</label>' +
           '<select id="m-av-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
@@ -3256,11 +3864,17 @@
       '</form>';
 
     openModal('Оновлення табеля присутності', html);
+    var dFromIn = document.getElementById('m-av-date-from');
+    var dToIn = document.getElementById('m-av-date-to');
     var statusSel = document.getElementById('m-av-status');
     var timeWrap = document.getElementById('m-av-time-wrap');
     var tFromSel = document.getElementById('m-av-time-from');
     var tToSel = document.getElementById('m-av-time-to');
     var errEl = document.getElementById('av-time-error');
+
+    dFromIn.addEventListener('change', function () {
+      if (dToIn.value < dFromIn.value) dToIn.value = dFromIn.value;
+    });
 
     statusSel.addEventListener('change', function () {
       var isTimed = timedStatuses.indexOf(statusSel.value) !== -1;
@@ -3275,11 +3889,27 @@
     document.getElementById('m-av-cancel').addEventListener('click', closeModal);
     document.getElementById('av-modal-form').addEventListener('submit', function (e) {
       e.preventDefault();
+      var dFrom = dFromIn.value;
+      var dTo = dToIn.value || dFrom;
       var newStatus = statusSel.value;
       var newNote = document.getElementById('m-av-note').value.trim();
       var isTimed = timedStatuses.indexOf(newStatus) !== -1;
       var tFrom = isTimed ? tFromSel.value : '';
       var tTo = isTimed ? tToSel.value : '';
+
+      if (!dFrom || dFrom > dTo) {
+        errEl.textContent = '«Дата з» не може бути пізнішою за «Дата по».';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      var startDt = new Date(dFrom + 'T00:00:00Z');
+      var endDt = new Date(dTo + 'T00:00:00Z');
+      var totalDays = Math.round((endDt - startDt) / 86400000) + 1;
+      if (totalDays < 1 || totalDays > 62) {
+        errEl.textContent = 'Діапазон має бути від 1 до 62 днів.';
+        errEl.classList.remove('hidden');
+        return;
+      }
 
       if ((tFrom && !tTo) || (!tFrom && tTo)) {
         errEl.textContent = 'Оберіть обидва значення часу («Час з» і «Час по») або залиште «Весь день».';
@@ -3292,28 +3922,46 @@
         return;
       }
 
-      if (rec) {
-        rec.status = newStatus;
-        rec.note = newNote;
-        rec.time_from = tFrom;
-        rec.time_to = tTo;
+      var lastRec = null;
+      for (var i = 0; i < totalDays; i++) {
+        var curIso = new Date(startDt.getTime() + i * 86400000).toISOString().slice(0, 10);
+        var existing = state.db.Availability.find(function (a) { return a.staff_id === staffId && a.date === curIso; });
+        if (existing) {
+          existing.status = newStatus;
+          existing.note = newNote;
+          existing.time_from = tFrom;
+          existing.time_to = tTo;
+          lastRec = existing;
+        } else {
+          lastRec = {
+            id: 'AV-' + staffId + '-' + curIso,
+            staff_id: staffId,
+            date: curIso,
+            status: newStatus,
+            note: newNote,
+            time_from: tFrom,
+            time_to: tTo
+          };
+          state.db.Availability.push(lastRec);
+        }
+      }
+      saveDbToCache();
+      if (totalDays === 1) {
+        syncMutationToCloud('upsertAvailability', 'Availability', { record: lastRec });
       } else {
-        rec = {
-          id: 'AV-' + staffId + '-' + dateIso,
+        syncMutationToCloud('upsertAvailabilityRange', 'Availability', {
           staff_id: staffId,
-          date: dateIso,
+          date_from: dFrom,
+          date_to: dTo,
           status: newStatus,
           note: newNote,
           time_from: tFrom,
           time_to: tTo
-        };
-        state.db.Availability.push(rec);
+        });
       }
-      saveDbToCache();
-      syncMutationToCloud('upsertAvailability', 'Availability', { record: rec });
       closeModal();
       renderCurrentView();
-      showToast('Табель оновлено: ' + formatAvailabilityLabel(rec), 'safe');
+      showToast('Табель оновлено (' + totalDays + ' дн.): ' + formatAvailabilityLabel(lastRec), 'safe');
     });
   }
 
@@ -3608,7 +4256,7 @@
         '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="pin-new">Новий PIN (4–8 цифр)</label><input id="pin-new" type="password" inputmode="numeric" minlength="4" maxlength="8" required class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono"></div>' +
         '<div class="flex justify-end gap-gutter-sm">' +
           '<button type="button" id="pin-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
-          '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Змінити PIN</button>' +
+          '<button type="submit" id="pin-submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Змінити PIN</button>' +
         '</div>' +
       '</form>';
 
@@ -3618,6 +4266,42 @@
       e.preventDefault();
       var oldPin = document.getElementById('pin-old').value.trim();
       var newPin = document.getElementById('pin-new').value.trim();
+      if (!/^\d{4,8}$/.test(newPin)) {
+        showToast('PIN-код має містити від 4 до 8 цифр', 'error');
+        return;
+      }
+      var btn = document.getElementById('pin-submit');
+      btn.disabled = true;
+
+      if (getApiUrl()) {
+        postApiAction({
+          action: 'changePin',
+          staffId: state.currentUser.id,
+          oldPin: oldPin,
+          newPin: newPin
+        }).then(function (res) {
+          btn.disabled = false;
+          if (res && res.ok) {
+            setUserPin(state.currentUser.id, newPin);
+            closeModal();
+            showToast('PIN-код успішно змінено на сервері', 'safe');
+          } else {
+            showToast((res && res.error) || 'Помилка зміни PIN-коду', 'error');
+          }
+        }).catch(function () {
+          btn.disabled = false;
+          if (oldPin !== getUserPin(state.currentUser.id)) {
+            showToast('Невірний поточний PIN-код', 'error');
+            return;
+          }
+          setUserPin(state.currentUser.id, newPin);
+          closeModal();
+          showToast('PIN-код змінено локально (сервер недоступний)', 'warning');
+        });
+        return;
+      }
+
+      btn.disabled = false;
       if (oldPin !== getUserPin(state.currentUser.id)) {
         showToast('Невірний поточний PIN-код', 'error');
         return;
@@ -3644,16 +4328,39 @@
       var staffId = document.getElementById('login-staff-select').value;
       var pin = document.getElementById('login-pin-input').value.trim();
       var errEl = document.getElementById('login-error');
-      var expectedPin = getUserPin(staffId);
-      if (pin !== expectedPin) {
-        errEl.textContent = 'Невірний PIN-код. Перевірте введені дані (початковий PIN: 1111).';
-        errEl.classList.remove('hidden');
-        return;
-      }
       var st = getStaffById(staffId);
       if (!st) return;
-      errEl.classList.add('hidden');
-      enterApp(st);
+
+      function completeLocalPinCheck() {
+        var expectedPin = getUserPin(staffId);
+        if (pin !== expectedPin) {
+          errEl.textContent = 'Невірний PIN-код. Перевірте введені дані (початковий PIN: 1111).';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+        state.ssoLoggedOut = false;
+        enterApp(st);
+      }
+
+      if (getApiUrl()) {
+        postApiAction({ action: 'verifyPin', staffId: staffId, pin: pin }).then(function (res) {
+          if (res && res.ok && res.valid) {
+            errEl.classList.add('hidden');
+            state.ssoLoggedOut = false;
+            enterApp(st);
+          } else if (res && res.offline) {
+            completeLocalPinCheck();
+          } else if (res && res.ok && !res.valid) {
+            errEl.textContent = 'Невірний PIN-код. Перевірте введені дані.';
+            errEl.classList.remove('hidden');
+          } else {
+            completeLocalPinCheck();
+          }
+        }).catch(completeLocalPinCheck);
+      } else {
+        completeLocalPinCheck();
+      }
     });
 
     document.querySelectorAll('[data-nav-view]').forEach(function (btn) {
@@ -3695,6 +4402,7 @@
 
     function doLogout() {
       state.currentUser = null;
+      state.ssoLoggedOut = true;
       try { localStorage.removeItem(CFG.STORAGE_KEYS.session); } catch (e) {}
       document.getElementById('mobile-more-sheet').classList.add('hidden');
       showAuthScreen();
@@ -3729,15 +4437,28 @@
     bindGlobalListeners();
 
     loadData(true).then(function () {
-      var savedStaffId = '';
-      try { savedStaffId = localStorage.getItem(CFG.STORAGE_KEYS.session) || ''; } catch (e) {}
-      var savedUser = savedStaffId ? getStaffById(savedStaffId) : null;
-      if (savedUser && savedUser.is_active !== false) {
-        enterApp(savedUser);
+      var ssoStaff = (!state.ssoLoggedOut && state.accessAuth && state.accessAuth.staffId)
+        ? getStaffById(state.accessAuth.staffId)
+        : null;
+      if (ssoStaff && ssoStaff.is_active !== false) {
+        enterApp(ssoStaff);
       } else {
-        showAuthScreen();
+        var savedStaffId = '';
+        try { savedStaffId = localStorage.getItem(CFG.STORAGE_KEYS.session) || ''; } catch (e) {}
+        var savedUser = savedStaffId ? getStaffById(savedStaffId) : null;
+        if (savedUser && savedUser.is_active !== false) {
+          enterApp(savedUser);
+        } else {
+          showAuthScreen();
+        }
       }
     });
+
+    setInterval(function () {
+      if (state.currentUser && !document.hidden && getApiUrl()) {
+        loadData(true);
+      }
+    }, 60000);
   }
 
   if (document.readyState === 'loading') {

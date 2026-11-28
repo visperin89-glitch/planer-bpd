@@ -93,10 +93,9 @@ git push
 ### Крок 4. Архітектура Cloudflare (Workers + KV + Access Zero Trust)
 
 - **`planer-bpd`** (`https://planer-bpd.odesa-bpd.workers.dev/`):
-  - Роздає статику та шрифти/логотипи з edge-кешуванням.
-  - Проксіє запити `/api` до Google Apps Script (URL скрипта приховано в секреті `GAS_WEB_APP_URL`).
-  - Використовує **Workers KV (`PLANER_CACHE`)** для кешування `GET /api?action=getAll` (TTL 60 с, миттєва інвалідація при змінах та обхід через `nocache=1` при ручному оновленні).
-  - Захищений політикою **Cloudflare Access (Zero Trust)** для домену `@legalaid.od.ua` (одноразовий код на службову пошту).
+  - Роздає оптимізовані статичні файли (змінні шрифти + логотипи) з Edge-кешу Cloudflare.
+  - Основна база даних — **Cloudflare D1 (`planer-bpd-db`)** (20–50 мс відгук, серверні PIN-и, `AuditLog`).
+  - Підтримує **Access SSO** за заголовком `Cf-Access-Authenticated-User-Email` (сесія 30 діб / `720h`) та кнопку ручного/автоматичного бекапу у Google Таблиці через захищений секретом `PROXY_SECRET` канал.
 - **`planer-bpd-tg`** (`https://planer-bpd-tg.odesa-bpd.workers.dev/webhook`):
-  - Віддає Telegram миттєвий `HTTP 200 OK` (без помилок `302 Found` від Google Apps Script) та асинхронно передає повідомлення в GAS через `ctx.waitUntil(...)`.
+  - Миттєвий Telegram Webhook із D1, інтерактивними кнопками статусів (`✅ Прийшов`, `❌ Не з'явився`, `▶️ Взяти в роботу`, `✅ Виконано`), командами `/today`, `/week`, `/status` та Cron-тригером кожні 15 хвилин (нагадування за 30 хв до прийому, о 07:00, 09:00, 12:00, 15:00, 17:00 та щоденний автобекап D1 у Google Таблиці о 21:00).
 - Кожен працівник може написати боту свою службову пошту (або `/start свій_email@legalaid.od.ua`), і його `telegram_chat_id` автоматично запишеться в аркуш `Staff` (також можна вказати `Chat ID` вручну в адмін-панелі планера).

@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Робочий планер Одеського відділу БПД</title>
   <link rel="icon" type="image/svg+xml" href="./brnadbook-bpd/main_logo/svg/color.svg">
+  <link rel="preload" href="./brnadbook-bpd/fonts/Inter/Inter-VariableFont_slnt,wght.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="./brnadbook-bpd/fonts/Geologica/Geologica-VariableFont_CRSV,SHRP,slnt,wght.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 
   <script>
     (function () {
@@ -256,6 +260,11 @@
             <span class="sidebar-label truncate">Талон запису</span>
           </button>
 
+          <button type="button" data-nav-view="analytics" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">bar_chart</span>
+            <span class="sidebar-label truncate">Аналітика</span>
+          </button>
+
           <button type="button" data-nav-view="admin" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">badge</span>
             <span class="sidebar-label truncate">Табель і Адміністрування</span>
@@ -388,6 +397,10 @@
       <button type="button" data-nav-view="ticket" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
         <span class="material-symbols-outlined text-[20px]">confirmation_number</span>
         <span>Талон запису (PDF / Word / QR)</span>
+      </button>
+      <button type="button" data-nav-view="analytics" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">bar_chart</span>
+        <span>Аналітика та статистика</span>
       </button>
       <button type="button" data-nav-view="admin" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
         <span class="material-symbols-outlined text-[20px]">badge</span>

@@ -2,7 +2,7 @@
    Робочий планер Одеського відділу БПД — Фірмові шрифти, патерни та стилі друку
    ========================================================================== */
 
-/* Локальні фірмові шрифти з ./brnadbook-bpd/fonts/ */
+/* Локальні фірмові змінні шрифти з ./brnadbook-bpd/fonts/ */
 @font-face {
   font-family: 'Geologica';
   src: url('./brnadbook-bpd/fonts/Geologica/Geologica-VariableFont_CRSV,SHRP,slnt,wght.ttf') format('truetype');
@@ -12,73 +12,9 @@
 }
 
 @font-face {
-  font-family: 'Geologica';
-  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geologica';
-  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-Medium.ttf') format('truetype');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geologica';
-  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-SemiBold.ttf') format('truetype');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geologica';
-  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-Bold.ttf') format('truetype');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
   font-family: 'Inter';
   src: url('./brnadbook-bpd/fonts/Inter/Inter-VariableFont_slnt,wght.ttf') format('truetype');
   font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-Medium.ttf') format('truetype');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-SemiBold.ttf') format('truetype');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-Bold.ttf') format('truetype');
-  font-weight: 700;
   font-style: normal;
   font-display: swap;
 }

@@ -109,6 +109,30 @@ async function sendTelegram(env, chatId, text, replyMarkup = null) {
   return tgCall(env, 'sendMessage', payload);
 }
 
+async function ensureBotCommands(env) {
+  if (!env.TELEGRAM_BOT_TOKEN) return false;
+  if (env.PLANER_CACHE) {
+    const cached = await env.PLANER_CACHE.get('tg:commands:v1');
+    if (cached) return true;
+  }
+  const res = await tgCall(env, 'setMyCommands', {
+    commands: [
+      { command: 'today', description: 'План і клієнти на сьогодні' },
+      { command: 'week', description: 'Розклад завдань і прийомів на 7 днів' },
+      { command: 'status', description: 'Оперативне зведення відділу (керівникам)' },
+      { command: 'start', description: 'Підключення профілю та довідка' }
+    ]
+  });
+  if (res && res.ok) {
+    await tgCall(env, 'setChatMenuButton', { menu_button: { type: 'commands' } });
+    if (env.PLANER_CACHE) {
+      await env.PLANER_CACHE.put('tg:commands:v1', '1', { expirationTtl: 86400 * 30 });
+    }
+    return true;
+  }
+  return false;
+}
+
 async function logAudit(env, actorId, actorName, action, entity, entityId, summary) {
   try {
     await env.DB.prepare(
@@ -569,7 +593,8 @@ export default {
     const url = new URL(request.url);
 
     if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/health') {
-      const resp = jsonResponse({ ok: true, worker: 'planer-bpd-tg', mode: 'd1-direct' }, 200);
+      const commandsRegistered = await ensureBotCommands(env);
+      const resp = jsonResponse({ ok: true, worker: 'planer-bpd-tg', mode: 'd1-direct', commandsRegistered }, 200);
       return request.method === 'HEAD' ? new Response(null, { status: resp.status, headers: resp.headers }) : resp;
     }
 

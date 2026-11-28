@@ -99,16 +99,22 @@ function setupDatabase() {
 /**
  * Автоматичне створення щоденних часових тригерів:
  * 07:00 — processRecurringTasks()
- * 08:45 — dailyMorningDigest()
+ * 09:00, 12:00, 15:00 — dailyMorningDigest()
+ * Щохвилини — pollTelegramUpdates() (обробка /start і /today без 302-помилки Webhook)
  */
 function setupTriggers() {
   var triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function (tr) {
     var fn = tr.getHandlerFunction();
-    if (fn === 'processRecurringTasks' || fn === 'dailyMorningDigest') {
+    if (fn === 'processRecurringTasks' || fn === 'dailyMorningDigest' || fn === 'pollTelegramUpdates') {
       ScriptApp.deleteTrigger(tr);
     }
   });
+
+  // Вимикаємо Webhook (зберігаючи нерозглянуті повідомлення), щоб getUpdates працював без конфлікту 409
+  try {
+    deleteTelegramWebhook_();
+  } catch (ignore) {}
 
   ScriptApp.newTrigger('processRecurringTasks')
     .timeBased()
@@ -117,20 +123,69 @@ function setupTriggers() {
     .nearMinute(0)
     .create();
 
-  ScriptApp.newTrigger('dailyMorningDigest')
+  [9, 12, 15].forEach(function (hour) {
+    ScriptApp.newTrigger('dailyMorningDigest')
+      .timeBased()
+      .everyDays(1)
+      .atHour(hour)
+      .nearMinute(0)
+      .create();
+  });
+
+  ScriptApp.newTrigger('pollTelegramUpdates')
     .timeBased()
-    .everyDays(1)
-    .atHour(8)
-    .nearMinute(45)
+    .everyMinutes(1)
     .create();
 }
 
+function deleteTelegramWebhook_() {
+  var token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
+  if (!token) return;
+  token = String(token).trim();
+  UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/deleteWebhook?drop_pending_updates=false', {
+    muteHttpExceptions: true
+  });
+}
+
 /**
- * Реєстрація Webhook для Telegram-бота (передайте URL розгорнутого Web App).
+ * Опитування Telegram Bot API (getUpdates) раз на хвилину для стабільної роботи /start та /today.
+ */
+function pollTelegramUpdates() {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty('TELEGRAM_BOT_TOKEN');
+  if (!token) return;
+  token = String(token).trim();
+
+  var lastId = Number(props.getProperty('TELEGRAM_LAST_UPDATE_ID') || '0');
+  var url = 'https://api.telegram.org/bot' + token + '/getUpdates?timeout=0' + (lastId ? ('&offset=' + (lastId + 1)) : '');
+  var resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (resp.getResponseCode() !== 200) return;
+
+  var json = JSON.parse(resp.getContentText() || '{}');
+  if (!json.ok || !Array.isArray(json.result) || !json.result.length) return;
+
+  var maxId = lastId;
+  json.result.forEach(function (u) {
+    if (u.update_id > maxId) maxId = u.update_id;
+  });
+  props.setProperty('TELEGRAM_LAST_UPDATE_ID', String(maxId));
+
+  json.result.forEach(function (update) {
+    try {
+      handleTelegramWebhook_(update);
+    } catch (err) {
+      Logger.log('pollTelegramUpdates item error: ' + err.message);
+    }
+  });
+}
+
+/**
+ * Реєстрація Webhook для Telegram-бота (опціонально, якщо використовується зовнішній HTTPS-проксі).
  */
 function setTelegramWebhook(webAppUrl) {
   var token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
   if (!token) throw new Error('Не задано TELEGRAM_BOT_TOKEN у Властивостях скрипта');
+  token = String(token).trim();
   var url = 'https://api.telegram.org/bot' + token + '/setWebhook?url=' + encodeURIComponent(webAppUrl);
   var resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   return resp.getContentText();
@@ -397,13 +452,16 @@ function handleTelegramWebhook_(update) {
 }
 
 /**
- * Щоденний ранковий дайджест (08:45):
+ * Щоденний дайджест (09:00 / 12:00 / 15:00):
  * 1) Кожному працівнику — його дедлайни на сьогодні та записані клієнти.
  * 2) Керівництву (ADMIN) — зведена статистика по 6 бюро, перелік прострочених завдань та відсутніх за табелем.
  */
 function dailyMorningDigest() {
   recalculateOverdueStatuses_();
-  var todayStr = Utilities.formatDate(new Date(), 'Europe/Kyiv', 'yyyy-MM-dd');
+  var now = new Date();
+  var todayStr = Utilities.formatDate(now, 'Europe/Kyiv', 'yyyy-MM-dd');
+  var timeStr = Utilities.formatDate(now, 'Europe/Kyiv', 'HH:mm');
+  var hourKyiv = Number(Utilities.formatDate(now, 'Europe/Kyiv', 'H'));
   var staffRows = readSheetObjects_('Staff');
   var bureaus = readSheetObjects_('Bureaus');
   var tasks = readSheetObjects_('Tasks');
@@ -414,7 +472,7 @@ function dailyMorningDigest() {
   // 1. Персональні дайджести
   staffRows.forEach(function (s) {
     if (s.is_active !== false && s.telegram_chat_id) {
-      sendPersonalDigest_(s, todayStr, tasks, directives, appts);
+      sendPersonalDigest_(s, todayStr, tasks, directives, appts, timeStr, hourKyiv);
     }
   });
 
@@ -447,8 +505,10 @@ function dailyMorningDigest() {
       })
     : ['• Усі працівники на робочому місці'];
 
+  var periodLabel = hourKyiv < 12 ? 'РАНКОВИЙ' : (hourKyiv < 15 ? 'ДЕННИЙ' : 'ПІСЛЯОБІДНІЙ');
+
   var adminText =
-    '<b>ЗВЕДЕНИЙ РАНКОВИЙ ЗВІТ ОДЕСЬКОГО ВІДДІЛУ БПД (' + todayStr + ')</b>\n\n' +
+    '<b>ЗВЕДЕНИЙ ' + periodLabel + ' ЗВІТ ОДЕСЬКОГО ВІДДІЛУ БПД (' + todayStr + ' · ' + timeStr + ')</b>\n\n' +
     '<b>Статистика по 6 бюро:</b>\n' + bureauLines.join('\n') + '\n\n' +
     '<b>Прострочені завдання (' + overdueList.length + '):</b>\n' + overdueLines.join('\n') + '\n\n' +
     '<b>Табель присутності (відсутні / виїзні / чергування):</b>\n' + awayLines.join('\n');
@@ -458,8 +518,11 @@ function dailyMorningDigest() {
   });
 }
 
-function sendPersonalDigest_(staffMember, todayStr, tasks, directives, appts) {
-  todayStr = todayStr || Utilities.formatDate(new Date(), 'Europe/Kyiv', 'yyyy-MM-dd');
+function sendPersonalDigest_(staffMember, todayStr, tasks, directives, appts, timeStr, hourKyiv) {
+  var now = new Date();
+  todayStr = todayStr || Utilities.formatDate(now, 'Europe/Kyiv', 'yyyy-MM-dd');
+  timeStr = timeStr || Utilities.formatDate(now, 'Europe/Kyiv', 'HH:mm');
+  hourKyiv = (hourKyiv !== undefined) ? hourKyiv : Number(Utilities.formatDate(now, 'Europe/Kyiv', 'H'));
   tasks = tasks || readSheetObjects_('Tasks');
   directives = directives || readSheetObjects_('Directives');
   appts = appts || readSheetObjects_('Appointments');
@@ -475,7 +538,8 @@ function sendPersonalDigest_(staffMember, todayStr, tasks, directives, appts) {
       a.visit_date === todayStr && a.status !== 'Перенесено';
   }).sort(function (x, y) { return String(x.visit_time).localeCompare(String(y.visit_time)); });
 
-  var lines = ['<b>Доброго ранку, ' + escapeTg_(staffMember.full_name) + '!</b>', 'План на сьогодні (' + todayStr + '):', ''];
+  var greeting = hourKyiv < 12 ? 'Доброго ранку' : 'Доброго дня';
+  var lines = ['<b>' + greeting + ', ' + escapeTg_(staffMember.full_name) + '!</b>', 'Актуальний план на сьогодні (' + todayStr + ' · ' + timeStr + '):', ''];
   lines.push('<b>Дедлайни завдань (' + myTodayTasks.length + '):</b>');
   if (myTodayTasks.length) {
     myTodayTasks.forEach(function (t) {

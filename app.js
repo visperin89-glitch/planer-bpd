@@ -229,8 +229,13 @@
     updateSyncBadge();
 
     var sep = apiUrl.indexOf('?') === -1 ? '?' : '&';
-    return fetch(apiUrl + sep + 'action=getAll', { method: 'GET', redirect: 'follow' })
+    var requestUrl = apiUrl + sep + 'action=getAll' + ((!silent && apiUrl === '/api') ? '&nocache=1' : '');
+    return fetch(requestUrl, { method: 'GET', credentials: 'same-origin', redirect: 'follow' })
       .then(function (resp) {
+        var contentType = (resp.headers && resp.headers.get('content-type')) || '';
+        if ((resp.redirected && resp.url && resp.url.indexOf('cloudflareaccess.com') !== -1) || contentType.indexOf('text/html') !== -1) {
+          throw new Error('Потрібно оновити сесію входу Cloudflare Access (оновіть сторінку)');
+        }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
       })
@@ -261,11 +266,19 @@
 
     return fetch(apiUrl, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(Object.assign({ action: action, sheet: sheet }, payload)),
       redirect: 'follow'
     })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        var contentType = (r.headers && r.headers.get('content-type')) || '';
+        if ((r.redirected && r.url && r.url.indexOf('cloudflareaccess.com') !== -1) || contentType.indexOf('text/html') !== -1) {
+          throw new Error('Потрібно оновити сесію входу Cloudflare Access (оновіть сторінку)');
+        }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
       .then(function (res) {
         if (res && res.ok) {
           state.syncMode = 'cloud';
@@ -615,7 +628,8 @@
     var badge = document.getElementById('sync-status-badge');
     if (!badge) return;
     if (state.syncMode === 'cloud') {
-      badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-safe dark:bg-dark-safe"></span><span>Google Таблиці</span>';
+      var label = getApiUrl() === '/api' ? 'Cloudflare + Google Таблиці' : 'Google Таблиці';
+      badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-safe dark:bg-dark-safe"></span><span>' + label + '</span>';
     } else if (state.syncMode === 'syncing') {
       badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-warning dark:bg-dark-warning animate-pulse"></span><span>Синхронізація...</span>';
     } else {
@@ -2663,10 +2677,10 @@
           '</article>' +
 
           '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">' +
-            '<h2 class="font-headline text-title-lg">Підключення Google Apps Script та Звіти</h2>' +
-            '<label for="adm-api-url" class="font-label text-label-md">URL вебдодатка Google Apps Script (перекриває config.js у браузері)</label>' +
+            '<h2 class="font-headline text-title-lg">Підключення API та Звіти</h2>' +
+            '<label for="adm-api-url" class="font-label text-label-md">API endpoint (за замовчуванням /api через Cloudflare Worker)</label>' +
             '<div class="flex gap-gutter-xs">' +
-              '<input id="adm-api-url" type="url" value="' + esc(getApiUrl()) + '" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+              '<input id="adm-api-url" type="text" value="' + esc(getApiUrl()) + '" placeholder="/api або https://script.google.com/macros/s/.../exec" class="flex-1 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
               '<button type="button" id="adm-save-api" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Зберегти</button>' +
             '</div>' +
             '<div class="flex flex-wrap gap-gutter-sm pt-gutter-xs">' +

@@ -5,10 +5,20 @@
 (function (global) {
   'use strict';
 
+  var DEFAULT_API_URL = (function () {
+    if (!global.location) return '';
+    var proto = global.location.protocol;
+    var host = (global.location.hostname || '').toLowerCase();
+    if (proto === 'file:' || host === 'localhost' || host === '127.0.0.1' || /\.github\.io$/i.test(host)) {
+      return '';
+    }
+    return '/api';
+  })();
+
   var APP_CONFIG = {
-    // URL розгорнутого вебдодатка Google Apps Script (Code.gs -> Розгорнути -> Вебдодаток).
-    // За відсутності інтернету або помилки мережі додаток автоматично перемикається на локальний кеш (localStorage).
-    API_URL: 'https://script.google.com/macros/s/AKfycbzN1Fn1ZIou-sfU3DvhcYxinyVruO6CGbnUPBqMmP49IVfAEPskHFeTK8R_Cl7weWX50g/exec',
+    // URL бекенду: через Cloudflare Worker за замовчуванням '/api' (Google Apps Script URL приховано в секретах Worker).
+    // Для локальної розробки або GitHub Pages без Worker можна вказати URL у Налаштуваннях або працювати на localStorage.
+    API_URL: DEFAULT_API_URL,
     APP_NAME: 'Робочий планер Одеського відділу БПД',
     DEPARTMENT_TITLE: 'Одеський відділ надання безоплатної правничої допомоги',
     DEPARTMENT_FULL_TITLE: 'Одеський відділ надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги',

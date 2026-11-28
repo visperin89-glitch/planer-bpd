@@ -100,7 +100,9 @@ function setupDatabase() {
  * Автоматичне створення щоденних часових тригерів:
  * 07:00 — processRecurringTasks()
  * 09:00, 12:00, 15:00 — dailyMorningDigest()
- * Щохвилини — pollTelegramUpdates() (обробка /start і /today без 302-помилки Webhook)
+ *
+ * Telegram Webhook (/start і /today) приймає миттєвий Cloudflare Worker `planer-bpd-tg`
+ * (pollTelegramUpdates() залишено нижче лише як резервний ручний інструмент).
  */
 function setupTriggers() {
   var triggers = ScriptApp.getProjectTriggers();
@@ -110,11 +112,6 @@ function setupTriggers() {
       ScriptApp.deleteTrigger(tr);
     }
   });
-
-  // Вимикаємо Webhook (зберігаючи нерозглянуті повідомлення), щоб getUpdates працював без конфлікту 409
-  try {
-    deleteTelegramWebhook_();
-  } catch (ignore) {}
 
   ScriptApp.newTrigger('processRecurringTasks')
     .timeBased()
@@ -131,11 +128,6 @@ function setupTriggers() {
       .nearMinute(0)
       .create();
   });
-
-  ScriptApp.newTrigger('pollTelegramUpdates')
-    .timeBased()
-    .everyMinutes(1)
-    .create();
 }
 
 function deleteTelegramWebhook_() {
@@ -180,13 +172,16 @@ function pollTelegramUpdates() {
 }
 
 /**
- * Реєстрація Webhook для Telegram-бота (опціонально, якщо використовується зовнішній HTTPS-проксі).
+ * Реєстрація Webhook для Telegram-бота (через зовнішній HTTPS-проксі Cloudflare Worker `planer-bpd-tg`).
  */
-function setTelegramWebhook(webAppUrl) {
+function setTelegramWebhook(webAppUrl, secretToken) {
   var token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
   if (!token) throw new Error('Не задано TELEGRAM_BOT_TOKEN у Властивостях скрипта');
   token = String(token).trim();
   var url = 'https://api.telegram.org/bot' + token + '/setWebhook?url=' + encodeURIComponent(webAppUrl);
+  if (secretToken) {
+    url += '&secret_token=' + encodeURIComponent(String(secretToken).trim());
+  }
   var resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   return resp.getContentText();
 }

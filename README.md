@@ -2,7 +2,8 @@
 
 Вебзастосунок для координації роботи **Одеського відділу надання безоплатної правничої допомоги** та 6 підпорядкованих бюро правничої допомоги:
 
-- **Робочий сайт (GitHub Pages):** https://visperin89-glitch.github.io/planer-bpd/
+- **Захищений робочий сайт (Cloudflare Zero Trust):** https://planer-bpd.odesa-bpd.workers.dev/
+- **Дзеркало статики (GitHub Pages):** https://visperin89-glitch.github.io/planer-bpd/
 - **Репозиторій GitHub:** https://github.com/visperin89-glitch/planer-bpd.git
 
 ---
@@ -32,10 +33,11 @@
 ```text
 planer-bpd/
 ├── brnadbook-bpd/      # Офіційні шрифти, логотипи, іконки та патерни системи БПД
+├── cloudflare/         # Cloudflare Workers: Edge SPA + KV кеш (/api) та миттєвий Telegram Webhook
 ├── stitch_workspace/   # Вихідні UI-макети з Google Stitch
 ├── index.html          # SPA-інтерфейс (Світла та Темна теми, ПК / Планшет / Телефон)
 ├── styles.css          # Стилі, підключення шрифтів та патернів, правила друку A5/A4
-├── config.js           # Конфігурація API_URL, довідник 6 бюро та штатний розпис
+├── config.js           # Конфігурація API_URL (/api на Cloudflare), довідник 6 бюро та штатний розпис
 ├── app.js              # Бізнес-логіка, CRUD, фільтри, світлофор строків, валідація слотів
 ├── ticket-generator.js # Генерація QR-коду, PDF, Word (.docx) та тексту для месенджерів
 ├── backend/
@@ -88,6 +90,19 @@ git push
 2. У редакторі **Google Apps Script** перейдіть до **Налаштування проєкту** (іконка шестерні ліворуч) → **Властивості скрипта → Додати властивість скрипта**:
    - **Властивість:** `TELEGRAM_BOT_TOKEN`
    - **Значення:** `<ваш_токен_від_BotFather>`
-3. Для автоматичного запуску щоденних розсилок (`dailyMorningDigest` о **09:00**, **12:00** та **15:00**), автогенерації циклічних завдань (`processRecurringTasks` о **07:00**) та обробки команд бота (`/start`, `/today` через `pollTelegramUpdates` щохвилини):
-   - Оберіть у панелі Apps Script функцію **`setupTriggers`** і натисніть **Виконати** (усі тригери створяться автоматично).
-4. Кожен працівник може написати боту свою службову пошту (або `/start свій_email@legalaid.od.ua`), і його `telegram_chat_id` автоматично запишеться в аркуш `Staff` (також можна вказати `Chat ID` вручну в адмін-панелі планера).
+3. Для автоматичного запуску щоденних розсилок (`dailyMorningDigest` о **09:00**, **12:00** та **15:00**) та автогенерації циклічних завдань (`processRecurringTasks` о **07:00**):
+   - Оберіть у панелі Apps Script функцію **`setupTriggers`** і натисніть **Виконати**.
+4. Миттєвий прийом команд `/start` та `/today` забезпечує окремий Cloudflare Worker `planer-bpd-tg` (`/webhook` з перевіркою `X-Telegram-Bot-Api-Secret-Token`).
+
+---
+
+### Крок 4. Архітектура Cloudflare (Workers + KV + Access Zero Trust)
+
+- **`planer-bpd`** (`https://planer-bpd.odesa-bpd.workers.dev/`):
+  - Роздає статику та шрифти/логотипи з edge-кешуванням.
+  - Проксіє запити `/api` до Google Apps Script (URL скрипта приховано в секреті `GAS_WEB_APP_URL`).
+  - Використовує **Workers KV (`PLANER_CACHE`)** для кешування `GET /api?action=getAll` (TTL 60 с, миттєва інвалідація при змінах та обхід через `nocache=1` при ручному оновленні).
+  - Захищений політикою **Cloudflare Access (Zero Trust)** для домену `@legalaid.od.ua` (одноразовий код на службову пошту).
+- **`planer-bpd-tg`** (`https://planer-bpd-tg.odesa-bpd.workers.dev/webhook`):
+  - Віддає Telegram миттєвий `HTTP 200 OK` (без помилок `302 Found` від Google Apps Script) та асинхронно передає повідомлення в GAS через `ctx.waitUntil(...)`.
+- Кожен працівник може написати боту свою службову пошту (або `/start свій_email@legalaid.od.ua`), і його `telegram_chat_id` автоматично запишеться в аркуш `Staff` (також можна вказати `Chat ID` вручну в адмін-панелі планера).

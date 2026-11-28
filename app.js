@@ -776,14 +776,17 @@
       var bOverdue = bTasks.filter(function (t) { return t.status === 'Прострочено'; }).length;
       var bDirs = state.db.Directives.filter(function (d) { return d.bureau_id === b.id && d.status !== 'Виконано'; }).length;
       var bClients = todayAppts.filter(function (a) { return a.bureau_id === b.id; }).length;
+      var bStaffCount = state.db.Staff.filter(function (s) { return s.bureau_id === b.id && s.is_active !== false; }).length;
 
       var statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm shrink-0">В нормі</span>';
-      if (!b.is_active || b.address.indexOf('Резервний') !== -1) {
-        statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm shrink-0">Резерв</span>';
+      if (!b.is_active) {
+        statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm shrink-0">Неактивне</span>';
       } else if (bOverdue > 0 || bTasks.length >= 6) {
         statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm shrink-0">Високий контроль</span>';
       } else if (bDirs > 0 || bTasks.length >= 3) {
         statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm shrink-0">Контроль</span>';
+      } else if (bStaffCount === 0) {
+        statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm shrink-0">Без працівників</span>';
       }
 
       return (
@@ -795,6 +798,7 @@
             '</div>' +
             '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(b.address) + '</p>' +
             '<p class="font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(b.phone) + '</p>' +
+            (bStaffCount === 0 ? '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant italic">Працівники поки відсутні</p>' : '') +
           '</div>' +
           '<div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline text-center">' +
             '<div><p class="font-title text-title-lg tabular-nums ' + (bOverdue > 0 ? 'text-light-critical dark:text-dark-critical' : '') + '">' + bTasks.length + '</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Завдання</p></div>' +

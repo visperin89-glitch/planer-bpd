@@ -30,6 +30,14 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  function shiftIsoMonths(iso, deltaMonths) {
+    var parts = String(iso || todayIso()).split('-').map(Number);
+    var targetFirst = new Date(parts[0], (parts[1] - 1) + deltaMonths, 1);
+    var maxDay = new Date(targetFirst.getFullYear(), targetFirst.getMonth() + 1, 0).getDate();
+    var clampedDay = Math.min(parts[2] || 1, maxDay);
+    return targetFirst.getFullYear() + '-' + String(targetFirst.getMonth() + 1).padStart(2, '0') + '-' + String(clampedDay).padStart(2, '0');
+  }
+
   function getWeekMondayIso(iso) {
     var parts = String(iso || todayIso()).split('-').map(Number);
     var d = new Date(parts[0], parts[1] - 1, parts[2]);
@@ -959,6 +967,8 @@
       bodyHtml = f.apptBureau === 'ALL' ? renderAppointmentsMatrixDay() : renderAppointmentsSingleBureauDay();
     } else if (f.apptScale === 'week') {
       bodyHtml = renderAppointmentsWeekView();
+    } else if (f.apptScale === 'quarter') {
+      bodyHtml = renderAppointmentsQuarterView();
     } else {
       bodyHtml = renderAppointmentsMonthView();
     }
@@ -989,6 +999,7 @@
               scaleTabBtn('day', 'День') +
               scaleTabBtn('week', 'Тиждень') +
               scaleTabBtn('month', 'Місяць') +
+              scaleTabBtn('quarter', '3 місяці') +
             '</div>' +
             '<button type="button" id="appt-new-btn" class="inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">' +
               '<span class="material-symbols-outlined text-[18px]">add</span><span>Записати</span>' +
@@ -1263,6 +1274,82 @@
     );
   }
 
+  function renderAppointmentsQuarterView() {
+    var parts = state.filters.apptDate.split('-').map(Number);
+    var baseYear = parts[0];
+    var baseMonthIdx = parts[1] - 1;
+    var appts = getFilteredAppointments();
+    var today = todayIso();
+    var totalQuarterCount = 0;
+
+    var startDateObj = new Date(baseYear, baseMonthIdx, 1);
+    var endDateObj = new Date(baseYear, baseMonthIdx + 2, 1);
+    var rangeLabel = UA_MONTHS_NOM[startDateObj.getMonth()] + ' ' + startDateObj.getFullYear() +
+      ' – ' + UA_MONTHS_NOM[endDateObj.getMonth()] + ' ' + endDateObj.getFullYear();
+
+    var cardsHtml = [0, 1, 2].map(function (offset) {
+      var mDate = new Date(baseYear, baseMonthIdx + offset, 1);
+      var y = mDate.getFullYear();
+      var mIdx = mDate.getMonth();
+      var mPrefix = y + '-' + String(mIdx + 1).padStart(2, '0');
+      var daysInMonth = new Date(y, mIdx + 1, 0).getDate();
+      var startOffset = (mDate.getDay() + 6) % 7;
+      var monthCount = 0;
+
+      var cellsHtml = '';
+      for (var pad = 0; pad < startOffset; pad++) {
+        cellsHtml += '<div class="min-h-[48px] rounded bg-light-surface-variant/30 dark:bg-dark-surface-variant/20"></div>';
+      }
+
+      for (var day = 1; day <= daysInMonth; day++) {
+        var dIso = mPrefix + '-' + String(day).padStart(2, '0');
+        var count = appts.filter(function (a) { return a.visit_date === dIso; }).length;
+        monthCount += count;
+        var isToday = dIso === today;
+        var badgeClass = count >= 8
+          ? 'bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container'
+          : (count >= 5
+            ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
+            : (count > 0
+              ? 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'));
+
+        cellsHtml +=
+          '<button type="button" data-jump-day="' + esc(dIso) + '" title="' + esc(formatUaShortDate(dIso) + ': ' + count + ' зап.') + '" class="min-h-[48px] p-1 rounded border ' +
+            (isToday ? 'border-light-primary dark:border-dark-primary' : 'border-light-outline dark:border-dark-outline') +
+            ' bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary flex flex-col items-center justify-between transition-colors duration-state-change">' +
+            '<span class="font-mono text-[11px] tabular-nums font-bold self-start">' + day + '</span>' +
+            '<span class="px-1 rounded-full font-label text-[10px] tabular-nums ' + badgeClass + '">' + (count || '·') + '</span>' +
+          '</button>';
+      }
+
+      totalQuarterCount += monthCount;
+
+      return (
+        '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">' +
+          '<div class="flex items-center justify-between gap-2 pb-gutter-xs border-b border-light-outline dark:border-dark-outline">' +
+            '<h3 class="font-headline text-title-md">' + UA_MONTHS_NOM[mIdx] + ' ' + y + '</h3>' +
+            '<span class="px-gutter-sm py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm tabular-nums">' + monthCount + ' зап.</span>' +
+          '</div>' +
+          '<div class="grid grid-cols-7 gap-1 text-center font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+            UA_WEEKDAYS_SHORT.map(function (w) { return '<div>' + w + '</div>'; }).join('') +
+          '</div>' +
+          '<div class="grid grid-cols-7 gap-1">' + cellsHtml + '</div>' +
+        '</article>'
+      );
+    }).join('');
+
+    return (
+      '<section aria-label="Квартальний календар завантаженості на 3 місяці" class="flex flex-col gap-gutter-md">' +
+        '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-2">' +
+          '<h2 class="font-headline text-title-lg">' + esc(rangeLabel) + ' · Огляд на 3 місяці</h2>' +
+          '<span class="font-label text-label-md text-light-primary dark:text-dark-primary tabular-nums">Усього записів за період: ' + totalQuarterCount + '</span>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 xl:grid-cols-3 gap-gutter-md items-start">' + cardsHtml + '</div>' +
+      '</section>'
+    );
+  }
+
   function bindAppointmentsEvents(container) {
     container.querySelectorAll('[data-appt-bureau]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1296,14 +1383,24 @@
     });
 
     document.getElementById('appt-prev-period').addEventListener('click', function () {
-      var step = state.filters.apptScale === 'week' ? -7 : (state.filters.apptScale === 'month' ? -30 : -1);
-      state.filters.apptDate = shiftIsoDate(state.filters.apptDate, step);
+      if (state.filters.apptScale === 'quarter') {
+        state.filters.apptDate = shiftIsoMonths(state.filters.apptDate, -3);
+      } else if (state.filters.apptScale === 'month') {
+        state.filters.apptDate = shiftIsoMonths(state.filters.apptDate, -1);
+      } else {
+        state.filters.apptDate = shiftIsoDate(state.filters.apptDate, state.filters.apptScale === 'week' ? -7 : -1);
+      }
       renderCurrentView();
     });
 
     document.getElementById('appt-next-period').addEventListener('click', function () {
-      var step = state.filters.apptScale === 'week' ? 7 : (state.filters.apptScale === 'month' ? 30 : 1);
-      state.filters.apptDate = shiftIsoDate(state.filters.apptDate, step);
+      if (state.filters.apptScale === 'quarter') {
+        state.filters.apptDate = shiftIsoMonths(state.filters.apptDate, 3);
+      } else if (state.filters.apptScale === 'month') {
+        state.filters.apptDate = shiftIsoMonths(state.filters.apptDate, 1);
+      } else {
+        state.filters.apptDate = shiftIsoDate(state.filters.apptDate, state.filters.apptScale === 'week' ? 7 : 1);
+      }
       renderCurrentView();
     });
 

@@ -47,19 +47,37 @@
       morning: ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30'],
       afternoon: ['14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30']
     },
+    WORK_TIME_OPTIONS: [
+      '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30',
+      '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30',
+      '17:00', '17:30', '18:00'
+    ],
+    APPOINTMENT_DURATIONS: [
+      { value: 30, label: '30 хв' },
+      { value: 60, label: '1 год (60 хв)' },
+      { value: 90, label: '1 год 30 хв (90 хв)' },
+      { value: 120, label: '2 год (120 хв)' }
+    ],
     AVAILABILITY_STATUSES: [
       'На робочому місці',
       'Чергування 0 800',
       'Виїзний прийом',
+      'Правопросвітництво',
       'Відпустка',
       'Лікарняний',
       'Відрядження'
+    ],
+    TIMED_AVAILABILITY_STATUSES: [
+      'Чергування 0 800',
+      'Виїзний прийом',
+      'Правопросвітництво'
     ],
     BLOCKING_AVAILABILITY_STATUSES: [
       'Відпустка',
       'Лікарняний',
       'Відрядження',
-      'Виїзний прийом'
+      'Виїзний прийом',
+      'Правопросвітництво'
     ],
     TASK_PRIORITIES: ['Звичайний', 'Важливий', 'Терміновий'],
     TASK_STATUSES: ['Нове', 'В роботі', 'На перевірці', 'Виконано', 'Прострочено'],
@@ -81,7 +99,12 @@
       address: 'м. Одеса, вул. Разумовська, 37',
       phone: '(048) 763-05-75',
       shelter_address: '',
-      is_active: true
+      is_active: true,
+      inactive_from_date: '',
+      inactive_to_date: '',
+      inactive_time_from: '',
+      inactive_time_to: '',
+      inactive_reason: ''
     },
     {
       id: 'B3',
@@ -90,7 +113,12 @@
       address: 'м. Одеса, вул. Академіка Заболотного, 6',
       phone: '(048) 758-05-13',
       shelter_address: '',
-      is_active: true
+      is_active: true,
+      inactive_from_date: '',
+      inactive_to_date: '',
+      inactive_time_from: '',
+      inactive_time_to: '',
+      inactive_reason: ''
     },
     {
       id: 'B4',
@@ -99,7 +127,12 @@
       address: 'м. Одеса, вул. Павла Зеленого (колишня Коблевська), 41',
       phone: '(048) 726-14-45',
       shelter_address: '',
-      is_active: true
+      is_active: true,
+      inactive_from_date: '',
+      inactive_to_date: '',
+      inactive_time_from: '',
+      inactive_time_to: '',
+      inactive_reason: ''
     },
     {
       id: 'BIL',
@@ -108,7 +141,12 @@
       address: 'вул. Кіпенка, 6, м. Біляївка, Одеський район, Одеська область, 67602',
       phone: '(04852) 2-12-22',
       shelter_address: '',
-      is_active: true
+      is_active: true,
+      inactive_from_date: '',
+      inactive_to_date: '',
+      inactive_time_from: '',
+      inactive_time_to: '',
+      inactive_reason: ''
     },
     {
       id: 'DOB',
@@ -117,7 +155,12 @@
       address: 'вул. Центральна, 75, с-ще. Доброслав, Одеський р-н., Одеська обл., 67500',
       phone: '(04855) 9-16-16',
       shelter_address: '',
-      is_active: true
+      is_active: true,
+      inactive_from_date: '',
+      inactive_to_date: '',
+      inactive_time_from: '',
+      inactive_time_to: '',
+      inactive_reason: ''
     },
     {
       id: 'B6',
@@ -126,7 +169,12 @@
       address: 'вул. Тараса Шевченка, 169, с. Овідіополь, Одеський район., Одеська область – кабінет 311',
       phone: '(048) 726-14-45',
       shelter_address: '',
-      is_active: true
+      is_active: true,
+      inactive_from_date: '',
+      inactive_to_date: '',
+      inactive_time_from: '',
+      inactive_time_to: '',
+      inactive_reason: ''
     }
   ];
 

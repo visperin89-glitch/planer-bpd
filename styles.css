@@ -307,8 +307,9 @@ html.dark .bpd-logo-dark {
   }
 
   #ticket-preview-sheet .ticket-qr-img {
-    width: 66px !important;
-    height: 66px !important;
+    width: 90px !important;
+    height: 90px !important;
+    image-rendering: pixelated;
   }
 
   #ticket-preview-sheet .ticket-logo-img {
@@ -336,8 +337,9 @@ html.dark .bpd-logo-dark {
 }
 
 #ticket-preview-sheet.pdf-a5-compact .ticket-qr-img {
-  width: 58px !important;
-  height: 58px !important;
+  width: 84px !important;
+  height: 84px !important;
+  image-rendering: pixelated;
 }
 
 #ticket-preview-sheet.pdf-a5-compact h2 {

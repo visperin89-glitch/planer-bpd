@@ -103,26 +103,48 @@
       });
   }
 
+  function timeToMinutes(hhmm) {
+    var parts = String(hhmm || '00:00').split(':').map(Number);
+    return ((parts[0] || 0) * 60) + (parts[1] || 0);
+  }
+
+  function minutesToTime(totalMins) {
+    var h = Math.floor(totalMins / 60);
+    var m = totalMins % 60;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+
+  function formatVisitTimeRange(visitTime, durationMin) {
+    var start = String(visitTime || '09:00');
+    var dur = Number(durationMin) || 30;
+    return start + ' – ' + minutesToTime(timeToMinutes(start) + dur);
+  }
+
   function buildQrPayload(ticketData) {
-    var uaDate = formatUaDate(ticketData.visit_date);
+    var compactDate = String(ticketData.visit_date || '').replace(/-/g, '') || '20260101';
+    var startTime = String(ticketData.visit_time || '09:00');
+    var dur = Number(ticketData.duration_min) || 30;
+    var endTime = minutesToTime(timeToMinutes(startTime) + dur);
+    var dtStart = compactDate + 'T' + startTime.replace(/:/g, '') + '00';
+    var dtEnd = compactDate + 'T' + endTime.replace(/:/g, '') + '00';
     return [
-      'Талон № ' + ticketData.ticket_number,
-      'Установа: Одеський відділ надання безоплатної правничої допомоги',
-      'Підрозділ: ' + ticketData.bureau_name,
-      'Адреса: ' + ticketData.bureau_address,
-      'Телефон: ' + ticketData.bureau_phone,
-      'Дата прийому: ' + uaDate,
-      'Час прийому: ' + ticketData.visit_time
+      'BEGIN:VEVENT',
+      'SUMMARY:Прийом БПД (№ ' + (ticketData.ticket_number || '') + ')',
+      'DTSTART:' + dtStart,
+      'DTEND:' + dtEnd,
+      'LOCATION:' + (ticketData.bureau_address || ''),
+      'DESCRIPTION:' + (ticketData.bureau_name || '') + ' | Тел: ' + (ticketData.bureau_phone || ''),
+      'END:VEVENT'
     ].join('\n');
   }
 
   function generateQrDataUrl(ticketData) {
     var payload = buildQrPayload(ticketData);
     var opts = {
-      width: 220,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#0f172a', light: '#ffffff' }
+      width: 320,
+      margin: 4,
+      errorCorrectionLevel: 'L',
+      color: { dark: '#000000', light: '#ffffff' }
     };
 
     if (!global.QRCode || typeof global.QRCode.toDataURL !== 'function') {
@@ -130,34 +152,33 @@
     }
 
     return new Promise(function (resolve) {
-      try {
-        var utf8Bytes = new TextEncoder().encode(payload);
-        global.QRCode.toDataURL([{ data: utf8Bytes, mode: 'byte' }], opts, function (err, url) {
-          if (!err && url) {
-            resolve(url);
-            return;
-          }
-          global.QRCode.toDataURL(payload, opts, function (err2, url2) {
+      global.QRCode.toDataURL(payload, opts, function (err, url) {
+        if (!err && url) {
+          resolve(url);
+          return;
+        }
+        try {
+          var utf8Bytes = new TextEncoder().encode(payload);
+          global.QRCode.toDataURL([{ data: utf8Bytes, mode: 'byte' }], opts, function (err2, url2) {
             resolve(err2 ? '' : url2);
           });
-        });
-      } catch (e) {
-        global.QRCode.toDataURL(payload, opts, function (err3, url3) {
-          resolve(err3 ? '' : url3);
-        });
-      }
+        } catch (e) {
+          resolve('');
+        }
+      });
     });
   }
 
   function renderTicketMarkup(ticketData, qrDataUrl, logoDataUrl) {
     var uaDate = formatUaDate(ticketData.visit_date);
+    var timeDisplay = formatVisitTimeRange(ticketData.visit_time, ticketData.duration_min);
     var logoSrc = logoDataUrl || ((global.APP_CONFIG && global.APP_CONFIG.ASSETS && global.APP_CONFIG.ASSETS.logoMainColorSvg) || './brnadbook-bpd/main_logo/svg/color.svg');
     var shelterText = ticketData.shelter_address ? (' (' + escapeHtml(ticketData.shelter_address) + ')') : '';
     var hasSpecialist = Boolean(ticketData.specialist_name && String(ticketData.specialist_name).trim());
 
     var qrHtml = qrDataUrl
-      ? '<img src="' + qrDataUrl + '" alt="QR-код талона" class="ticket-qr-img w-[76px] h-[76px] block">'
-      : '<div class="w-[76px] h-[76px] flex items-center justify-center text-[10px] text-slate-500 border border-slate-200">QR</div>';
+      ? '<img src="' + qrDataUrl + '" alt="QR-код талона" style="image-rendering:pixelated;" class="ticket-qr-img w-[108px] h-[108px] block">'
+      : '<div class="w-[108px] h-[108px] flex items-center justify-center text-[10px] text-slate-500 border border-slate-200">QR</div>';
 
     return (
       '<div id="ticket-preview-sheet" class="bg-white text-slate-900 border-2 border-[#286E28] rounded-md p-4 md:p-5 flex flex-col gap-2.5">' +
@@ -169,7 +190,7 @@
               '<p class="font-title font-semibold text-[13px] leading-snug text-slate-900">Одеський відділ надання<br>безоплатної правничої допомоги</p>' +
             '</div>' +
           '</div>' +
-          '<div class="flex flex-col items-center gap-1 shrink-0 max-w-[142px]">' +
+          '<div class="flex flex-col items-center gap-1 shrink-0 max-w-[148px]">' +
             '<div class="p-1 bg-white border border-slate-200 rounded">' + qrHtml + '</div>' +
             '<span class="text-[9.5px] leading-tight text-slate-600 text-center">Відскануйте QR-код, щоб зберегти адресу, телефон бюро, дату та час прийому</span>' +
           '</div>' +
@@ -188,7 +209,7 @@
           '</div>' +
           '<div class="flex items-center justify-end gap-1.5 border-l border-[#1f7a3e]/30 pl-3">' +
             '<span class="font-label font-semibold text-[10.5px] uppercase">ЧАС ПРИЙОМУ:</span>' +
-            '<span class="font-headline font-bold text-[13px] tabular-nums">' + escapeHtml(ticketData.visit_time) + '</span>' +
+            '<span class="font-headline font-bold text-[13px] tabular-nums">' + escapeHtml(timeDisplay) + '</span>' +
           '</div>' +
         '</div>' +
 
@@ -384,7 +405,7 @@
             children: [
               new ImageRun({
                 data: qrBytes,
-                transformation: { width: 64, height: 64 }
+                transformation: { width: 86, height: 86 }
               })
             ]
           })
@@ -462,7 +483,7 @@
                     spacing: { after: 0 },
                     children: [
                       tr('ЧАС ПРИЙОМУ: ', { bold: true, size: 16, color: '14542A' }),
-                      tr(ticketData.visit_time, { bold: true, size: 18, color: '14542A' })
+                      tr(formatVisitTimeRange(ticketData.visit_time, ticketData.duration_min), { bold: true, size: 18, color: '14542A' })
                     ]
                   })
                 ]
@@ -668,7 +689,7 @@
       'ТАЛОН ПОПЕРЕДНЬОГО ЗАПИСУ № ' + ticketData.ticket_number,
       '----------------------------------------',
       'Дата прийому: ' + uaDate,
-      'Час прийому: ' + ticketData.visit_time,
+      'Час прийому: ' + formatVisitTimeRange(ticketData.visit_time, ticketData.duration_min),
       'Підрозділ: ' + ticketData.bureau_name,
       'Адреса прийому: ' + ticketData.bureau_address,
       'Телефон бюро: ' + ticketData.bureau_phone,
@@ -738,6 +759,7 @@
   global.TicketGenerator = {
     buildTicketNumber: buildTicketNumber,
     formatUaDate: formatUaDate,
+    formatVisitTimeRange: formatVisitTimeRange,
     generateQrDataUrl: generateQrDataUrl,
     renderTicketMarkup: renderTicketMarkup,
     downloadPDF: downloadPDF,

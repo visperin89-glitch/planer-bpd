@@ -6,16 +6,16 @@
  */
 
 var SHEET_SCHEMAS = {
-  Bureaus: ['id', 'name', 'address', 'phone', 'shelter_address', 'is_active'],
+  Bureaus: ['id', 'name', 'address', 'phone', 'shelter_address', 'is_active', 'inactive_from_date', 'inactive_to_date', 'inactive_time_from', 'inactive_time_to', 'inactive_reason'],
   Staff: ['id', 'full_name', 'position', 'bureau_id', 'email', 'phone', 'role', 'telegram_chat_id', 'is_active'],
   Tasks: ['id', 'created_at', 'author_id', 'bureau_id', 'assignee_id', 'title', 'description', 'priority', 'deadline', 'status', 'report_text', 'closed_at'],
   Directives: ['id', 'created_at', 'initiator', 'askod_ref', 'summary', 'bureau_id', 'assignee_id', 'intermediate_date', 'deadline', 'status', 'result_text'],
-  Appointments: ['id', 'ticket_number', 'bureau_id', 'staff_id', 'visit_date', 'visit_time', 'client_name', 'client_phone', 'is_repeat', 'status', 'created_by'],
-  Availability: ['id', 'staff_id', 'date', 'status', 'note'],
+  Appointments: ['id', 'ticket_number', 'bureau_id', 'staff_id', 'visit_date', 'visit_time', 'duration_min', 'client_name', 'client_phone', 'is_repeat', 'status', 'created_by'],
+  Availability: ['id', 'staff_id', 'date', 'status', 'note', 'time_from', 'time_to'],
   RecurringTemplates: ['id', 'title', 'description', 'frequency', 'day_trigger', 'target_bureau_ids', 'is_active']
 };
 
-var BLOCKING_STATUSES = ['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом'];
+var BLOCKING_STATUSES = ['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом', 'Правопросвітництво'];
 
 /**
  * Первинна ініціалізація бази даних (7 аркушів + 6 бюро + 11 працівників + шаблони).
@@ -44,12 +44,12 @@ function setupDatabase() {
   var bureausSheet = ss.getSheetByName('Bureaus');
   if (bureausSheet.getLastRow() <= 1) {
     var initialBureaus = [
-      ['B1', 'Одеське бюро правничої допомоги № 1', 'м. Одеса, вул. Разумовська, 37', '(048) 763-05-75', '', true],
-      ['B3', 'Одеське бюро правничої допомоги № 3', 'м. Одеса, вул. Академіка Заболотного, 6', '(048) 758-05-13', '', true],
-      ['B4', 'Одеське бюро правничої допомоги № 4', 'м. Одеса, вул. Павла Зеленого (колишня Коблевська), 41', '(048) 726-14-45', '', true],
-      ['BIL', 'Біляївське бюро правничої допомоги', 'вул. Кіпенка, 6, м. Біляївка, Одеський район, Одеська область, 67602', '(04852) 2-12-22', '', true],
-      ['DOB', 'Доброславське бюро правничої допомоги', 'вул. Центральна, 75, с-ще. Доброслав, Одеський р-н., Одеська обл., 67500', '(04855) 9-16-16', '', true],
-      ['B6', 'Овідіопольське бюро правничої допомоги', 'вул. Тараса Шевченка, 169, с. Овідіополь, Одеський район., Одеська область – кабінет 311', '(048) 726-14-45', '', true]
+      ['B1', 'Одеське бюро правничої допомоги № 1', 'м. Одеса, вул. Разумовська, 37', '(048) 763-05-75', '', true, '', '', '', '', ''],
+      ['B3', 'Одеське бюро правничої допомоги № 3', 'м. Одеса, вул. Академіка Заболотного, 6', '(048) 758-05-13', '', true, '', '', '', '', ''],
+      ['B4', 'Одеське бюро правничої допомоги № 4', 'м. Одеса, вул. Павла Зеленого (колишня Коблевська), 41', '(048) 726-14-45', '', true, '', '', '', '', ''],
+      ['BIL', 'Біляївське бюро правничої допомоги', 'вул. Кіпенка, 6, м. Біляївка, Одеський район, Одеська область, 67602', '(04852) 2-12-22', '', true, '', '', '', '', ''],
+      ['DOB', 'Доброславське бюро правничої допомоги', 'вул. Центральна, 75, с-ще. Доброслав, Одеський р-н., Одеська обл., 67500', '(04855) 9-16-16', '', true, '', '', '', '', ''],
+      ['B6', 'Овідіопольське бюро правничої допомоги', 'вул. Тараса Шевченка, 169, с. Овідіополь, Одеський район., Одеська область – кабінет 311', '(048) 726-14-45', '', true, '', '', '', '', '']
     ];
     bureausSheet.getRange(2, 1, initialBureaus.length, SHEET_SCHEMAS.Bureaus.length).setValues(initialBureaus);
   }
@@ -291,31 +291,116 @@ function doPost(e) {
 
 // ==================== ВАЛІДАЦІЯ СЛОТІВ ТА ПРОСТРОЧЕНЬ ====================
 
+function timeToMinutesServer_(hhmm) {
+  var parts = String(hhmm || '00:00').split(':');
+  return (Number(parts[0] || 0) * 60) + Number(parts[1] || 0);
+}
+
+function rangesOverlapServer_(aStart, aEnd, bStart, bEnd) {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+function isStaffBlockedRangeServer_(avRows, staffId, dateIso, startMin, endMin, includeAllNonOffice) {
+  for (var i = 0; i < avRows.length; i++) {
+    var av = avRows[i];
+    if (av.staff_id === staffId && av.date === dateIso) {
+      if (!av.status || av.status === 'На робочому місці') continue;
+      if (!includeAllNonOffice && BLOCKING_STATUSES.indexOf(av.status) === -1) continue;
+      if (av.time_from && av.time_to) {
+        if (!rangesOverlapServer_(startMin, endMin, timeToMinutesServer_(av.time_from), timeToMinutesServer_(av.time_to))) {
+          continue;
+        }
+      }
+      return { blocked: true, status: av.status };
+    }
+  }
+  return { blocked: false, status: '' };
+}
+
 function validateAppointmentServer_(record) {
-  if (!record.staff_id) return { ok: true };
+  var dur = Number(record.duration_min) || 30;
+  var startMin = timeToMinutesServer_(record.visit_time);
+  var endMin = startMin + dur;
+  if (endMin > 18 * 60) {
+    return { ok: false, error: 'Тривалість прийому виходить за межі робочого часу (після 18:00)' };
+  }
 
   var availRows = readSheetObjects_('Availability');
-  for (var i = 0; i < availRows.length; i++) {
-    var av = availRows[i];
-    if (av.staff_id === record.staff_id && av.date === record.visit_date) {
-      if (BLOCKING_STATUSES.indexOf(av.status) !== -1) {
-        return { ok: false, error: 'Запис заблоковано: фахівець у статусі «' + av.status + '»' };
+  var bureaus = readSheetObjects_('Bureaus');
+  var staffRows = readSheetObjects_('Staff');
+  var appts = readSheetObjects_('Appointments');
+
+  var bureau = null;
+  for (var bIdx = 0; bIdx < bureaus.length; bIdx++) {
+    if (bureaus[bIdx].id === record.bureau_id) {
+      bureau = bureaus[bIdx];
+      break;
+    }
+  }
+  if (bureau) {
+    if (bureau.is_active === false || String(bureau.is_active).toUpperCase() === 'FALSE') {
+      return { ok: false, error: 'Підрозділ неактивний' };
+    }
+    if (bureau.inactive_from_date && record.visit_date >= bureau.inactive_from_date && record.visit_date <= (bureau.inactive_to_date || bureau.inactive_from_date)) {
+      if (bureau.inactive_time_from && bureau.inactive_time_to) {
+        if (rangesOverlapServer_(startMin, endMin, timeToMinutesServer_(bureau.inactive_time_from), timeToMinutesServer_(bureau.inactive_time_to))) {
+          return { ok: false, error: 'Підрозділ тимчасово неактивний у вибраний час' };
+        }
+      } else {
+        return { ok: false, error: 'Підрозділ тимчасово неактивний у вибрану дату' };
       }
     }
   }
 
-  var appts = readSheetObjects_('Appointments');
-  for (var j = 0; j < appts.length; j++) {
-    var a = appts[j];
-    if (
-      a.id !== record.id &&
-      a.staff_id === record.staff_id &&
-      a.visit_date === record.visit_date &&
-      a.visit_time === record.visit_time &&
-      a.status !== 'Перенесено' &&
-      a.status !== "Клієнт не з'явився"
-    ) {
-      return { ok: false, error: 'Подвійне бронювання слота заборонено для цього фахівця' };
+  var bureauStaff = staffRows.filter(function (s) {
+    return s.bureau_id === record.bureau_id && s.is_active !== false && String(s.is_active).toUpperCase() !== 'FALSE';
+  });
+
+  if (bureauStaff.length === 1) {
+    var soleBlock = isStaffBlockedRangeServer_(availRows, bureauStaff[0].id, record.visit_date, startMin, endMin, true);
+    if (soleBlock.blocked) {
+      return { ok: false, error: 'Підрозділ автоматично неактивний: єдиний юрист у статусі «' + soleBlock.status + '»' };
+    }
+  }
+
+  if (record.staff_id) {
+    var stBlock = isStaffBlockedRangeServer_(availRows, record.staff_id, record.visit_date, startMin, endMin, true);
+    if (stBlock.blocked) {
+      return { ok: false, error: 'Запис заблоковано: фахівець у статусі «' + stBlock.status + '»' };
+    }
+
+    for (var j = 0; j < appts.length; j++) {
+      var a = appts[j];
+      if (
+        a.id !== record.id &&
+        a.staff_id === record.staff_id &&
+        a.visit_date === record.visit_date &&
+        a.status !== 'Перенесено' &&
+        a.status !== "Клієнт не з'явився"
+      ) {
+        var aStart = timeToMinutesServer_(a.visit_time);
+        var aEnd = aStart + (Number(a.duration_min) || 30);
+        if (rangesOverlapServer_(aStart, aEnd, startMin, endMin)) {
+          return { ok: false, error: 'Подвійне бронювання слота заборонено для цього фахівця' };
+        }
+      }
+    }
+    return { ok: true };
+  }
+
+  if (bureauStaff.length > 0) {
+    var freeCount = bureauStaff.filter(function (s) {
+      return !isStaffBlockedRangeServer_(availRows, s.id, record.visit_date, startMin, endMin, bureauStaff.length === 1).blocked;
+    }).length;
+    var overlapCount = appts.filter(function (a) {
+      if (a.id === record.id || a.bureau_id !== record.bureau_id || a.visit_date !== record.visit_date) return false;
+      if (a.status === 'Перенесено' || a.status === "Клієнт не з'явився") return false;
+      var aStart = timeToMinutesServer_(a.visit_time);
+      var aEnd = aStart + (Number(a.duration_min) || 30);
+      return rangesOverlapServer_(aStart, aEnd, startMin, endMin);
+    }).length;
+    if (freeCount === 0 || overlapCount >= freeCount) {
+      return { ok: false, error: 'Усі доступні фахівці підрозділу зайняті у вибраний проміжок часу' };
     }
   }
 
@@ -496,7 +581,8 @@ function dailyMorningDigest() {
   var awayLines = awayToday.length
     ? awayToday.map(function (a) {
         var st = staffRows.filter(function (x) { return x.id === a.staff_id; })[0];
-        return '• ' + escapeTg_(st ? st.full_name : a.staff_id) + ' — <i>' + escapeTg_(a.status) + '</i>';
+        var tLbl = (a.time_from && a.time_to) ? (' (' + a.time_from + '–' + a.time_to + ')') : '';
+        return '• ' + escapeTg_(st ? st.full_name : a.staff_id) + ' — <i>' + escapeTg_(a.status + tLbl) + '</i>';
       })
     : ['• Усі працівники на робочому місці'];
 
@@ -556,7 +642,12 @@ function sendPersonalDigest_(staffMember, todayStr, tasks, directives, appts, ti
   lines.push('<b>Записані клієнти (' + myTodayAppts.length + '):</b>');
   if (myTodayAppts.length) {
     myTodayAppts.forEach(function (a) {
-      lines.push('• ' + escapeTg_(a.visit_time) + ' — ' + escapeTg_(a.client_name) + ' (' + escapeTg_(a.client_phone) + ')');
+      var dur = Number(a.duration_min) || 30;
+      var tEndMins = timeToMinutesServer_(a.visit_time) + dur;
+      var tEnd = String(Math.floor(tEndMins / 60)).padStart(2, '0') + ':' + String(tEndMins % 60).padStart(2, '0');
+      var tLabel = dur > 30 ? (a.visit_time + '–' + tEnd) : a.visit_time;
+      var phLabel = a.client_phone ? a.client_phone : 'без телефону';
+      lines.push('• ' + escapeTg_(tLabel) + ' — ' + escapeTg_(a.client_name) + ' (' + escapeTg_(phLabel) + ')');
     });
   } else {
     lines.push('• Записів клієнтів на сьогодні немає');
@@ -643,9 +734,24 @@ function processRecurringTasks() {
 
 // ==================== ДОПОМІЖНІ ФУНКЦІЇ ТАБЛИЦЬ ====================
 
-function readSheetObjects_(sheetName) {
+function ensureSheetHeaders_(sheetName) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return null;
+  var headers = SHEET_SCHEMAS[sheetName];
+  var lastCol = sheet.getLastColumn();
+  if (lastCol < headers.length) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setBackground('#286E28')
+      .setFontColor('#FFFFFF')
+      .setFontWeight('bold');
+  }
+  return sheet;
+}
+
+function readSheetObjects_(sheetName) {
+  var sheet = ensureSheetHeaders_(sheetName);
   if (!sheet || sheet.getLastRow() <= 1) return [];
 
   var headers = SHEET_SCHEMAS[sheetName];
@@ -656,9 +762,9 @@ function readSheetObjects_(sheetName) {
     headers.forEach(function (h, idx) {
       var val = row[idx];
       if (val instanceof Date) {
-        if (h === 'visit_date' || h === 'deadline' || h === 'intermediate_date' || h === 'date') {
+        if (h === 'visit_date' || h === 'deadline' || h === 'intermediate_date' || h === 'date' || h === 'inactive_from_date' || h === 'inactive_to_date') {
           val = Utilities.formatDate(val, 'Europe/Kyiv', 'yyyy-MM-dd');
-        } else if (h === 'visit_time') {
+        } else if (h === 'visit_time' || h === 'time_from' || h === 'time_to' || h === 'inactive_time_from' || h === 'inactive_time_to') {
           val = Utilities.formatDate(val, 'Europe/Kyiv', 'HH:mm');
         } else {
           val = Utilities.formatDate(val, 'Europe/Kyiv', "yyyy-MM-dd'T'HH:mm:ss");
@@ -671,8 +777,8 @@ function readSheetObjects_(sheetName) {
 }
 
 function appendRowObject_(sheetName, obj) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(sheetName);
+  var sheet = ensureSheetHeaders_(sheetName);
+  if (!sheet) return;
   var headers = SHEET_SCHEMAS[sheetName];
   var row = headers.map(function (h) {
     return obj[h] !== undefined ? obj[h] : '';
@@ -681,8 +787,7 @@ function appendRowObject_(sheetName, obj) {
 }
 
 function updateRowObject_(sheetName, obj) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(sheetName);
+  var sheet = ensureSheetHeaders_(sheetName);
   if (!sheet || sheet.getLastRow() <= 1) return false;
   var headers = SHEET_SCHEMAS[sheetName];
   var idIdx = headers.indexOf('id');

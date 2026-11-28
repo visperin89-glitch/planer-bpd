@@ -2,8 +2,7 @@
 
 Вебзастосунок для координації роботи **Одеського відділу надання безоплатної правничої допомоги** та 6 підпорядкованих бюро правничої допомоги:
 
-- **Захищений робочий сайт (Cloudflare Zero Trust):** https://planer-bpd.odesa-bpd.workers.dev/
-- **Дзеркало статики (GitHub Pages):** https://visperin89-glitch.github.io/planer-bpd/
+- **Робочий сайт (Cloudflare Workers Static Assets + Zero Trust):** https://planer-bpd.odesa-bpd.workers.dev/
 - **Репозиторій GitHub:** https://github.com/visperin89-glitch/planer-bpd.git
 
 ---
@@ -71,16 +70,11 @@ git push
 
 ---
 
-### Крок 2. Активація GitHub Pages
+### Крок 2. Деплой на Cloudflare Workers Static Assets
 
-1. Відкрийте налаштування сторінок репозиторію:
-   **https://github.com/visperin89-glitch/planer-bpd/settings/pages**
-2. У блоці **Build and deployment**:
-   - **Source:** оберіть `Deploy from a branch`.
-   - **Branch:** оберіть гілку `main` та папку `/ (root)`.
-3. Натисніть **Save**.
-4. Через 1–2 хвилини планер буде доступний за постійним посиланням:
-   **https://visperin89-glitch.github.io/planer-bpd/**
+Планер розгорнуто напряму на **Cloudflare Workers Static Assets** (`https://planer-bpd.odesa-bpd.workers.dev/`) — публічний GitHub Pages не потрібен, тому репозиторій може залишатися приватним.
+
+Усі статичні файли (`index.html`, `styles.css`, `config.js`, `app.js`, `ticket-generator.js`, шрифти й логотипи з `./brnadbook-bpd/`) віддаються з Edge-кешу Cloudflare, а запити `/api` обробляються Worker-ом із прихованим `GAS_WEB_APP_URL`.
 
 ---
 

@@ -1,9 +1,8 @@
 /**
  * Cloudflare Worker: planer-bpd
- * Edge-проксі для SPA + прихований /api проксі до Google Apps Script + Workers KV кеш.
+ * Нативні Cloudflare Workers Static Assets + прихований /api проксі до Google Apps Script + Workers KV кеш.
  */
 
-const ORIGIN_BASE = 'https://visperin89-glitch.github.io/planer-bpd';
 const CACHE_KEY = 'gas:getAll';
 const KV_TTL_SECONDS = 60;
 const MAX_API_BODY = 524288; // 512 KB
@@ -11,8 +10,6 @@ const GAS_TIMEOUT_MS = 25000;
 
 const ALLOWED_GET_ACTIONS = new Set(['getAll', 'ping', 'getSheet']);
 const ALLOWED_POST_ACTIONS = new Set(['create', 'update', 'delete', 'upsertAvailability', 'sendTestTelegram']);
-const BLOCKED_PREFIXES = ['/backend/', '/cloudflare/', '/.git/', '/stitch_workspace/'];
-const BLOCKED_EXACT = new Set(['/README.md', '/.gitignore', '/backend', '/cloudflare', '/.git', '/stitch_workspace']);
 
 function applySecurityHeaders(headers) {
   headers.set('X-Content-Type-Options', 'nosniff');
@@ -143,50 +140,6 @@ async function handleApiPost(request, env, ctx) {
   return new Response(text, { status: resp.status, headers });
 }
 
-function isBlockedPath(pathname) {
-  if (pathname.includes('..') || pathname.includes('\\')) return true;
-  const lower = pathname.toLowerCase();
-  if (BLOCKED_EXACT.has(pathname) || BLOCKED_EXACT.has(lower)) return true;
-  return BLOCKED_PREFIXES.some((prefix) => lower.startsWith(prefix));
-}
-
-async function handleStaticAsset(request, url) {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
-  }
-
-  let pathname = url.pathname;
-  if (isBlockedPath(pathname)) {
-    return new Response('Not Found', { status: 404 });
-  }
-
-  const targetPath = pathname === '/' ? '/index.html' : pathname;
-  const isBrandbookAsset = targetPath.startsWith('/brnadbook-bpd/');
-  const edgeTtl = isBrandbookAsset ? 2592000 : 120;
-  const browserCacheControl = isBrandbookAsset
-    ? 'public, max-age=2592000, immutable'
-    : 'public, max-age=60, must-revalidate';
-
-  const upstreamResp = await fetch(ORIGIN_BASE + targetPath, {
-    method: request.method,
-    cf: {
-      cacheEverything: true,
-      cacheTtl: edgeTtl
-    }
-  });
-
-  const headers = new Headers(upstreamResp.headers);
-  applySecurityHeaders(headers);
-  headers.set('Cache-Control', upstreamResp.ok ? browserCacheControl : 'no-store');
-  headers.set('X-Edge-Origin', 'github-pages');
-
-  return new Response(upstreamResp.body, {
-    status: upstreamResp.status,
-    statusText: upstreamResp.statusText,
-    headers
-  });
-}
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -210,6 +163,10 @@ export default {
       return jsonResponse({ ok: false, error: 'Not found' }, 404);
     }
 
-    return handleStaticAsset(request, url);
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+
+    return new Response('Not Found', { status: 404 });
   }
 };

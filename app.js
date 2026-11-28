@@ -146,16 +146,60 @@
     return global.createInitialSeedData();
   }
 
+  function parseSheetBool(val, defaultVal) {
+    if (val === undefined || val === null || val === '') return defaultVal;
+    if (typeof val === 'boolean') return val;
+    var s = String(val).trim().toUpperCase();
+    if (s === 'TRUE' || s === '1' || s === 'ТАК') return true;
+    if (s === 'FALSE' || s === '0' || s === 'НІ') return false;
+    return defaultVal;
+  }
+
   function normalizeDbStructure(data) {
     var seed = global.createInitialSeedData();
+    var bureauDefaults = {};
+    (global.INITIAL_BUREAUS || []).forEach(function (b) { bureauDefaults[b.id] = b; });
+    var staffDefaults = {};
+    (global.INITIAL_STAFF || []).forEach(function (s) { staffDefaults[s.id] = s; });
+
+    var rawBureaus = (Array.isArray(data.Bureaus) && data.Bureaus.length) ? data.Bureaus : seed.Bureaus;
+    var bureaus = rawBureaus.map(function (b) {
+      var def = bureauDefaults[b.id] || {};
+      return Object.assign({}, b, {
+        short_name: b.short_name || def.short_name || b.name,
+        is_active: parseSheetBool(b.is_active, true)
+      });
+    });
+
+    var rawStaff = (Array.isArray(data.Staff) && data.Staff.length) ? data.Staff : seed.Staff;
+    var staff = rawStaff.map(function (s) {
+      var def = staffDefaults[s.id] || {};
+      return Object.assign({}, s, {
+        short_position: s.short_position || def.short_position || s.position,
+        is_active: parseSheetBool(s.is_active, true)
+      });
+    });
+
+    var appointments = (Array.isArray(data.Appointments) ? data.Appointments : []).map(function (a) {
+      return Object.assign({}, a, {
+        is_repeat: parseSheetBool(a.is_repeat, false)
+      });
+    });
+
+    var recurring = (Array.isArray(data.RecurringTemplates) ? data.RecurringTemplates : []).map(function (r) {
+      return Object.assign({}, r, {
+        is_active: parseSheetBool(r.is_active, true)
+      });
+    });
+
     return {
-      Bureaus: (Array.isArray(data.Bureaus) && data.Bureaus.length) ? data.Bureaus : seed.Bureaus,
-      Staff: (Array.isArray(data.Staff) && data.Staff.length) ? data.Staff : seed.Staff,
+      Bureaus: bureaus,
+      Staff: staff,
       Tasks: Array.isArray(data.Tasks) ? data.Tasks : [],
       Directives: Array.isArray(data.Directives) ? data.Directives : [],
-      Appointments: Array.isArray(data.Appointments) ? data.Appointments : [],
+      Appointments: appointments,
       Availability: Array.isArray(data.Availability) ? data.Availability : [],
-      RecurringTemplates: Array.isArray(data.RecurringTemplates) ? data.RecurringTemplates : []
+      RecurringTemplates: recurring
     };
   }
 

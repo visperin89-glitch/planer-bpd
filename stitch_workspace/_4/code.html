@@ -1,0 +1,329 @@
+<!DOCTYPE html><html lang="uk"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Табель і Адміністрування — Система БПД</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'info': '#1d4ed8',
+        'on-info': '#ffffff',
+        'light-primary': '#1f7a3e',
+        'light-on-primary': '#ffffff',
+        'light-primary-hover': '#14542a',
+        'light-on-primary-hover': '#ffffff',
+        'light-primary-tint': '#eef7f1',
+        'light-on-primary-tint': '#14542a',
+        'light-background': '#f4f6f8',
+        'light-on-background': '#0f172a',
+        'light-surface': '#ffffff',
+        'light-on-surface': '#0f172a',
+        'light-surface-elevated': '#ffffff',
+        'light-on-surface-elevated': '#0f172a',
+        'light-surface-variant': '#f8fafc',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#e2e8f0',
+        'light-safe': '#1f7a3e',
+        'light-on-safe': '#ffffff',
+        'light-safe-container': '#eef7f1',
+        'light-on-safe-container': '#14542a',
+        'light-warning': '#d97706',
+        'light-on-warning': '#0f172a',
+        'light-warning-container': '#fef3c7',
+        'light-on-warning-container': '#92400e',
+        'light-critical': '#dc2626',
+        'light-on-critical': '#ffffff',
+        'light-critical-container': '#fef2f2',
+        'light-on-critical-container': '#991b1b',
+        'dark-primary': '#2ea055',
+        'dark-on-primary': '#041f0d',
+        'dark-primary-hover': '#3bb866',
+        'dark-on-primary-hover': '#041f0d',
+        'dark-primary-tint': '#132d1e',
+        'dark-on-primary-tint': '#9df6ad',
+        'dark-background': '#0b1116',
+        'dark-on-background': '#f1f5f9',
+        'dark-surface': '#131c24',
+        'dark-on-surface': '#f1f5f9',
+        'dark-surface-elevated': '#1a2631',
+        'dark-on-surface-elevated': '#f1f5f9',
+        'dark-surface-variant': '#1a2631',
+        'dark-on-surface-variant': '#94a3b8',
+        'dark-outline': '#263442',
+        'dark-safe': '#2ea055',
+        'dark-on-safe': '#041f0d',
+        'dark-safe-container': '#132d1e',
+        'dark-on-safe-container': '#82da92',
+        'dark-warning': '#f59e0b',
+        'dark-on-warning': '#0b1116',
+        'dark-warning-container': '#2d1f07',
+        'dark-on-warning-container': '#fcd34d',
+        'dark-critical': '#ef4444',
+        'dark-on-critical': '#0b1116',
+        'dark-critical-container': '#2d1215',
+        'dark-on-critical-container': '#fca5a5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&amp;family=PT+Mono&amp;family=PT+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside id="sidebar" class="hidden md:flex min-h-[1024px] w-64 shrink-0 bg-light-surface dark:bg-dark-surface border-r border-light-outline dark:border-dark-outline flex-col justify-between transition-colors duration-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-sm pb-gutter-md border-b border-light-outline dark:border-dark-outline">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <div class="w-9 h-9 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 font-headline text-title-md">( )</div>
+            <div class="sidebar-label min-w-0">
+              <p class="font-headline text-title-md truncate">Система БПД</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Одеський відділ</p>
+            </div>
+          </div>
+          <button type="button" onclick="toggleSidebar()" aria-label="Згорнути панель" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <nav aria-label="Головна навігація" class="flex flex-col gap-gutter-xs">
+          <a href="../dashboard-desktop/ExecutiveDashboard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+            <span class="sidebar-label">Огляд відділу</span>
+          </a>
+          <a href="../appointments-desktop/AppointmentsBoard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+            <span class="sidebar-label">Запис на прийом</span>
+          </a>
+          <a href="../tasks/TasksControl.html" class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">task_alt</span>
+              <span class="sidebar-label">Завдання</span>
+            </span>
+            <span class="sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm tabular-nums">3</span>
+          </a>
+          <a href="../directives/ManagementDirectives.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment_late</span>
+            <span class="sidebar-label">Доручення керівництва</span>
+          </a>
+          <a href="../ticket-generator/TicketGenerator.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">confirmation_number</span>
+            <span class="sidebar-label">Талон запису</span>
+          </a>
+          <a href="../admin-roster/AdminRoster.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">badge</span>
+            <span class="sidebar-label">Табель і Адміністрування</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-xs">
+        <p class="sidebar-label font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Керівництво відділу</p>
+        <p class="sidebar-label font-title text-title-md">Туровський І. С.</p>
+        <p class="sidebar-label font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">вул. Павла Зеленого, 40</p>
+        <p class="sidebar-label font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">(048) 726-14-45</p>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="sticky top-0 z-20 min-h-[64px] bg-light-surface dark:bg-dark-surface border-b border-light-outline dark:border-dark-outline px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex flex-col">
+          <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Табель і Адміністрування</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Матриця присутності та чергувань 0 800 · Регулярні звіти · Укриття та Telegram-сповіщення</p>
+        </div>
+        <button type="button" onclick="toggleTheme()" class="inline-flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant">
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+          <span id="theme-label" class="font-label text-label-md">Темна тема</span>
+        </button>
+      </header>
+
+      <main class="p-gutter-lg flex flex-col gap-gutter-lg max-w-7xl w-full mx-auto">
+        <!-- Availability & Duty Matrix -->
+        <section aria-label="Матриця присутності та чергувань" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-x-auto">
+          <div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">
+            <h2 class="font-headline text-title-lg">Табель присутності та чергувань (24–28 листопада 2026)</h2>
+            <div class="flex flex-wrap items-center gap-gutter-xs font-label text-label-sm">
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На робочому місці</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Чергування 0 800 / Виїзд</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container">Лікарняний / Відпустка</span>
+            </div>
+          </div>
+
+          <table class="min-w-[860px] w-full text-left border-collapse">
+            <thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">
+              <tr>
+                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Працівник / Бюро</th>
+                <th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">Пн 24.11</th>
+                <th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">Вт 25.11</th>
+                <th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">Ср 26.11</th>
+                <th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">Чт 27.11</th>
+                <th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">Пт 28.11</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline dark:divide-dark-outline font-label text-label-sm">
+              <tr>
+                <td class="px-gutter-md py-gutter-sm"><p class="font-title text-title-md">Туровський Ігор Сергійович</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Начальник відділу</p></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Відрядження</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+              </tr>
+              <tr>
+                <td class="px-gutter-md py-gutter-sm"><p class="font-title text-title-md">Пучкова Інна Василівна</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Заступник начальника</p></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">Відпустка</span></td>
+              </tr>
+              <tr>
+                <td class="px-gutter-md py-gutter-sm"><p class="font-title text-title-md">Антоновська Богдана Вячеславівна</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Одеське бюро № 3</p></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Чергування 0 800</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+              </tr>
+              <tr>
+                <td class="px-gutter-md py-gutter-sm"><p class="font-title text-title-md">Мацуєва Ірина Леонідівна</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Доброславське бюро</p></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Виїзний прийом</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+              </tr>
+              <tr>
+                <td class="px-gutter-md py-gutter-sm"><p class="font-title text-title-md">Віюк Валерія Юріївна</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Одеське бюро № 4</p></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container">Лікарняний</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container">Лікарняний</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+                <td class="px-gutter-sm py-gutter-sm text-center"><span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">На місці</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Recurring Task Templates & Admin Settings -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
+          <!-- Recurring Tasks -->
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <h2 class="font-headline text-title-lg">Шаблони регулярних звітів</h2>
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline flex items-center justify-between gap-gutter-sm">
+                <div>
+                  <p class="font-title text-title-md">Щотижневий звіт по зверненнях КІАС</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Щопонеділка о 10:00 · Усі 6 бюро</p>
+                </div>
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm">Активно</span>
+              </div>
+              <div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline flex items-center justify-between gap-gutter-sm">
+                <div>
+                  <p class="font-title text-title-md">Щомісячний звіт щодо правопросвітництва</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">28-го числа кожного місяця · АСКОД</p>
+                </div>
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm">Активно</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Shelter & Telegram Settings -->
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <h2 class="font-headline text-title-lg">Укриття бюро та Telegram-сповіщення</h2>
+            <form class="flex flex-col gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="shelter-addr" class="font-label text-label-md">Адреса укриття для талонів (Одеське бюро № 4)</label>
+                <input id="shelter-addr" type="text" value="вул. Павла Зеленого, 43 (підвальне приміщення)" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md px-gutter-sm py-gutter-xs">
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="tg-chat" class="font-label text-label-md">Telegram Chat ID для сповіщень про прострочення</label>
+                <input id="tg-chat" type="text" value="-1002489103452" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-mono text-mono-md px-gutter-sm py-gutter-xs">
+              </div>
+              <button type="button" class="self-end mt-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти налаштування</button>
+            </form>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      var isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+      document.getElementById('theme-label').textContent = isDark ? 'Світла тема' : 'Темна тема';
+    }
+    function toggleSidebar() {
+      var sb = document.getElementById('sidebar');
+      var labels = sb.querySelectorAll('.sidebar-label');
+      var collapsed = sb.classList.contains('w-20');
+      if (collapsed) { sb.classList.remove('w-20'); sb.classList.add('w-64'); labels.forEach(function (el) { el.classList.remove('hidden'); }); }
+      else { sb.classList.remove('w-64'); sb.classList.add('w-20'); labels.forEach(function (el) { el.classList.add('hidden'); }); }
+    }
+  </script>
+
+
+</body></html>

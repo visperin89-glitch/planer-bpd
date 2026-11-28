@@ -1,0 +1,349 @@
+<!DOCTYPE html><html lang="uk"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Доручення керівництва — Система БПД</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'info': '#1d4ed8',
+        'on-info': '#ffffff',
+        'light-primary': '#1f7a3e',
+        'light-on-primary': '#ffffff',
+        'light-primary-hover': '#14542a',
+        'light-on-primary-hover': '#ffffff',
+        'light-primary-tint': '#eef7f1',
+        'light-on-primary-tint': '#14542a',
+        'light-background': '#f4f6f8',
+        'light-on-background': '#0f172a',
+        'light-surface': '#ffffff',
+        'light-on-surface': '#0f172a',
+        'light-surface-elevated': '#ffffff',
+        'light-on-surface-elevated': '#0f172a',
+        'light-surface-variant': '#f8fafc',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#e2e8f0',
+        'light-safe': '#1f7a3e',
+        'light-on-safe': '#ffffff',
+        'light-safe-container': '#eef7f1',
+        'light-on-safe-container': '#14542a',
+        'light-warning': '#d97706',
+        'light-on-warning': '#0f172a',
+        'light-warning-container': '#fef3c7',
+        'light-on-warning-container': '#92400e',
+        'light-critical': '#dc2626',
+        'light-on-critical': '#ffffff',
+        'light-critical-container': '#fef2f2',
+        'light-on-critical-container': '#991b1b',
+        'dark-primary': '#2ea055',
+        'dark-on-primary': '#041f0d',
+        'dark-primary-hover': '#3bb866',
+        'dark-on-primary-hover': '#041f0d',
+        'dark-primary-tint': '#132d1e',
+        'dark-on-primary-tint': '#9df6ad',
+        'dark-background': '#0b1116',
+        'dark-on-background': '#f1f5f9',
+        'dark-surface': '#131c24',
+        'dark-on-surface': '#f1f5f9',
+        'dark-surface-elevated': '#1a2631',
+        'dark-on-surface-elevated': '#f1f5f9',
+        'dark-surface-variant': '#1a2631',
+        'dark-on-surface-variant': '#94a3b8',
+        'dark-outline': '#263442',
+        'dark-safe': '#2ea055',
+        'dark-on-safe': '#041f0d',
+        'dark-safe-container': '#132d1e',
+        'dark-on-safe-container': '#82da92',
+        'dark-warning': '#f59e0b',
+        'dark-on-warning': '#0b1116',
+        'dark-warning-container': '#2d1f07',
+        'dark-on-warning-container': '#fcd34d',
+        'dark-critical': '#ef4444',
+        'dark-on-critical': '#0b1116',
+        'dark-critical-container': '#2d1215',
+        'dark-on-critical-container': '#fca5a5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&amp;family=PT+Mono&amp;family=PT+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside id="sidebar" class="hidden md:flex min-h-[1024px] w-64 shrink-0 bg-light-surface dark:bg-dark-surface border-r border-light-outline dark:border-dark-outline flex-col justify-between transition-colors duration-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-sm pb-gutter-md border-b border-light-outline dark:border-dark-outline">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <div class="w-9 h-9 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 font-headline text-title-md">( )</div>
+            <div class="sidebar-label min-w-0">
+              <p class="font-headline text-title-md truncate">Система БПД</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Одеський відділ</p>
+            </div>
+          </div>
+          <button type="button" onclick="toggleSidebar()" aria-label="Згорнути панель" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <nav aria-label="Головна навігація" class="flex flex-col gap-gutter-xs">
+          <a href="../dashboard-desktop/ExecutiveDashboard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+            <span class="sidebar-label">Огляд відділу</span>
+          </a>
+          <a href="../appointments-desktop/AppointmentsBoard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+            <span class="sidebar-label">Запис на прийом</span>
+          </a>
+          <a href="../tasks/TasksControl.html" class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">task_alt</span>
+              <span class="sidebar-label">Завдання</span>
+            </span>
+            <span class="sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm tabular-nums">3</span>
+          </a>
+          <a href="../directives/ManagementDirectives.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment_late</span>
+            <span class="sidebar-label">Доручення керівництва</span>
+          </a>
+          <a href="../ticket-generator/TicketGenerator.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">confirmation_number</span>
+            <span class="sidebar-label">Талон запису</span>
+          </a>
+          <a href="../admin-roster/AdminRoster.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">badge</span>
+            <span class="sidebar-label">Табель і Адміністрування</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-xs">
+        <p class="sidebar-label font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Керівництво відділу</p>
+        <p class="sidebar-label font-title text-title-md">Туровський І. С.</p>
+        <p class="sidebar-label font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">вул. Павла Зеленого, 40</p>
+        <p class="sidebar-label font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">(048) 726-14-45</p>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="sticky top-0 z-20 min-h-[64px] bg-light-surface dark:bg-dark-surface border-b border-light-outline dark:border-dark-outline px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex flex-col">
+          <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Доручення керівництва</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Реєстр високопріоритетних доручень · Проміжний та фінальний контроль</p>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" onclick="toggleTheme()" class="inline-flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant">
+            <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+            <span id="theme-label" class="font-label text-label-md">Темна тема</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="p-gutter-lg flex flex-col gap-gutter-md max-w-7xl w-full mx-auto">
+        <!-- Tabs -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" role="tablist" aria-label="Фільтр доручень" class="inline-flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline self-start">
+          <button type="button" onclick="filterDirectives(&#39;all&#39;, this)" role="tab" aria-selected="true" class="dir-tab px-gutter-md py-gutter-xs rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-lg">Усі доручення (6)</button>
+          <button type="button" onclick="filterDirectives(&#39;director&#39;, this)" role="tab" aria-selected="false" class="dir-tab px-gutter-md py-gutter-xs rounded text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Від начальника управління (2)</button>
+          <button type="button" onclick="filterDirectives(&#39;head&#39;, this)" role="tab" aria-selected="false" class="dir-tab px-gutter-md py-gutter-xs rounded text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Від начальника відділу (3)</button>
+          <button type="button" onclick="filterDirectives(&#39;interim&#39;, this)" role="tab" aria-selected="false" class="dir-tab px-gutter-md py-gutter-xs rounded text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Проміжний контроль (2)</button>
+        </div>
+
+        <!-- Directives Cards Grid -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">
+          <article data-cat="director interim" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="dir-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm">Від начальника управління</span>
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">АСКОД № 04-12/891 · Нарада 24.11.2026</span>
+              </div>
+              <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Узагальнення практики надання БПД ветеранам війни та членам їхніх сімей за листопад 2026</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Підготувати зведену аналітичну довідку по всіх 6 бюро з прикладами успішних судових кейсів.</p>
+            </div>
+            <div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Відповідальний</p>
+                <p class="font-body text-body-md">Пучкова І. В. · Усі бюро</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-on-warning-container dark:text-dark-warning">Проміжний контроль</p>
+                <p class="font-mono text-mono-md tabular-nums">28.11.2026</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-critical dark:text-dark-critical">Фінальний строк</p>
+                <p class="font-mono text-mono-md tabular-nums">30.11.2026</p>
+              </div>
+            </div>
+          </article>
+
+          <article data-cat="head" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="dir-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Від начальника відділу</span>
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">АСКОД № 11-08/442 · 25.11.2026</span>
+              </div>
+              <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Перевірка доступності найближчих укриттів та оновлення пам&#39;яток клієнта</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Оновити адреси укриттів у талонах попереднього запису для Одеського бюро № 1, № 3 та № 4.</p>
+            </div>
+            <div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Відповідальний</p>
+                <p class="font-body text-body-md">Пихтін М. О. · Бюро № 4</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Проміжний контроль</p>
+                <p class="font-mono text-mono-md tabular-nums">27.11.2026</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-on-warning-container dark:text-dark-warning">Фінальний строк</p>
+                <p class="font-mono text-mono-md tabular-nums">28.11.2026</p>
+              </div>
+            </div>
+          </article>
+
+          <article data-cat="head interim" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="dir-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Від начальника відділу</span>
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Нарада 20.11.2026 · Протокол № 14</span>
+              </div>
+              <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Проведення виїзного консультування у Доброславській селищній раді</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Забезпечити прийом громадян із земельних та спадкових питань, внести звернення до КІАС.</p>
+            </div>
+            <div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Відповідальний</p>
+                <p class="font-body text-body-md">Мацуєва І. Л. · Доброславське</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-on-warning-container dark:text-dark-warning">Проміжний контроль</p>
+                <p class="font-mono text-mono-md tabular-nums">27.11.2026</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-safe dark:text-dark-safe">Фінальний строк</p>
+                <p class="font-mono text-mono-md tabular-nums">02.12.2026</p>
+              </div>
+            </div>
+          </article>
+
+          <article data-cat="director" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="dir-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm">Від начальника управління</span>
+                <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">АСКОД № 04-12/870 · 19.11.2026</span>
+              </div>
+              <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Графік чергувань на гарячій лінії 0 800 213 103 на грудень 2026 року</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Погодити табелі присутності та розподіл чергувань юристів Одеського відділу.</p>
+            </div>
+            <div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Відповідальний</p>
+                <p class="font-body text-body-md">Туровський І. С. · Відділ</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Проміжний контроль</p>
+                <p class="font-mono text-mono-md tabular-nums">26.11.2026</p>
+              </div>
+              <div>
+                <p class="font-label text-label-sm text-light-safe dark:text-dark-safe">Фінальний строк</p>
+                <p class="font-mono text-mono-md tabular-nums">01.12.2026</p>
+              </div>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      var isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+      document.getElementById('theme-label').textContent = isDark ? 'Світла тема' : 'Темна тема';
+    }
+    function toggleSidebar() {
+      var sb = document.getElementById('sidebar');
+      var labels = sb.querySelectorAll('.sidebar-label');
+      var collapsed = sb.classList.contains('w-20');
+      if (collapsed) { sb.classList.remove('w-20'); sb.classList.add('w-64'); labels.forEach(function (el) { el.classList.remove('hidden'); }); }
+      else { sb.classList.remove('w-64'); sb.classList.add('w-20'); labels.forEach(function (el) { el.classList.add('hidden'); }); }
+    }
+    function filterDirectives(cat, btn) {
+      document.querySelectorAll('.dir-tab').forEach(function (t) {
+        t.setAttribute('aria-selected', 'false');
+        t.classList.remove('bg-light-primary-tint', 'dark:bg-dark-primary-tint', 'text-light-on-primary-tint', 'dark:text-dark-on-primary-tint');
+        t.classList.add('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+      });
+      btn.setAttribute('aria-selected', 'true');
+      btn.classList.add('bg-light-primary-tint', 'dark:bg-dark-primary-tint', 'text-light-on-primary-tint', 'dark:text-dark-on-primary-tint');
+      btn.classList.remove('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+      document.querySelectorAll('.dir-card').forEach(function (c) {
+        if (cat === 'all' || c.getAttribute('data-cat').indexOf(cat) !== -1) c.classList.remove('hidden');
+        else c.classList.add('hidden');
+      });
+    }
+  </script>
+
+
+</body></html>

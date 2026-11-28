@@ -1,0 +1,687 @@
+/**
+ * ============================================================================
+ * РОБОЧИЙ ПЛАНЕР ОДЕСЬКОГО ВІДДІЛУ НАДАННЯ БЕЗОПЛАТНОЇ ПРАВНИЧОЇ ДОПОМОГИ
+ * Google Apps Script Backend (REST API, 7 аркушів БД, Telegram Webhook і тригери)
+ * ============================================================================
+ */
+
+var SHEET_SCHEMAS = {
+  Bureaus: ['id', 'name', 'address', 'phone', 'shelter_address', 'is_active'],
+  Staff: ['id', 'full_name', 'position', 'bureau_id', 'email', 'phone', 'role', 'telegram_chat_id', 'is_active'],
+  Tasks: ['id', 'created_at', 'author_id', 'bureau_id', 'assignee_id', 'title', 'description', 'priority', 'deadline', 'status', 'report_text', 'closed_at'],
+  Directives: ['id', 'created_at', 'initiator', 'askod_ref', 'summary', 'bureau_id', 'assignee_id', 'intermediate_date', 'deadline', 'status', 'result_text'],
+  Appointments: ['id', 'ticket_number', 'bureau_id', 'staff_id', 'visit_date', 'visit_time', 'client_name', 'client_phone', 'is_repeat', 'status', 'created_by'],
+  Availability: ['id', 'staff_id', 'date', 'status', 'note'],
+  RecurringTemplates: ['id', 'title', 'description', 'frequency', 'day_trigger', 'target_bureau_ids', 'is_active']
+};
+
+var BLOCKING_STATUSES = ['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом'];
+
+/**
+ * Первинна ініціалізація бази даних (7 аркушів + 6 бюро + 11 працівників + шаблони).
+ * Запускається вручну 1 раз після створення Google Таблиці.
+ */
+function setupDatabase() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  Object.keys(SHEET_SCHEMAS).forEach(function (sheetName) {
+    var headers = SHEET_SCHEMAS[sheetName];
+    var sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = ss.insertSheet(sheetName);
+    }
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.setFrozenRows(1);
+      sheet.getRange(1, 1, 1, headers.length)
+        .setBackground('#286E28')
+        .setFontColor('#FFFFFF')
+        .setFontWeight('bold');
+    }
+  });
+
+  // Заповнення 6 підпорядкованих бюро
+  var bureausSheet = ss.getSheetByName('Bureaus');
+  if (bureausSheet.getLastRow() <= 1) {
+    var initialBureaus = [
+      ['B1', 'Одеське бюро правничої допомоги № 1', 'м. Одеса, вул. Разумовська, 37', '(048) 763-05-75', '', true],
+      ['B3', 'Одеське бюро правничої допомоги № 3', 'м. Одеса, вул. Академіка Заболотного, 6', '(048) 758-05-13', '', true],
+      ['B4', 'Одеське бюро правничої допомоги № 4', 'м. Одеса, вул. Павла Зеленого (колишня Коблевська), 41', '(048) 726-14-45', '', true],
+      ['BIL', 'Біляївське бюро правничої допомоги', 'вул. Кіпенка, 6, м. Біляївка, Одеський район, Одеська область, 67602', '(04852) 2-12-22', '', true],
+      ['DOB', 'Доброславське бюро правничої допомоги', 'вул. Центральна, 75, с-ще. Доброслав, Одеський р-н., Одеська обл., 67500', '(04855) 9-16-16', '', true],
+      ['B6', 'Бюро правничої допомоги № 6', 'Резервний слот (редагується в адмін-панелі)', '(048) 726-14-45', '', true]
+    ];
+    bureausSheet.getRange(2, 1, initialBureaus.length, SHEET_SCHEMAS.Bureaus.length).setValues(initialBureaus);
+  }
+
+  // Заповнення штатного розпису (керівництво + 6 бюро)
+  var staffSheet = ss.getSheetByName('Staff');
+  if (staffSheet.getLastRow() <= 1) {
+    var initialStaff = [
+      ['S01', 'Туровський Ігор Сергійович', 'Начальник Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги', 'DEPT', 'ihor.turovskyi@legalaid.od.ua', '(048) 726-14-45', 'ADMIN', '', true],
+      ['S02', 'Пучкова Інна Василівна', 'Заступник начальника Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги', 'DEPT', 'inna.puchkova@legalaid.od.ua', '(048) 726-14-45', 'ADMIN', '', true],
+      ['S03', 'Кононенко Марина Олександрівна', 'Юрист', 'B1', 'maryna.kononenko@legalaid.od.ua', '(048) 763-05-75', 'USER', '', true],
+      ['S04', 'Антоновська Богдана Вячеславівна', 'Юрист', 'B3', 'bohdana.antonovska@legalaid.od.ua', '(048) 758-05-13', 'USER', '', true],
+      ['S05', 'Пихтін Максим Олегович', 'Начальник бюро', 'B4', 'maksym.pykhtin@legalaid.od.ua', '(048) 726-14-45', 'BUREAU_HEAD', '', true],
+      ['S06', 'Кривопиша Анастасія Олександрівна', 'Юрист', 'B4', 'anastasiia.kryvopysha@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
+      ['S07', 'Гой Ірина Михайлівна', 'Юрист', 'B4', 'iryna.hoi@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
+      ['S08', 'Віюк Валерія Юріївна', 'Помічник юриста', 'B4', 'valeriia.viiuk@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
+      ['S09', 'Кіцнак Катерина Миколаївна', 'Помічник юриста', 'B4', 'kateryna.kitsnak@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
+      ['S10', 'Олефір Вікторія Миколаївна', 'Юрист', 'BIL', 'viktoriia.olefir@legalaid.od.ua', '(04852) 2-12-22', 'USER', '', true],
+      ['S11', 'Мацуєва Ірина Леонідівна', 'Помічник юриста', 'DOB', 'iryna.matsuieva@legalaid.od.ua', '(04855) 9-16-16', 'USER', '', true]
+    ];
+    staffSheet.getRange(2, 1, initialStaff.length, SHEET_SCHEMAS.Staff.length).setValues(initialStaff);
+  }
+
+  // Початкові шаблони циклічних завдань
+  var recSheet = ss.getSheetByName('RecurringTemplates');
+  if (recSheet.getLastRow() <= 1) {
+    var initialRec = [
+      ['REC-01', 'Щотижневий звіт по зверненнях КІАС', 'Звірка зареєстрованих звернень у системі КІАС по всіх підпорядкованих бюро.', 'weekly', '5', 'ALL', true],
+      ['REC-02', 'Щомісячний звіт щодо правопросвітницьких заходів', 'Узагальнення проведених правопросвітницьких заходів та виїзних прийомів для передачі через АСКОД.', 'monthly', '28', 'B1,B3,B4,BIL,DOB', true],
+      ['REC-03', 'Щоквартальний аналітичний огляд представництва інтересів у суді', 'Формування квартальної статистики по дорученнях на надання БВПД.', 'quarterly', '25', 'B1,B3,B4,BIL', true]
+    ];
+    recSheet.getRange(2, 1, initialRec.length, SHEET_SCHEMAS.RecurringTemplates.length).setValues(initialRec);
+  }
+
+  Object.keys(SHEET_SCHEMAS).forEach(function (sheetName) {
+    var sh = ss.getSheetByName(sheetName);
+    sh.autoResizeColumns(1, SHEET_SCHEMAS[sheetName].length);
+  });
+
+  // Видалення порожнього стандартного аркуша, якщо він зайвий
+  var defaultSheet = ss.getSheetByName('Аркуш1') || ss.getSheetByName('Sheet1');
+  if (defaultSheet && ss.getSheets().length > 7 && defaultSheet.getLastRow() === 0) {
+    ss.deleteSheet(defaultSheet);
+  }
+}
+
+/**
+ * Автоматичне створення щоденних часових тригерів:
+ * 07:00 — processRecurringTasks()
+ * 08:45 — dailyMorningDigest()
+ */
+function setupTriggers() {
+  var triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (tr) {
+    var fn = tr.getHandlerFunction();
+    if (fn === 'processRecurringTasks' || fn === 'dailyMorningDigest') {
+      ScriptApp.deleteTrigger(tr);
+    }
+  });
+
+  ScriptApp.newTrigger('processRecurringTasks')
+    .timeBased()
+    .everyDays(1)
+    .atHour(7)
+    .nearMinute(0)
+    .create();
+
+  ScriptApp.newTrigger('dailyMorningDigest')
+    .timeBased()
+    .everyDays(1)
+    .atHour(8)
+    .nearMinute(45)
+    .create();
+}
+
+/**
+ * Реєстрація Webhook для Telegram-бота (передайте URL розгорнутого Web App).
+ */
+function setTelegramWebhook(webAppUrl) {
+  var token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
+  if (!token) throw new Error('Не задано TELEGRAM_BOT_TOKEN у Властивостях скрипта');
+  var url = 'https://api.telegram.org/bot' + token + '/setWebhook?url=' + encodeURIComponent(webAppUrl);
+  var resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  return resp.getContentText();
+}
+
+// ==================== REST API (doGet / doPost) ====================
+
+function doGet(e) {
+  try {
+    var params = (e && e.parameter) || {};
+    var action = params.action || 'getAll';
+
+    if (action === 'ping') {
+      return jsonResponse_({ ok: true, service: 'planer-bpd', timestamp: new Date().toISOString() });
+    }
+
+    if (action === 'getSheet' && params.sheet && SHEET_SCHEMAS[params.sheet]) {
+      return jsonResponse_({ ok: true, sheet: params.sheet, rows: readSheetObjects_(params.sheet) });
+    }
+
+    recalculateOverdueStatuses_();
+
+    var data = {};
+    Object.keys(SHEET_SCHEMAS).forEach(function (name) {
+      data[name] = readSheetObjects_(name);
+    });
+
+    return jsonResponse_({ ok: true, data: data, syncedAt: new Date().toISOString() });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message });
+  }
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    var body = JSON.parse(raw);
+
+    // Обробка вхідних повідомлень від Telegram Webhook
+    if (body && (body.message || body.callback_query)) {
+      handleTelegramWebhook_(body);
+      return jsonResponse_({ ok: true });
+    }
+
+    lock.waitLock(15000);
+    var action = body.action;
+    var sheetName = body.sheet;
+
+    if (action === 'sendTestTelegram') {
+      var sent = sendTelegramMessage(body.chatId, body.text || 'Тестове сповіщення від Робочого планера Одеського відділу БПД.');
+      return jsonResponse_({ ok: sent });
+    }
+
+    if (!sheetName || !SHEET_SCHEMAS[sheetName]) {
+      return jsonResponse_({ ok: false, error: 'Невідомий аркуш БД: ' + sheetName });
+    }
+
+    var record = body.record || {};
+
+    if (action === 'create') {
+      if (sheetName === 'Appointments') {
+        var check = validateAppointmentServer_(record);
+        if (!check.ok) return jsonResponse_({ ok: false, error: check.error });
+      }
+      if (!record.id) record.id = Utilities.getUuid().slice(0, 8).toUpperCase();
+      if ((sheetName === 'Tasks' || sheetName === 'Directives') && !record.created_at) {
+        record.created_at = Utilities.formatDate(new Date(), 'Europe/Kyiv', "yyyy-MM-dd'T'HH:mm:ss");
+      }
+      appendRowObject_(sheetName, record);
+      notifyOnCreate_(sheetName, record);
+      return jsonResponse_({ ok: true, record: record });
+    }
+
+    if (action === 'update') {
+      if (sheetName === 'Appointments') {
+        var checkUpd = validateAppointmentServer_(record);
+        if (!checkUpd.ok) return jsonResponse_({ ok: false, error: checkUpd.error });
+      }
+      if (sheetName === 'Tasks' && record.status === 'Виконано' && !record.closed_at) {
+        record.closed_at = Utilities.formatDate(new Date(), 'Europe/Kyiv', "yyyy-MM-dd'T'HH:mm:ss");
+      }
+      var updated = updateRowObject_(sheetName, record);
+      return jsonResponse_({ ok: updated, record: record });
+    }
+
+    if (action === 'delete') {
+      var deleted = deleteRowById_(sheetName, body.id || record.id);
+      return jsonResponse_({ ok: deleted });
+    }
+
+    if (action === 'upsertAvailability') {
+      var upserted = upsertAvailability_(record);
+      return jsonResponse_({ ok: true, record: upserted });
+    }
+
+    return jsonResponse_({ ok: false, error: 'Невідома дія: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message });
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
+  }
+}
+
+// ==================== ВАЛІДАЦІЯ СЛОТІВ ТА ПРОСТРОЧЕНЬ ====================
+
+function validateAppointmentServer_(record) {
+  if (!record.staff_id) return { ok: true };
+
+  var availRows = readSheetObjects_('Availability');
+  for (var i = 0; i < availRows.length; i++) {
+    var av = availRows[i];
+    if (av.staff_id === record.staff_id && av.date === record.visit_date) {
+      if (BLOCKING_STATUSES.indexOf(av.status) !== -1) {
+        return { ok: false, error: 'Запис заблоковано: фахівець у статусі «' + av.status + '»' };
+      }
+    }
+  }
+
+  var appts = readSheetObjects_('Appointments');
+  for (var j = 0; j < appts.length; j++) {
+    var a = appts[j];
+    if (
+      a.id !== record.id &&
+      a.staff_id === record.staff_id &&
+      a.visit_date === record.visit_date &&
+      a.visit_time === record.visit_time &&
+      a.status !== 'Перенесено' &&
+      a.status !== "Клієнт не з'явився"
+    ) {
+      return { ok: false, error: 'Подвійне бронювання слота заборонено для цього фахівця' };
+    }
+  }
+
+  return { ok: true };
+}
+
+function recalculateOverdueStatuses_() {
+  var todayStr = Utilities.formatDate(new Date(), 'Europe/Kyiv', 'yyyy-MM-dd');
+  ['Tasks', 'Directives'].forEach(function (sheetName) {
+    var rows = readSheetObjects_(sheetName);
+    rows.forEach(function (r) {
+      if (r.deadline && r.deadline < todayStr && r.status !== 'Виконано' && r.status !== 'Прострочено') {
+        r.status = 'Прострочено';
+        updateRowObject_(sheetName, r);
+      }
+    });
+  });
+}
+
+// ==================== TELEGRAM-ІНТЕГРАЦІЯ ====================
+
+function sendTelegramMessage(chatId, text) {
+  if (!chatId || !text) return false;
+  var token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
+  if (!token) return false;
+
+  var url = 'https://api.telegram.org/bot' + token + '/sendMessage';
+  var payload = {
+    chat_id: String(chatId),
+    text: text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true
+  };
+
+  var resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  return resp.getResponseCode() === 200;
+}
+
+function notifyOnCreate_(sheetName, record) {
+  var staffRows = readSheetObjects_('Staff');
+  var assignee = null;
+  for (var i = 0; i < staffRows.length; i++) {
+    if (staffRows[i].id === record.assignee_id) {
+      assignee = staffRows[i];
+      break;
+    }
+  }
+  if (!assignee || !assignee.telegram_chat_id) return;
+
+  if (sheetName === 'Tasks' && record.priority === 'Терміновий') {
+    var taskMsg = '<b>[ТЕРМІНОВЕ ЗАВДАННЯ]</b>\n' +
+      '<b>Назва:</b> ' + escapeTg_(record.title) + '\n' +
+      '<b>Контрольний строк:</b> ' + escapeTg_(record.deadline) + '\n' +
+      (record.description ? ('<b>Опис:</b> ' + escapeTg_(record.description)) : '');
+    sendTelegramMessage(assignee.telegram_chat_id, taskMsg);
+  }
+
+  if (sheetName === 'Directives') {
+    var dirMsg = '<b>[НОВЕ ДОРУЧЕННЯ КЕРІВНИЦТВА]</b>\n' +
+      '<b>Ініціатор:</b> ' + escapeTg_(record.initiator) + '\n' +
+      (record.askod_ref ? ('<b>АСКОД:</b> ' + escapeTg_(record.askod_ref) + '\n') : '') +
+      '<b>Зміст:</b> ' + escapeTg_(record.summary) + '\n' +
+      '<b>Фінальний строк:</b> ' + escapeTg_(record.deadline);
+    sendTelegramMessage(assignee.telegram_chat_id, dirMsg);
+  }
+}
+
+function handleTelegramWebhook_(update) {
+  var msg = update.message;
+  if (!msg || !msg.chat || !msg.text) return;
+
+  var chatId = String(msg.chat.id);
+  var text = String(msg.text).trim();
+  var staffRows = readSheetObjects_('Staff');
+
+  if (text.indexOf('/start') === 0) {
+    var parts = text.split(/\s+/);
+    if (parts.length > 1) {
+      var emailArg = parts[1].toLowerCase();
+      for (var i = 0; i < staffRows.length; i++) {
+        if (String(staffRows[i].email).toLowerCase() === emailArg) {
+          staffRows[i].telegram_chat_id = chatId;
+          updateRowObject_('Staff', staffRows[i]);
+          sendTelegramMessage(chatId, 'Профіль <b>' + escapeTg_(staffRows[i].full_name) + '</b> успішно підключено до сповіщень планера БПД!');
+          return;
+        }
+      }
+      sendTelegramMessage(chatId, 'Працівника з email <code>' + escapeTg_(emailArg) + '</code> не знайдено у штатному розписі.');
+      return;
+    }
+    sendTelegramMessage(chatId, 'Вітаємо у боті <b>Одеського відділу БПД</b>!\nВаш Chat ID: <code>' + chatId + '</code>\nДля автоматичної прив\'язки надішліть: <code>/start ваш_email@legalaid.od.ua</code>\nДоступна команда: /today');
+    return;
+  }
+
+  if (text === '/today') {
+    var user = null;
+    for (var j = 0; j < staffRows.length; j++) {
+      if (String(staffRows[j].telegram_chat_id) === chatId) {
+        user = staffRows[j];
+        break;
+      }
+    }
+    if (!user) {
+      sendTelegramMessage(chatId, 'Ваш Chat ID (<code>' + chatId + '</code>) ще не прив\'язано. Виконайте <code>/start email</code>.');
+      return;
+    }
+    sendPersonalDigest_(user);
+  }
+}
+
+/**
+ * Щоденний ранковий дайджест (08:45):
+ * 1) Кожному працівнику — його дедлайни на сьогодні та записані клієнти.
+ * 2) Керівництву (ADMIN) — зведена статистика по 6 бюро, перелік прострочених завдань та відсутніх за табелем.
+ */
+function dailyMorningDigest() {
+  recalculateOverdueStatuses_();
+  var todayStr = Utilities.formatDate(new Date(), 'Europe/Kyiv', 'yyyy-MM-dd');
+  var staffRows = readSheetObjects_('Staff');
+  var bureaus = readSheetObjects_('Bureaus');
+  var tasks = readSheetObjects_('Tasks');
+  var directives = readSheetObjects_('Directives');
+  var appts = readSheetObjects_('Appointments');
+  var avail = readSheetObjects_('Availability');
+
+  // 1. Персональні дайджести
+  staffRows.forEach(function (s) {
+    if (s.is_active !== false && s.telegram_chat_id) {
+      sendPersonalDigest_(s, todayStr, tasks, directives, appts);
+    }
+  });
+
+  // 2. Зведений звіт керівництву (ADMIN)
+  var admins = staffRows.filter(function (s) {
+    return s.role === 'ADMIN' && s.is_active !== false && s.telegram_chat_id;
+  });
+  if (!admins.length) return;
+
+  var bureauLines = bureaus.map(function (b) {
+    var bTasks = tasks.filter(function (t) { return t.bureau_id === b.id && t.status !== 'Виконано'; }).length;
+    var bAppts = appts.filter(function (a) { return a.bureau_id === b.id && a.visit_date === todayStr && a.status !== 'Перенесено'; }).length;
+    return '• ' + escapeTg_(b.name) + ': завд. <b>' + bTasks + '</b>, клієнтів <b>' + bAppts + '</b>';
+  });
+
+  var overdueList = tasks.filter(function (t) { return t.status === 'Прострочено'; });
+  var overdueLines = overdueList.length
+    ? overdueList.slice(0, 15).map(function (t) {
+        return '• ' + escapeTg_(t.title) + ' (строк: ' + escapeTg_(t.deadline) + ')';
+      })
+    : ['• Прострочених завдань немає'];
+
+  var awayToday = avail.filter(function (a) {
+    return a.date === todayStr && a.status !== 'На робочому місці';
+  });
+  var awayLines = awayToday.length
+    ? awayToday.map(function (a) {
+        var st = staffRows.filter(function (x) { return x.id === a.staff_id; })[0];
+        return '• ' + escapeTg_(st ? st.full_name : a.staff_id) + ' — <i>' + escapeTg_(a.status) + '</i>';
+      })
+    : ['• Усі працівники на робочому місці'];
+
+  var adminText =
+    '<b>ЗВЕДЕНИЙ РАНКОВИЙ ЗВІТ ОДЕСЬКОГО ВІДДІЛУ БПД (' + todayStr + ')</b>\n\n' +
+    '<b>Статистика по 6 бюро:</b>\n' + bureauLines.join('\n') + '\n\n' +
+    '<b>Прострочені завдання (' + overdueList.length + '):</b>\n' + overdueLines.join('\n') + '\n\n' +
+    '<b>Табель присутності (відсутні / виїзні / чергування):</b>\n' + awayLines.join('\n');
+
+  admins.forEach(function (adm) {
+    sendTelegramMessage(adm.telegram_chat_id, adminText);
+  });
+}
+
+function sendPersonalDigest_(staffMember, todayStr, tasks, directives, appts) {
+  todayStr = todayStr || Utilities.formatDate(new Date(), 'Europe/Kyiv', 'yyyy-MM-dd');
+  tasks = tasks || readSheetObjects_('Tasks');
+  directives = directives || readSheetObjects_('Directives');
+  appts = appts || readSheetObjects_('Appointments');
+
+  var myTodayTasks = tasks.filter(function (t) {
+    return t.assignee_id === staffMember.id && t.status !== 'Виконано' && (t.deadline <= todayStr || t.status === 'Прострочено');
+  });
+  var myTodayDirs = directives.filter(function (d) {
+    return d.assignee_id === staffMember.id && d.status !== 'Виконано' && (d.deadline <= todayStr || d.intermediate_date === todayStr);
+  });
+  var myTodayAppts = appts.filter(function (a) {
+    return (a.staff_id === staffMember.id || (!a.staff_id && a.bureau_id === staffMember.bureau_id)) &&
+      a.visit_date === todayStr && a.status !== 'Перенесено';
+  }).sort(function (x, y) { return String(x.visit_time).localeCompare(String(y.visit_time)); });
+
+  var lines = ['<b>Доброго ранку, ' + escapeTg_(staffMember.full_name) + '!</b>', 'План на сьогодні (' + todayStr + '):', ''];
+  lines.push('<b>Дедлайни завдань (' + myTodayTasks.length + '):</b>');
+  if (myTodayTasks.length) {
+    myTodayTasks.forEach(function (t) {
+      lines.push('• [' + escapeTg_(t.status) + '] ' + escapeTg_(t.title) + ' (до ' + escapeTg_(t.deadline) + ')');
+    });
+  } else {
+    lines.push('• Термінових дедлайнів на сьогодні немає');
+  }
+
+  if (myTodayDirs.length) {
+    lines.push('');
+    lines.push('<b>Доручення на контролі (' + myTodayDirs.length + '):</b>');
+    myTodayDirs.forEach(function (d) {
+      lines.push('• ' + escapeTg_(d.summary) + ' (' + escapeTg_(d.askod_ref || 'без №') + ')');
+    });
+  }
+
+  lines.push('');
+  lines.push('<b>Записані клієнти (' + myTodayAppts.length + '):</b>');
+  if (myTodayAppts.length) {
+    myTodayAppts.forEach(function (a) {
+      lines.push('• ' + escapeTg_(a.visit_time) + ' — ' + escapeTg_(a.client_name) + ' (' + escapeTg_(a.client_phone) + ')');
+    });
+  } else {
+    lines.push('• Записів клієнтів на сьогодні немає');
+  }
+
+  sendTelegramMessage(staffMember.telegram_chat_id, lines.join('\n'));
+}
+
+/**
+ * Автоматична генерація циклічних завдань за 3 робочі дні до планової дати (07:00).
+ */
+function processRecurringTasks() {
+  var templates = readSheetObjects_('RecurringTemplates');
+  var existingTasks = readSheetObjects_('Tasks');
+  var staffRows = readSheetObjects_('Staff');
+  var bureaus = readSheetObjects_('Bureaus');
+
+  var targetDate = addWorkingDays_(new Date(), 3);
+  var targetIso = Utilities.formatDate(targetDate, 'Europe/Kyiv', 'yyyy-MM-dd');
+  var targetDow = Number(Utilities.formatDate(targetDate, 'Europe/Kyiv', 'u')); // 1=Пн .. 7=Нд
+  var targetDay = targetDate.getDate();
+  var targetMonth = targetDate.getMonth() + 1;
+  var lastDayOfMonth = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0).getDate();
+
+  templates.forEach(function (tpl) {
+    if (tpl.is_active === false || String(tpl.is_active).toUpperCase() === 'FALSE') return;
+
+    var trigNum = Number(tpl.day_trigger) || 1;
+    var matches = false;
+
+    if (tpl.frequency === 'weekly') {
+      matches = (targetDow === trigNum);
+    } else if (tpl.frequency === 'monthly') {
+      var effectiveDay = Math.min(trigNum, lastDayOfMonth);
+      matches = (targetDay === effectiveDay);
+    } else if (tpl.frequency === 'quarterly') {
+      var isQuarterEndMonth = (targetMonth === 3 || targetMonth === 6 || targetMonth === 9 || targetMonth === 12);
+      var effectiveQDay = Math.min(trigNum, lastDayOfMonth);
+      matches = isQuarterEndMonth && (targetDay === effectiveQDay);
+    }
+
+    if (!matches) return;
+
+    var targetBureaus = String(tpl.target_bureau_ids || 'ALL').trim().toUpperCase() === 'ALL'
+      ? bureaus.filter(function (b) { return b.is_active !== false; }).map(function (b) { return b.id; })
+      : String(tpl.target_bureau_ids).split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+
+    targetBureaus.forEach(function (bId) {
+      var duplicate = existingTasks.some(function (t) {
+        return t.title === tpl.title && t.deadline === targetIso && t.bureau_id === bId;
+      });
+      if (duplicate) return;
+
+      var assignee = findBureauAssignee_(staffRows, bId);
+      var newTask = {
+        id: 'REC-' + Utilities.getUuid().slice(0, 6).toUpperCase(),
+        created_at: Utilities.formatDate(new Date(), 'Europe/Kyiv', "yyyy-MM-dd'T'HH:mm:ss"),
+        author_id: 'S01',
+        bureau_id: bId,
+        assignee_id: assignee ? assignee.id : 'S01',
+        title: tpl.title,
+        description: tpl.description || '',
+        priority: 'Важливий',
+        deadline: targetIso,
+        status: 'Нове',
+        report_text: '',
+        closed_at: ''
+      };
+
+      appendRowObject_('Tasks', newTask);
+      existingTasks.push(newTask);
+
+      if (assignee && assignee.telegram_chat_id) {
+        sendTelegramMessage(
+          assignee.telegram_chat_id,
+          '<b>[ПЛАНОВЕ ЦИКЛІЧНЕ ЗАВДАННЯ]</b>\n' +
+          '<b>Назва:</b> ' + escapeTg_(newTask.title) + '\n' +
+          '<b>Виконати до:</b> ' + newTask.deadline + ' (за 3 робочі дні)'
+        );
+      }
+    });
+  });
+}
+
+// ==================== ДОПОМІЖНІ ФУНКЦІЇ ТАБЛИЦЬ ====================
+
+function readSheetObjects_(sheetName) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+
+  var headers = SHEET_SCHEMAS[sheetName];
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+
+  return values.map(function (row) {
+    var obj = {};
+    headers.forEach(function (h, idx) {
+      var val = row[idx];
+      if (val instanceof Date) {
+        if (h === 'visit_date' || h === 'deadline' || h === 'intermediate_date' || h === 'date') {
+          val = Utilities.formatDate(val, 'Europe/Kyiv', 'yyyy-MM-dd');
+        } else if (h === 'visit_time') {
+          val = Utilities.formatDate(val, 'Europe/Kyiv', 'HH:mm');
+        } else {
+          val = Utilities.formatDate(val, 'Europe/Kyiv', "yyyy-MM-dd'T'HH:mm:ss");
+        }
+      }
+      obj[h] = val;
+    });
+    return obj;
+  });
+}
+
+function appendRowObject_(sheetName, obj) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  var headers = SHEET_SCHEMAS[sheetName];
+  var row = headers.map(function (h) {
+    return obj[h] !== undefined ? obj[h] : '';
+  });
+  sheet.appendRow(row);
+}
+
+function updateRowObject_(sheetName, obj) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() <= 1) return false;
+  var headers = SHEET_SCHEMAS[sheetName];
+  var idIdx = headers.indexOf('id');
+  var ids = sheet.getRange(2, idIdx + 1, sheet.getLastRow() - 1, 1).getValues();
+
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(obj.id)) {
+      var row = headers.map(function (h) { return obj[h] !== undefined ? obj[h] : ''; });
+      sheet.getRange(i + 2, 1, 1, headers.length).setValues([row]);
+      return true;
+    }
+  }
+  return false;
+}
+
+function deleteRowById_(sheetName, id) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() <= 1) return false;
+  var ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(id)) {
+      sheet.deleteRow(i + 2);
+      return true;
+    }
+  }
+  return false;
+}
+
+function upsertAvailability_(obj) {
+  var rows = readSheetObjects_('Availability');
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].staff_id === obj.staff_id && rows[i].date === obj.date) {
+      obj.id = rows[i].id;
+      updateRowObject_('Availability', obj);
+      return obj;
+    }
+  }
+  if (!obj.id) obj.id = 'AV-' + obj.staff_id + '-' + obj.date;
+  appendRowObject_('Availability', obj);
+  return obj;
+}
+
+function findBureauAssignee_(staffRows, bureauId) {
+  var head = staffRows.filter(function (s) {
+    return s.bureau_id === bureauId && s.role === 'BUREAU_HEAD' && s.is_active !== false;
+  })[0];
+  if (head) return head;
+  var member = staffRows.filter(function (s) {
+    return s.bureau_id === bureauId && s.is_active !== false;
+  })[0];
+  if (member) return member;
+  return staffRows[0] || null;
+}
+
+function addWorkingDays_(startDate, workingDays) {
+  var d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  var added = 0;
+  while (added < workingDays) {
+    d.setDate(d.getDate() + 1);
+    var day = d.getDay();
+    if (day !== 0 && day !== 6) {
+      added++;
+    }
+  }
+  return d;
+}
+
+function escapeTg_(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}

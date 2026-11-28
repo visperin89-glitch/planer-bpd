@@ -1,0 +1,389 @@
+/* ==========================================================================
+   Робочий планер Одеського відділу БПД — Фірмові шрифти, патерни та стилі друку
+   ========================================================================== */
+
+/* Локальні фірмові шрифти з ./brnadbook-bpd/fonts/ */
+@font-face {
+  font-family: 'Geologica';
+  src: url('./brnadbook-bpd/fonts/Geologica/Geologica-VariableFont_CRSV,SHRP,slnt,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geologica';
+  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geologica';
+  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geologica';
+  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geologica';
+  src: url('./brnadbook-bpd/fonts/Geologica/static/Geologica-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('./brnadbook-bpd/fonts/Inter/Inter-VariableFont_slnt,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('./brnadbook-bpd/fonts/Inter/static/Inter-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bpd-verdant: #286E28;
+  --bpd-emerald: #1f7a3e;
+  --bpd-emerald-dark: #2ea055;
+  --bpd-dusk: #3F5989;
+  --bpd-clover: #C7F167;
+  --bpd-honeydew: #F0FFF0;
+  --bpd-bean-red: #F94D4D;
+  --bpd-bianca: #FFFDEF;
+}
+
+html,
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Перемикач версій офіційного логотипа для світлої та темної тем */
+.bpd-logo-dark {
+  display: none;
+}
+
+html.dark .bpd-logo-light {
+  display: none;
+}
+
+html.dark .bpd-logo-dark {
+  display: block;
+}
+
+/* Фірмовий геометричний патерн БПД (декоративна смуга без накладання тексту) */
+.bpd-pattern-strip {
+  background-color: var(--bpd-verdant);
+  background-image: url('./brnadbook-bpd/pattern/svg/4.svg');
+  background-repeat: repeat-x;
+  background-size: auto 180%;
+  background-position: left center;
+}
+
+.bpd-pattern-strip-dusk {
+  background-color: var(--bpd-dusk);
+  background-image: url('./brnadbook-bpd/pattern/svg/3.svg');
+  background-repeat: repeat-x;
+  background-size: auto 180%;
+  background-position: left center;
+}
+
+/* Адаптивна бічна панель (Desktop розгорнута / Tablet міні-рейка) */
+#sidebar.is-collapsed {
+  width: 72px;
+}
+
+#sidebar.is-collapsed .sidebar-label {
+  display: none;
+}
+
+#sidebar.is-collapsed .sidebar-logo-wide {
+  display: none;
+}
+
+#sidebar:not(.is-collapsed) .sidebar-logo-compact {
+  display: none;
+}
+
+#sidebar.is-collapsed .sidebar-nav-item {
+  justify-content: center;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  #sidebar:not(.force-expanded) {
+    width: 72px;
+  }
+
+  #sidebar:not(.force-expanded) .sidebar-label {
+    display: none;
+  }
+
+  #sidebar:not(.force-expanded) .sidebar-logo-wide {
+    display: none;
+  }
+
+  #sidebar:not(.force-expanded) .sidebar-logo-compact {
+    display: inline-flex;
+  }
+
+  #sidebar:not(.force-expanded) .sidebar-nav-item {
+    justify-content: center;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+}
+
+/* Скролбари */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Анімація прострочених індикаторів */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Офіційний бланк талона попереднього запису (завжди світлий паперовий вигляд)
+   ========================================================================== */
+#ticket-preview-sheet {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #286E28;
+}
+
+#ticket-preview-sheet .ticket-subtle {
+  color: #475569;
+}
+
+#ticket-preview-sheet .ticket-banner {
+  background-color: #eef7f1;
+  border-color: #1f7a3e;
+  color: #14542a;
+}
+
+#ticket-preview-sheet .ticket-table-th {
+  background-color: #f8fafc;
+  color: #475569;
+}
+
+#ticket-preview-sheet .ticket-memo-box {
+  background-color: #f8fafc;
+  border-left: 4px solid #1f7a3e;
+}
+
+#ticket-preview-sheet .ticket-repeat-box {
+  background-color: #fef3c7;
+  border: 1px solid #d97706;
+  color: #92400e;
+}
+
+/* ==========================================================================
+   Стилі друку A5 / A4 — строго 1 аркуш без зайвого інтерфейсу
+   ========================================================================== */
+@page {
+  size: A5 portrait;
+  margin: 6mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #ticket-preview-sheet,
+  #ticket-preview-sheet * {
+    visibility: visible !important;
+  }
+
+  #ticket-preview-sheet {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 4mm 5mm !important;
+    border-width: 1.5px !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    font-size: 9.5px !important;
+    line-height: 1.25 !important;
+  }
+
+  #ticket-preview-sheet h2,
+  #ticket-preview-sheet h3 {
+    font-size: 11px !important;
+  }
+
+  #ticket-preview-sheet .ticket-qr-img {
+    width: 66px !important;
+    height: 66px !important;
+  }
+
+  #ticket-preview-sheet .ticket-logo-img {
+    height: 36px !important;
+  }
+}
+
+/* Компактний режим для гарантованого 1-сторінкового експорту PDF (формат A5) */
+#ticket-preview-sheet.pdf-a5-compact {
+  width: 140mm !important;
+  padding: 3mm 3.5mm !important;
+  gap: 4px !important;
+  border-width: 1.5px !important;
+  font-size: 8.5px !important;
+  line-height: 1.16 !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact > div:first-child {
+  padding-bottom: 4px !important;
+  gap: 8px !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact .ticket-logo-img {
+  height: 32px !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact .ticket-qr-img {
+  width: 58px !important;
+  height: 58px !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact h2 {
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact .ticket-banner {
+  padding: 4px 8px !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact .ticket-banner span {
+  font-size: 10px !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact table {
+  font-size: 9px !important;
+  line-height: 1.18 !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact th,
+#ticket-preview-sheet.pdf-a5-compact td {
+  padding: 2.5px 6px !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact .ticket-memo-box {
+  padding: 5px 8px !important;
+  gap: 2px !important;
+  font-size: 8.4px !important;
+  line-height: 1.16 !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact .ticket-memo-box h3 {
+  font-size: 9px !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact .ticket-repeat-box {
+  padding: 4px 6px !important;
+  font-size: 8.2px !important;
+  line-height: 1.15 !important;
+}
+
+#ticket-preview-sheet.pdf-a5-compact > div:last-child {
+  padding-top: 4px !important;
+  gap: 1.5px !important;
+  font-size: 8px !important;
+  line-height: 1.15 !important;
+}
+

@@ -1,0 +1,3026 @@
+/**
+ * Головний модуль бізнес-логіки фронтенду SPA
+ * Авторизація та RBAC, Табло запису (09:00–18:00), Завдання, Доручення, Табель, Адмінка, Експорт .xlsx/.csv
+ */
+(function (global) {
+  'use strict';
+
+  var CFG = global.APP_CONFIG;
+  var TG = global.TicketGenerator;
+
+  var UA_MONTHS = [
+    'січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
+    'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'
+  ];
+  var UA_MONTHS_NOM = [
+    'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
+    'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'
+  ];
+  var UA_WEEKDAYS_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function shiftIsoDate(iso, deltaDays) {
+    var parts = String(iso || todayIso()).split('-').map(Number);
+    var d = new Date(parts[0], parts[1] - 1, parts[2]);
+    d.setDate(d.getDate() + deltaDays);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function getWeekMondayIso(iso) {
+    var parts = String(iso || todayIso()).split('-').map(Number);
+    var d = new Date(parts[0], parts[1] - 1, parts[2]);
+    var day = d.getDay();
+    var diff = day === 0 ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function formatUaLongDate(iso) {
+    if (!iso) return '—';
+    var p = String(iso).split('-').map(Number);
+    if (p.length !== 3) return iso;
+    return p[2] + ' ' + (UA_MONTHS[p[1] - 1] || '') + ' ' + p[0];
+  }
+
+  function formatUaShortDate(iso) {
+    if (!iso) return '—';
+    var p = String(iso).split('-');
+    if (p.length !== 3) return iso;
+    return p[2] + '.' + p[1] + '.' + p[0];
+  }
+
+  function formatUaDayMonth(iso) {
+    if (!iso) return '—';
+    var p = String(iso).split('-');
+    if (p.length !== 3) return iso;
+    return p[2] + '.' + p[1];
+  }
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function genId(prefix) {
+    return prefix + '-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 5).toUpperCase();
+  }
+
+  function shortName(fullName) {
+    if (!fullName) return '—';
+    var parts = String(fullName).trim().split(/\s+/);
+    if (parts.length < 2) return fullName;
+    var res = parts[0] + ' ' + parts[1].charAt(0) + '.';
+    if (parts[2]) res += ' ' + parts[2].charAt(0) + '.';
+    return res;
+  }
+
+  // ==================== СТАН ДОДАТКУ ====================
+  var state = {
+    db: null,
+    currentUser: null,
+    activeView: 'dashboard',
+    syncMode: 'local', // 'cloud' | 'local' | 'syncing'
+    lastSyncedAt: null,
+    filters: {
+      apptBureau: 'ALL',
+      apptStaff: 'ALL',
+      apptDate: todayIso(),
+      apptScale: 'day', // 'day' | 'week' | 'month'
+      apptSearch: '',
+      taskBureau: 'ALL',
+      taskAssignee: 'ALL',
+      taskPriority: 'ALL',
+      taskStatus: 'ALL',
+      taskSearch: '',
+      taskViewMode: 'table', // 'table' | 'kanban'
+      dirTab: 'all', // 'all' | 'director' | 'head' | 'interim' | 'overdue'
+      dirSearch: '',
+      availWeekStart: getWeekMondayIso(todayIso())
+    },
+    ticketDraft: {
+      appointment_id: '',
+      bureau_id: 'B4',
+      staff_id: '',
+      visit_date: todayIso(),
+      visit_time: '14:00',
+      client_name: '',
+      client_phone: '',
+      shelter_address: '',
+      is_repeat: false
+    }
+  };
+
+  // ==================== API ТА ЛОКАЛЬНИЙ КЕШ (OFFLINE FALLBACK) ====================
+  function getApiUrl() {
+    try {
+      var override = localStorage.getItem(CFG.STORAGE_KEYS.apiUrl);
+      if (override !== null && override.trim() !== '') return override.trim();
+    } catch (e) {}
+    return (CFG.API_URL || '').trim();
+  }
+
+  function saveDbToCache() {
+    try {
+      localStorage.setItem(CFG.STORAGE_KEYS.db, JSON.stringify(state.db));
+    } catch (e) {}
+  }
+
+  function loadDbFromCacheOrSeed() {
+    try {
+      var raw = localStorage.getItem(CFG.STORAGE_KEYS.db);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.Bureaus) && Array.isArray(parsed.Staff)) {
+          return parsed;
+        }
+      }
+    } catch (e) {}
+    return global.createInitialSeedData();
+  }
+
+  function normalizeDbStructure(data) {
+    var seed = global.createInitialSeedData();
+    return {
+      Bureaus: (Array.isArray(data.Bureaus) && data.Bureaus.length) ? data.Bureaus : seed.Bureaus,
+      Staff: (Array.isArray(data.Staff) && data.Staff.length) ? data.Staff : seed.Staff,
+      Tasks: Array.isArray(data.Tasks) ? data.Tasks : [],
+      Directives: Array.isArray(data.Directives) ? data.Directives : [],
+      Appointments: Array.isArray(data.Appointments) ? data.Appointments : [],
+      Availability: Array.isArray(data.Availability) ? data.Availability : [],
+      RecurringTemplates: Array.isArray(data.RecurringTemplates) ? data.RecurringTemplates : []
+    };
+  }
+
+  function loadData(silent) {
+    var apiUrl = getApiUrl();
+    if (!state.db) {
+      state.db = normalizeDbStructure(loadDbFromCacheOrSeed());
+      recalculateDeadlines(false);
+    }
+
+    if (!apiUrl) {
+      state.syncMode = 'local';
+      saveDbToCache();
+      updateSyncBadge();
+      return Promise.resolve(false);
+    }
+
+    state.syncMode = 'syncing';
+    updateSyncBadge();
+
+    var sep = apiUrl.indexOf('?') === -1 ? '?' : '&';
+    return fetch(apiUrl + sep + 'action=getAll', { method: 'GET', redirect: 'follow' })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(function (res) {
+        if (!res || !res.ok || !res.data) throw new Error((res && res.error) || 'Некоректна відповідь сервера');
+        state.db = normalizeDbStructure(res.data);
+        state.syncMode = 'cloud';
+        state.lastSyncedAt = new Date();
+        recalculateDeadlines(false);
+        saveDbToCache();
+        updateSyncBadge();
+        if (!silent) showToast('Дані синхронізовано з Google Таблицями', 'safe');
+        return true;
+      })
+      .catch(function (err) {
+        state.syncMode = 'local';
+        updateSyncBadge();
+        if (!silent) {
+          showToast('Офлайн-режим: використано локальний кеш (' + err.message + ')', 'warning');
+        }
+        return false;
+      });
+  }
+
+  function syncMutationToCloud(action, sheet, payload) {
+    var apiUrl = getApiUrl();
+    if (!apiUrl) return Promise.resolve(false);
+
+    return fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action: action, sheet: sheet }, payload)),
+      redirect: 'follow'
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res && res.ok) {
+          state.syncMode = 'cloud';
+          state.lastSyncedAt = new Date();
+          updateSyncBadge();
+          return true;
+        }
+        throw new Error((res && res.error) || 'Помилка запису в хмару');
+      })
+      .catch(function (err) {
+        state.syncMode = 'local';
+        updateSyncBadge();
+        showToast('Збережено локально; хмарна синхронізація відкладена: ' + err.message, 'warning');
+        return false;
+      });
+  }
+
+  // ==================== СВІТЛОФОР СТРОКІВ ТА АВТО-ПРОСТРОЧЕННЯ ====================
+  function computeDeadlineInfo(deadlineIso, status) {
+    if (status === 'Виконано') {
+      return { level: 'done', label: 'Виконано · ' + formatUaDayMonth(deadlineIso), hoursLeft: 999 };
+    }
+    if (!deadlineIso) {
+      return { level: 'safe', label: 'Без строку', hoursLeft: 999 };
+    }
+    var parts = String(deadlineIso).split('-').map(Number);
+    if (parts.length !== 3) {
+      return { level: 'safe', label: deadlineIso, hoursLeft: 999 };
+    }
+    var now = new Date();
+    var endOfDeadline = new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59, 999);
+    var hoursLeft = (endOfDeadline.getTime() - now.getTime()) / 3600000;
+    var today = todayIso();
+
+    if (hoursLeft < 0) {
+      return { level: 'critical', label: 'Прострочено · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+    }
+    if (deadlineIso === today) {
+      return { level: 'warning', label: 'Сьогодні · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+    }
+    if (hoursLeft <= 48) {
+      return { level: 'warning', label: '<=48 год · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+    }
+    return { level: 'safe', label: '>48 год · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+  }
+
+  function recalculateDeadlines(syncChanges) {
+    if (!state.db) return;
+    var changedTasks = [];
+    var changedDirectives = [];
+
+    state.db.Tasks.forEach(function (t) {
+      var info = computeDeadlineInfo(t.deadline, t.status);
+      if (info.level === 'critical' && t.status !== 'Виконано' && t.status !== 'Прострочено') {
+        t.status = 'Прострочено';
+        changedTasks.push(t);
+      }
+    });
+
+    state.db.Directives.forEach(function (d) {
+      var info = computeDeadlineInfo(d.deadline, d.status);
+      if (info.level === 'critical' && d.status !== 'Виконано' && d.status !== 'Прострочено') {
+        d.status = 'Прострочено';
+        changedDirectives.push(d);
+      }
+    });
+
+    if (changedTasks.length || changedDirectives.length) {
+      saveDbToCache();
+      if (syncChanges) {
+        changedTasks.forEach(function (t) { syncMutationToCloud('update', 'Tasks', { record: t }); });
+        changedDirectives.forEach(function (d) { syncMutationToCloud('update', 'Directives', { record: d }); });
+      }
+    }
+  }
+
+  // ==================== ДОВІДНИКИ ТА РОЛЬОВА МОДЕЛЬ (RBAC) ====================
+  function getBureauById(id) {
+    if (!state.db) return null;
+    for (var i = 0; i < state.db.Bureaus.length; i++) {
+      if (state.db.Bureaus[i].id === id) return state.db.Bureaus[i];
+    }
+    return null;
+  }
+
+  function getStaffById(id) {
+    if (!state.db) return null;
+    for (var i = 0; i < state.db.Staff.length; i++) {
+      if (state.db.Staff[i].id === id) return state.db.Staff[i];
+    }
+    return null;
+  }
+
+  function getBureauDisplayName(bureauId) {
+    if (bureauId === 'DEPT') return 'Центральний офіс (Керівництво відділу)';
+    var b = getBureauById(bureauId);
+    return b ? b.name : (bureauId || '—');
+  }
+
+  function getBureauShortName(bureauId) {
+    if (bureauId === 'DEPT') return 'Відділ';
+    var b = getBureauById(bureauId);
+    return b ? (b.short_name || b.name) : (bureauId || '—');
+  }
+
+  function isAdmin() {
+    return state.currentUser && state.currentUser.role === 'ADMIN';
+  }
+
+  function isBureauHead() {
+    return state.currentUser && state.currentUser.role === 'BUREAU_HEAD';
+  }
+
+  function canManageTask(task) {
+    if (!state.currentUser) return false;
+    if (isAdmin()) return true;
+    if (isBureauHead() && task.bureau_id === state.currentUser.bureau_id) return true;
+    return task.assignee_id === state.currentUser.id || task.author_id === state.currentUser.id;
+  }
+
+  function canDeleteTask(task) {
+    if (!state.currentUser) return false;
+    if (isAdmin()) return true;
+    return isBureauHead() && task.bureau_id === state.currentUser.bureau_id;
+  }
+
+  function canManageDirective(dir) {
+    if (!state.currentUser) return false;
+    if (isAdmin()) return true;
+    if (isBureauHead() && dir.bureau_id === state.currentUser.bureau_id) return true;
+    return dir.assignee_id === state.currentUser.id;
+  }
+
+  function canEditAppointment(appt) {
+    if (!state.currentUser) return false;
+    if (isAdmin()) return true;
+    if (isBureauHead() && appt.bureau_id === state.currentUser.bureau_id) return true;
+    return appt.bureau_id === state.currentUser.bureau_id || appt.created_by === state.currentUser.id;
+  }
+
+  function canEditAvailability(staffMember) {
+    if (!state.currentUser || !staffMember) return false;
+    if (isAdmin()) return true;
+    if (isBureauHead() && staffMember.bureau_id === state.currentUser.bureau_id) return true;
+    return false;
+  }
+
+  function getVisibleTasks() {
+    var list = state.db.Tasks.slice();
+    if (!state.currentUser) return list;
+    if (isAdmin()) return list;
+    if (isBureauHead()) {
+      return list.filter(function (t) { return t.bureau_id === state.currentUser.bureau_id; });
+    }
+    return list.filter(function (t) {
+      return t.assignee_id === state.currentUser.id || t.author_id === state.currentUser.id;
+    });
+  }
+
+  function getVisibleDirectives() {
+    var list = state.db.Directives.slice();
+    if (!state.currentUser) return list;
+    if (isAdmin()) return list;
+    if (isBureauHead()) {
+      return list.filter(function (d) { return d.bureau_id === state.currentUser.bureau_id; });
+    }
+    return list.filter(function (d) { return d.assignee_id === state.currentUser.id; });
+  }
+
+  function getAvailabilityRecord(staffId, dateIso) {
+    for (var i = 0; i < state.db.Availability.length; i++) {
+      var a = state.db.Availability[i];
+      if (a.staff_id === staffId && a.date === dateIso) return a;
+    }
+    return null;
+  }
+
+  function getAvailabilityStatus(staffId, dateIso) {
+    var rec = getAvailabilityRecord(staffId, dateIso);
+    return rec ? rec.status : 'На робочому місці';
+  }
+
+  function getAvailabilityBadgeClass(status) {
+    if (status === 'На робочому місці') {
+      return 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container';
+    }
+    if (status === 'Чергування 0 800' || status === 'Виїзний прийом' || status === 'Відрядження') {
+      return 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container';
+    }
+    return 'bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container';
+  }
+
+  function getStaffLoadMetrics(staffId, dateIso) {
+    var activeTasks = state.db.Tasks.filter(function (t) {
+      return t.assignee_id === staffId && t.status !== 'Виконано';
+    }).length;
+    var todayClients = state.db.Appointments.filter(function (a) {
+      return a.staff_id === staffId &&
+        a.visit_date === dateIso &&
+        a.status !== 'Перенесено' &&
+        a.status !== "Клієнт не з'явився";
+    }).length;
+    var totalIndex = activeTasks + todayClients;
+    var level = totalIndex >= 9 ? 'critical' : (totalIndex >= 5 ? 'warning' : 'safe');
+    var pct = Math.min(100, Math.round((totalIndex / 10) * 100));
+    return {
+      activeTasks: activeTasks,
+      todayClients: todayClients,
+      totalIndex: totalIndex,
+      level: level,
+      pct: pct
+    };
+  }
+
+  // ==================== АВТОРИЗАЦІЯ (PIN) ====================
+  function getPinsMap() {
+    try {
+      var raw = localStorage.getItem(CFG.STORAGE_KEYS.pins);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function getUserPin(staffId) {
+    var map = getPinsMap();
+    return map[staffId] || CFG.DEFAULT_PIN;
+  }
+
+  function setUserPin(staffId, newPin) {
+    var map = getPinsMap();
+    map[staffId] = String(newPin);
+    localStorage.setItem(CFG.STORAGE_KEYS.pins, JSON.stringify(map));
+  }
+
+  function populateLoginSelect() {
+    var sel = document.getElementById('login-staff-select');
+    if (!sel || !state.db) return;
+
+    var groups = { DEPT: [] };
+    state.db.Bureaus.forEach(function (b) { groups[b.id] = []; });
+    state.db.Staff.filter(function (s) { return s.is_active !== false; }).forEach(function (s) {
+      if (!groups[s.bureau_id]) groups[s.bureau_id] = [];
+      groups[s.bureau_id].push(s);
+    });
+
+    var html = '';
+    if (groups.DEPT.length) {
+      html += '<optgroup label="Керівництво Одеського відділу (ADMIN)">';
+      groups.DEPT.forEach(function (s) {
+        html += '<option value="' + esc(s.id) + '">' + esc(s.full_name) + ' — ' + esc(s.short_position || s.position) + '</option>';
+      });
+      html += '</optgroup>';
+    }
+
+    state.db.Bureaus.forEach(function (b) {
+      var list = groups[b.id] || [];
+      if (!list.length) return;
+      html += '<optgroup label="' + esc(b.name) + '">';
+      list.forEach(function (s) {
+        html += '<option value="' + esc(s.id) + '">' + esc(s.full_name) + ' — ' + esc(s.short_position || s.position) + ' (' + esc(s.role) + ')</option>';
+      });
+      html += '</optgroup>';
+    });
+
+    sel.innerHTML = html;
+  }
+
+  function showAuthScreen() {
+    populateLoginSelect();
+    document.getElementById('auth-overlay').classList.remove('hidden');
+    document.getElementById('app-shell').classList.add('hidden');
+    document.getElementById('mobile-fab').classList.add('hidden');
+    document.getElementById('mobile-bottom-nav').classList.add('hidden');
+    document.getElementById('login-error').classList.add('hidden');
+  }
+
+  function enterApp(staffMember) {
+    state.currentUser = staffMember;
+    try {
+      localStorage.setItem(CFG.STORAGE_KEYS.session, staffMember.id);
+    } catch (e) {}
+
+    // Якщо користувач — керівник бюро чи юрист, за замовчуванням можна показати всі 6 бюро або своє бюро в талоні
+    if (staffMember.bureau_id && staffMember.bureau_id !== 'DEPT') {
+      state.ticketDraft.bureau_id = staffMember.bureau_id;
+      var b = getBureauById(staffMember.bureau_id);
+      if (b) state.ticketDraft.shelter_address = b.shelter_address || '';
+      if (staffMember.role === 'USER') {
+        state.ticketDraft.staff_id = staffMember.id;
+      }
+    }
+
+    document.getElementById('auth-overlay').classList.add('hidden');
+    document.getElementById('app-shell').classList.remove('hidden');
+    document.getElementById('mobile-fab').classList.remove('hidden');
+    document.getElementById('mobile-bottom-nav').classList.remove('hidden');
+
+    updateUserProfileChrome();
+    populateMobileBureauSelect();
+    setActiveView('dashboard');
+  }
+
+  function updateUserProfileChrome() {
+    if (!state.currentUser) return;
+    document.getElementById('sidebar-user-name').textContent = shortName(state.currentUser.full_name);
+    document.getElementById('sidebar-user-role').textContent = state.currentUser.role;
+    document.getElementById('sidebar-user-bureau').textContent = getBureauShortName(state.currentUser.bureau_id);
+    document.getElementById('mobile-more-user').textContent = state.currentUser.full_name;
+    document.getElementById('mobile-more-role').textContent = (state.currentUser.short_position || state.currentUser.position) + ' · ' + state.currentUser.role;
+  }
+
+  // ==================== ТЕМА, БІЧНА ПАНЕЛЬ, НАВІГАЦІЯ ТА TOASTS ====================
+  function updateThemeUI() {
+    var isDark = document.documentElement.classList.contains('dark');
+    document.querySelectorAll('[data-theme-icon]').forEach(function (el) {
+      el.textContent = isDark ? 'light_mode' : 'dark_mode';
+    });
+    document.querySelectorAll('[data-theme-label]').forEach(function (el) {
+      el.textContent = isDark ? 'Світла тема' : 'Темна тема';
+    });
+  }
+
+  function toggleTheme() {
+    document.documentElement.classList.toggle('dark');
+    var isDark = document.documentElement.classList.contains('dark');
+    try {
+      localStorage.setItem(CFG.STORAGE_KEYS.theme, isDark ? 'dark' : 'light');
+    } catch (e) {}
+    updateThemeUI();
+  }
+
+  function toggleSidebar() {
+    var sb = document.getElementById('sidebar');
+    if (!sb) return;
+    if (window.innerWidth >= 768 && window.innerWidth < 1024) {
+      sb.classList.toggle('force-expanded');
+    } else {
+      sb.classList.toggle('is-collapsed');
+      try {
+        localStorage.setItem(CFG.STORAGE_KEYS.sidebar, sb.classList.contains('is-collapsed') ? '1' : '0');
+      } catch (e) {}
+    }
+  }
+
+  function updateSyncBadge() {
+    var badge = document.getElementById('sync-status-badge');
+    if (!badge) return;
+    if (state.syncMode === 'cloud') {
+      badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-safe dark:bg-dark-safe"></span><span>Google Таблиці</span>';
+    } else if (state.syncMode === 'syncing') {
+      badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-warning dark:bg-dark-warning animate-pulse"></span><span>Синхронізація...</span>';
+    } else {
+      badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-light-warning dark:bg-dark-warning"></span><span>Локальний режим</span>';
+    }
+  }
+
+  function updateNavBadges() {
+    if (!state.db) return;
+    var visTasks = getVisibleTasks();
+    var overdueCount = visTasks.filter(function (t) { return t.status === 'Прострочено'; }).length;
+    var badge = document.getElementById('nav-overdue-badge');
+    if (badge) {
+      badge.textContent = String(overdueCount);
+      badge.classList.toggle('hidden', overdueCount === 0);
+    }
+
+    var visDirs = getVisibleDirectives();
+    var openDirs = visDirs.filter(function (d) { return d.status !== 'Виконано'; }).length;
+    var dBadge = document.getElementById('nav-directives-badge');
+    if (dBadge) {
+      dBadge.textContent = String(openDirs);
+      dBadge.classList.toggle('hidden', openDirs === 0);
+    }
+  }
+
+  function populateMobileBureauSelect() {
+    var sel = document.getElementById('mobile-bureau-select');
+    if (!sel || !state.db) return;
+    var html = '<option value="ALL">Усі 6 бюро Одеського відділу</option>';
+    state.db.Bureaus.forEach(function (b) {
+      html += '<option value="' + esc(b.id) + '"' + (state.filters.apptBureau === b.id ? ' selected' : '') + '>' + esc(b.short_name || b.name) + ' (' + esc(b.phone) + ')</option>';
+    });
+    sel.innerHTML = html;
+  }
+
+  function setActiveView(viewName) {
+    state.activeView = viewName;
+    document.getElementById('mobile-more-sheet').classList.add('hidden');
+
+    var titles = {
+      dashboard: ['Огляд відділу', 'Оперативна панель · 6 підпорядкованих бюро · ' + formatUaLongDate(todayIso())],
+      appointments: ['Запис на прийом', 'Інтерактивне табло попереднього запису · Повний робочий день 09:00 – 18:00'],
+      tasks: ['Завдання з контрольними строками', 'Контроль виконання в АСКОД та КІАС · Автоматичний світлофор строків'],
+      directives: ['Доручення керівництва', 'Реєстр доручень начальника Південного управління та начальника відділу'],
+      ticket: ['Талон попереднього запису', 'Генерація офіційного талона на 1 аркуші (PDF, Word .docx, QR-код)'],
+      admin: ['Табель і Адміністрування', 'Матриця присутності, циклічні завдання, довідник 6 бюро, укриття та Telegram']
+    };
+
+    var meta = titles[viewName] || titles.dashboard;
+    document.getElementById('header-title').textContent = meta[0];
+    document.getElementById('header-subtitle').textContent = meta[1];
+
+    var mobBar = document.getElementById('mobile-bureau-bar');
+    if (mobBar) {
+      mobBar.classList.toggle('hidden', viewName !== 'appointments' && viewName !== 'dashboard');
+    }
+
+    document.querySelectorAll('.sidebar-nav-item').forEach(function (btn) {
+      var active = btn.getAttribute('data-nav-view') === viewName;
+      btn.className = 'sidebar-nav-item w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change ' +
+        (active
+          ? 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint'
+          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface');
+    });
+
+    document.querySelectorAll('.mobile-nav-item[data-nav-view]').forEach(function (btn) {
+      var active = btn.getAttribute('data-nav-view') === viewName;
+      btn.className = 'mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs ' +
+        (active ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant');
+    });
+
+    renderCurrentView();
+  }
+
+  function showToast(msg, type) {
+    var container = document.getElementById('toast-container');
+    if (!container) return;
+    var colorClass = 'bg-light-safe-container dark:bg-dark-safe-container border-light-safe dark:border-dark-safe text-light-on-safe-container dark:text-dark-on-safe-container';
+    var icon = 'check_circle';
+    if (type === 'error') {
+      colorClass = 'bg-light-critical-container dark:bg-dark-critical-container border-light-critical dark:border-dark-critical text-light-on-critical-container dark:text-dark-on-critical-container';
+      icon = 'error';
+    } else if (type === 'warning') {
+      colorClass = 'bg-light-warning-container dark:bg-dark-warning-container border-light-warning dark:border-dark-warning text-light-on-warning-container dark:text-dark-on-warning-container';
+      icon = 'warning';
+    }
+
+    var toast = document.createElement('div');
+    toast.className = 'pointer-events-auto border rounded-md px-gutter-md py-gutter-sm flex items-start gap-gutter-sm shadow-sm ' + colorClass;
+    toast.innerHTML =
+      '<span class="material-symbols-outlined text-[18px] mt-0.5 shrink-0">' + icon + '</span>' +
+      '<p class="font-label text-label-md flex-1">' + esc(msg) + '</p>';
+    container.appendChild(toast);
+
+    setTimeout(function () {
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, 4200);
+  }
+
+  function openModal(title, bodyHtml, maxWidthClass) {
+    var root = document.getElementById('modal-root');
+    if (!root) return;
+    root.innerHTML =
+      '<div class="w-full ' + (maxWidthClass || 'max-w-xl') + ' bg-light-surface dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline rounded-md overflow-hidden my-auto">' +
+        '<div class="px-gutter-lg py-gutter-md border-b border-light-outline dark:border-dark-outline flex items-center justify-between gap-gutter-sm">' +
+          '<h2 class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">' + esc(title) + '</h2>' +
+          '<button type="button" id="modal-close-x" aria-label="Закрити вікно" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+            '<span class="material-symbols-outlined text-[18px]">close</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="p-gutter-lg max-h-[80vh] overflow-y-auto">' + bodyHtml + '</div>' +
+      '</div>';
+    root.classList.remove('hidden');
+    document.getElementById('modal-close-x').addEventListener('click', closeModal);
+  }
+
+  function closeModal() {
+    var root = document.getElementById('modal-root');
+    if (root) {
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+  }
+
+  // ==================== ГОЛОВНИЙ РЕНДЕРЕР ВКЛАДОК ====================
+  function renderCurrentView() {
+    recalculateDeadlines(false);
+    updateNavBadges();
+    var container = document.getElementById('main-view-container');
+    if (!container) return;
+
+    if (state.activeView === 'dashboard') renderDashboardView(container);
+    else if (state.activeView === 'appointments') renderAppointmentsView(container);
+    else if (state.activeView === 'tasks') renderTasksView(container);
+    else if (state.activeView === 'directives') renderDirectivesView(container);
+    else if (state.activeView === 'ticket') renderTicketView(container);
+    else if (state.activeView === 'admin') renderAdminView(container);
+  }
+
+  // ==================== МОДУЛЬ 1: ОГЛЯД ВІДДІЛУ (DASHBOARD) ====================
+  function renderDashboardView(container) {
+    var today = todayIso();
+    var allTasks = getVisibleTasks();
+    var allDirs = getVisibleDirectives();
+    var activeTasks = allTasks.filter(function (t) { return t.status !== 'Виконано'; });
+    var inProgressCount = activeTasks.filter(function (t) { return t.status === 'В роботі' || t.status === 'Нове'; }).length;
+    var reviewCount = activeTasks.filter(function (t) { return t.status === 'На перевірці'; }).length;
+    var overdueTasks = activeTasks.filter(function (t) { return t.status === 'Прострочено'; }).length;
+
+    var warningTasks = activeTasks.filter(function (t) {
+      return computeDeadlineInfo(t.deadline, t.status).level === 'warning';
+    }).length;
+    var warningDirs = allDirs.filter(function (d) {
+      return d.status !== 'Виконано' && computeDeadlineInfo(d.deadline, d.status).level === 'warning';
+    }).length;
+
+    var todayAppts = state.db.Appointments.filter(function (a) {
+      return a.visit_date === today && a.status !== 'Перенесено' && a.status !== "Клієнт не з'явився";
+    });
+    var morningAppts = todayAppts.filter(function (a) { return a.visit_time < '14:00'; }).length;
+    var mainAppts = todayAppts.filter(function (a) { return a.visit_time >= '14:00'; }).length;
+
+    var bureauCardsHtml = state.db.Bureaus.map(function (b) {
+      var bTasks = state.db.Tasks.filter(function (t) { return t.bureau_id === b.id && t.status !== 'Виконано'; });
+      var bOverdue = bTasks.filter(function (t) { return t.status === 'Прострочено'; }).length;
+      var bDirs = state.db.Directives.filter(function (d) { return d.bureau_id === b.id && d.status !== 'Виконано'; }).length;
+      var bClients = todayAppts.filter(function (a) { return a.bureau_id === b.id; }).length;
+
+      var statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm shrink-0">В нормі</span>';
+      if (!b.is_active || b.address.indexOf('Резервний') !== -1) {
+        statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm shrink-0">Резерв</span>';
+      } else if (bOverdue > 0 || bTasks.length >= 6) {
+        statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm shrink-0">Високий контроль</span>';
+      } else if (bDirs > 0 || bTasks.length >= 3) {
+        statusBadge = '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm shrink-0">Контроль</span>';
+      }
+
+      return (
+        '<article data-open-bureau="' + esc(b.id) + '" class="cursor-pointer h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md transition-colors duration-state-change">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<div class="flex items-start justify-between gap-gutter-sm">' +
+              '<h3 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">' + esc(b.name) + '</h3>' +
+              statusBadge +
+            '</div>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(b.address) + '</p>' +
+            '<p class="font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(b.phone) + '</p>' +
+          '</div>' +
+          '<div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline text-center">' +
+            '<div><p class="font-title text-title-lg tabular-nums ' + (bOverdue > 0 ? 'text-light-critical dark:text-dark-critical' : '') + '">' + bTasks.length + '</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Завдання</p></div>' +
+            '<div><p class="font-title text-title-lg tabular-nums">' + bDirs + '</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Доручення</p></div>' +
+            '<div><p class="font-title text-title-lg tabular-nums text-light-primary dark:text-dark-primary">' + bClients + '</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Клієнти</p></div>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+
+    var heatmapRowsHtml = state.db.Staff.filter(function (s) { return s.is_active !== false; }).map(function (s) {
+      var avStatus = getAvailabilityStatus(s.id, today);
+      var m = getStaffLoadMetrics(s.id, today);
+      var barColor = m.level === 'critical' ? 'bg-light-critical dark:bg-dark-critical' : (m.level === 'warning' ? 'bg-light-warning dark:bg-dark-warning' : 'bg-light-safe dark:bg-dark-safe');
+      var txtColor = m.level === 'critical' ? 'text-light-critical dark:text-dark-critical font-bold' : (m.level === 'warning' ? 'text-light-on-warning-container dark:text-dark-warning font-bold' : 'text-light-safe dark:text-dark-safe');
+      var levelLabel = m.level === 'critical' ? '9+' : (m.level === 'warning' ? '5–8' : '0–4');
+
+      return (
+        '<div class="py-gutter-sm grid grid-cols-1 lg:grid-cols-12 items-center gap-gutter-sm">' +
+          '<div class="lg:col-span-4">' +
+            '<p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">' + esc(s.full_name) + '</p>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(s.short_position || s.position) + ' · ' + esc(getBureauShortName(s.bureau_id)) + '</p>' +
+          '</div>' +
+          '<div class="lg:col-span-3">' +
+            '<span class="px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm ' + getAvailabilityBadgeClass(avStatus) + '">' + esc(avStatus) + '</span>' +
+          '</div>' +
+          '<div class="lg:col-span-2">' +
+            '<span class="font-mono text-mono-md tabular-nums">' + m.activeTasks + ' завд. + ' + m.todayClients + ' клієнт.</span>' +
+          '</div>' +
+          '<div class="lg:col-span-3 flex items-center gap-gutter-sm">' +
+            '<div class="flex-1 h-2 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant overflow-hidden">' +
+              '<div class="h-full rounded-full ' + barColor + '" style="width:' + Math.max(8, m.pct) + '%"></div>' +
+            '</div>' +
+            '<span class="font-label text-label-sm tabular-nums w-16 text-right ' + txtColor + '">Індекс ' + m.totalIndex + ' (' + levelLabel + ')</span>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    container.innerHTML =
+      '<!-- Топ-4 KPI картки -->' +
+      '<section aria-label="Ключові показники відділу" class="grid grid-cols-2 xl:grid-cols-4 gap-gutter-sm md:gap-gutter-md items-stretch">' +
+        '<article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-sm md:p-gutter-md flex flex-col justify-between gap-gutter-sm">' +
+          '<div class="flex flex-wrap items-center justify-between gap-1"><span class="font-label text-label-sm md:text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Активні завдання</span><span class="material-symbols-outlined text-[18px] md:text-[20px] text-light-primary dark:text-dark-primary">assignment</span></div>' +
+          '<p class="font-display text-display-lg-mobile md:text-display-lg tabular-nums">' + activeTasks.length + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + inProgressCount + ' у роботі · ' + reviewCount + ' на перевірці</p>' +
+        '</article>' +
+
+        '<article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-sm md:p-gutter-md flex flex-col justify-between gap-gutter-sm">' +
+          '<div class="flex flex-wrap items-center justify-between gap-1"><span class="font-label text-label-sm md:text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">На контролі (≤48 год)</span><span class="px-2 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[10px] md:text-label-sm">≤48 год</span></div>' +
+          '<p class="font-display text-display-lg-mobile md:text-display-lg tabular-nums text-light-warning dark:text-dark-warning">' + (warningTasks + warningDirs) + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + warningTasks + ' завдань · ' + warningDirs + ' доручень</p>' +
+        '</article>' +
+
+        '<article class="h-full bg-light-critical-container dark:bg-dark-critical-container border border-light-critical dark:border-dark-critical rounded-md p-gutter-sm md:p-gutter-md flex flex-col justify-between gap-gutter-sm">' +
+          '<div class="flex flex-wrap items-center justify-between gap-1"><span class="font-label text-label-sm md:text-label-md text-light-on-critical-container dark:text-dark-on-critical-container">Прострочені</span><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-critical dark:bg-dark-critical text-light-on-critical dark:text-dark-on-critical font-label text-[10px] md:text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-light-on-critical dark:bg-dark-on-critical animate-pulse"></span>Контроль</span></div>' +
+          '<p class="font-display text-display-lg-mobile md:text-display-lg tabular-nums text-light-critical dark:text-dark-critical">' + overdueTasks + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-critical-container dark:text-dark-on-critical-container">Потребують негайного звіту</p>' +
+        '</article>' +
+
+        '<article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-sm md:p-gutter-md flex flex-col justify-between gap-gutter-sm">' +
+          '<div class="flex flex-wrap items-center justify-between gap-1"><span class="font-label text-label-sm md:text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Клієнтів сьогодні</span><span class="px-2 py-0.5 rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-[10px] md:text-label-sm">6 бюро</span></div>' +
+          '<p class="font-display text-display-lg-mobile md:text-display-lg tabular-nums text-light-primary dark:text-dark-primary">' + todayAppts.length + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + morningAppts + ' ранок · ' + mainAppts + ' основний прийом</p>' +
+        '</article>' +
+      '</section>' +
+
+      '<!-- Сітка 6 підпорядкованих бюро -->' +
+      '<section aria-label="Статус 6 бюро" class="flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">' +
+          '<div>' +
+            '<h2 class="font-headline text-headline-md">Статус підпорядкованих бюро (6)</h2>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Натисніть на картку бюро, щоб перейти до його розкладу запису на ' + formatUaShortDate(today) + '</p>' +
+          '</div>' +
+          '<div class="flex items-center gap-gutter-sm">' +
+            '<button type="button" id="dash-export-btn" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md"><span class="material-symbols-outlined text-[16px]">download</span>Експорт звітів (.xlsx / .csv)</button>' +
+            '<button type="button" id="dash-open-board" class="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">Відкрити розклад →</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-md items-stretch">' + bureauCardsHtml + '</div>' +
+      '</section>' +
+
+      '<!-- Теплова карта завантаженості персоналу -->' +
+      '<section aria-label="Теплова карта завантаженості персоналу" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">' +
+          '<div>' +
+            '<h2 class="font-headline text-headline-md">Теплова карта завантаженості персоналу</h2>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Формула: Активні завдання + Записані клієнти на сьогодні (' + formatUaShortDate(today) + ')</p>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center gap-gutter-md font-label text-label-sm">' +
+            '<span class="flex items-center gap-gutter-xs text-light-safe dark:text-dark-safe"><span class="w-2.5 h-2.5 rounded-full bg-light-safe dark:bg-dark-safe"></span>0–4 (Норма)</span>' +
+            '<span class="flex items-center gap-gutter-xs text-light-on-warning-container dark:text-dark-warning"><span class="w-2.5 h-2.5 rounded-full bg-light-warning dark:bg-dark-warning"></span>5–8 (Підвищене)</span>' +
+            '<span class="flex items-center gap-gutter-xs text-light-critical dark:text-dark-critical"><span class="w-2.5 h-2.5 rounded-full bg-light-critical dark:bg-dark-critical"></span>9+ (Перевантаження)</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="divide-y divide-light-outline dark:divide-dark-outline">' + heatmapRowsHtml + '</div>' +
+      '</section>';
+
+    container.querySelectorAll('[data-open-bureau]').forEach(function (card) {
+      card.addEventListener('click', function () {
+        state.filters.apptBureau = card.getAttribute('data-open-bureau');
+        setActiveView('appointments');
+      });
+    });
+    document.getElementById('dash-open-board').addEventListener('click', function () {
+      setActiveView('appointments');
+    });
+    document.getElementById('dash-export-btn').addEventListener('click', openExportModal);
+  }
+
+  // ==================== МОДУЛЬ 2: ІНТЕРАКТИВНЕ ТАБЛО ЗАПИСУ КЛІЄНТІВ ====================
+  function getFilteredAppointments() {
+    var q = (state.filters.apptSearch || '').trim().toLowerCase();
+    return state.db.Appointments.filter(function (a) {
+      if (state.filters.apptBureau !== 'ALL' && a.bureau_id !== state.filters.apptBureau) return false;
+      if (state.filters.apptStaff !== 'ALL' && a.staff_id !== state.filters.apptStaff) return false;
+      if (q) {
+        var hay = (a.client_name + ' ' + a.client_phone + ' ' + a.ticket_number).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderAppointmentsView(container) {
+    var f = state.filters;
+    var staffList = state.db.Staff.filter(function (s) {
+      if (s.is_active === false) return false;
+      if (f.apptBureau !== 'ALL') return s.bureau_id === f.apptBureau;
+      return s.bureau_id !== 'DEPT';
+    });
+
+    var bureauTabsHtml = '<button type="button" data-appt-bureau="ALL" class="px-gutter-sm py-gutter-xs rounded font-label text-label-md ' +
+      (f.apptBureau === 'ALL'
+        ? 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint'
+        : 'border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant') +
+      '">Усі 6 бюро</button>';
+
+    state.db.Bureaus.forEach(function (b) {
+      var active = f.apptBureau === b.id;
+      bureauTabsHtml += '<button type="button" data-appt-bureau="' + esc(b.id) + '" class="px-gutter-sm py-gutter-xs rounded font-label text-label-md ' +
+        (active
+          ? 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint'
+          : 'border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant') +
+        '">' + esc(b.short_name || b.name) + '</button>';
+    });
+
+    var staffOptsHtml = '<option value="ALL">Усі фахівці (' + staffList.length + ')</option>';
+    staffList.forEach(function (s) {
+      var av = getAvailabilityStatus(s.id, f.apptDate);
+      var suffix = av !== 'На робочому місці' ? (' [' + av + ']') : '';
+      staffOptsHtml += '<option value="' + esc(s.id) + '"' + (f.apptStaff === s.id ? ' selected' : '') + '>' +
+        esc(s.full_name) + ' (' + esc(getBureauShortName(s.bureau_id)) + ')' + esc(suffix) + '</option>';
+    });
+
+    var bodyHtml = '';
+    if (f.apptScale === 'day') {
+      bodyHtml = f.apptBureau === 'ALL' ? renderAppointmentsMatrixDay() : renderAppointmentsSingleBureauDay();
+    } else if (f.apptScale === 'week') {
+      bodyHtml = renderAppointmentsWeekView();
+    } else {
+      bodyHtml = renderAppointmentsMonthView();
+    }
+
+    container.innerHTML =
+      '<section aria-label="Фільтри розкладу" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-wrap items-center justify-between gap-gutter-md">' +
+          '<div class="flex flex-wrap items-center gap-gutter-xs">' + bureauTabsHtml + '</div>' +
+          '<div class="flex flex-wrap items-center gap-gutter-xs">' +
+            '<button type="button" id="appt-prev-period" aria-label="Попередній період" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_left</span></button>' +
+            '<input type="date" id="appt-date-picker" value="' + esc(f.apptDate) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-mono text-mono-md px-gutter-sm py-1">' +
+            '<button type="button" id="appt-today-btn" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">Сьогодні</button>' +
+            '<button type="button" id="appt-next-period" aria-label="Наступний період" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_right</span></button>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<div class="flex flex-wrap items-center gap-gutter-sm flex-1">' +
+            '<select id="appt-staff-filter" aria-label="Фільтр за фахівцем" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md py-gutter-xs px-gutter-sm max-w-xs">' + staffOptsHtml + '</select>' +
+            '<div class="relative flex-1 min-w-[200px] max-w-sm">' +
+              '<span class="material-symbols-outlined text-[18px] absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant dark:text-dark-on-surface-variant">search</span>' +
+              '<input id="appt-search-input" type="search" value="' + esc(f.apptSearch) + '" placeholder="Пошук за ПІБ, телефоном, № талона..." class="w-full pl-8 pr-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md">' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="flex items-center gap-gutter-sm">' +
+            '<div role="tablist" aria-label="Масштаб календаря" class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline">' +
+              scaleTabBtn('day', 'День') +
+              scaleTabBtn('week', 'Тиждень') +
+              scaleTabBtn('month', 'Місяць') +
+            '</div>' +
+            '<button type="button" id="appt-new-btn" class="inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">' +
+              '<span class="material-symbols-outlined text-[18px]">add</span><span>Записати</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+      bodyHtml;
+
+    bindAppointmentsEvents(container);
+  }
+
+  function scaleTabBtn(scale, label) {
+    var active = state.filters.apptScale === scale;
+    return '<button type="button" role="tab" aria-selected="' + active + '" data-appt-scale="' + scale + '" class="px-gutter-sm py-gutter-xs rounded font-label text-label-md ' +
+      (active
+        ? 'bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary border border-light-outline dark:border-dark-outline'
+        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant') +
+      '">' + label + '</button>';
+  }
+
+  function getApptStatusBadge(status) {
+    if (status === 'Прийом відбувся') {
+      return 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container';
+    }
+    if (status === 'Записаний') {
+      return 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint';
+    }
+    if (status === 'Перенесено') {
+      return 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container';
+    }
+    return 'bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container';
+  }
+
+  function renderAppointmentsMatrixDay() {
+    var dayAppts = getFilteredAppointments().filter(function (a) { return a.visit_date === state.filters.apptDate; });
+    var bureaus = state.db.Bureaus;
+
+    function buildRows(slots, isMainBlock) {
+      return slots.map(function (time) {
+        var cells = bureaus.map(function (b) {
+          var matches = dayAppts.filter(function (a) { return a.bureau_id === b.id && a.visit_time === time; });
+          if (!matches.length) {
+            return '<td class="px-gutter-sm py-gutter-xs align-top min-w-[145px]">' +
+              '<button type="button" data-book-slot="1" data-bureau="' + esc(b.id) + '" data-date="' + esc(state.filters.apptDate) + '" data-time="' + esc(time) + '" class="w-full text-left px-2 py-1 rounded border border-dashed border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</button>' +
+            '</td>';
+          }
+          var itemsHtml = matches.map(function (a) {
+            var sp = a.staff_id ? getStaffById(a.staff_id) : null;
+            return '<div class="p-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant flex flex-col gap-0.5">' +
+              '<div class="flex items-center justify-between gap-1">' +
+                '<button type="button" data-edit-appt="' + esc(a.id) + '" class="font-title text-label-md text-left hover:underline truncate">' + esc(shortName(a.client_name)) + '</button>' +
+                (a.is_repeat ? '<span class="material-symbols-outlined text-[14px] text-light-warning dark:text-dark-warning shrink-0" title="Повторне звернення">repeat</span>' : '') +
+              '</div>' +
+              '<span class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">' + (sp ? esc(shortName(sp.full_name)) : 'Черговий') + '</span>' +
+              '<div class="flex items-center justify-between gap-1 mt-0.5">' +
+                '<span class="px-1.5 py-0.2 rounded-full text-[10px] font-label ' + getApptStatusBadge(a.status) + '">' + esc(a.status) + '</span>' +
+                '<button type="button" data-open-ticket="' + esc(a.id) + '" class="font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline">Талон</button>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+          return '<td class="px-gutter-sm py-gutter-xs align-top min-w-[155px]"><div class="flex flex-col gap-1">' + itemsHtml + '</div></td>';
+        }).join('');
+
+        return '<tr class="' + (isMainBlock ? '' : 'bg-light-surface-variant/30 dark:bg-dark-surface-variant/30') + '">' +
+          '<td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-mono text-mono-md tabular-nums font-bold border-r border-light-outline dark:border-dark-outline whitespace-nowrap">' + esc(time) + '</td>' +
+          cells +
+        '</tr>';
+      }).join('');
+    }
+
+    var desktopTable =
+      '<section aria-label="Зведена матриця запису по 6 бюро" class="hidden md:block bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-x-auto">' +
+        '<table class="min-w-[1020px] w-full border-collapse text-left">' +
+          '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">' +
+            '<tr>' +
+              '<th scope="col" class="sticky left-0 z-10 bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-md py-gutter-sm font-label text-label-md border-r border-light-outline dark:border-dark-outline w-24">Час</th>' +
+              bureaus.map(function (b) {
+                return '<th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md">' + esc(b.short_name || b.name) + '</th>';
+              }).join('') +
+            '</tr>' +
+          '</thead>' +
+          '<tbody class="divide-y divide-light-outline dark:divide-dark-outline">' +
+            '<tr><td colspan="7" class="bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-md py-1.5 font-title text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">09:00 – 14:00 • Ранковий прийом / додатковий запис</td></tr>' +
+            buildRows(CFG.TIME_SLOTS.morning, false) +
+            '<tr><td colspan="7" class="bg-light-primary-tint dark:bg-dark-primary-tint px-gutter-md py-1.5 font-title text-label-md text-light-on-primary-tint dark:text-dark-on-primary-tint">14:00 – 18:00 • Основний прийом за попереднім записом (пріоритетне вікно)</td></tr>' +
+            buildRows(CFG.TIME_SLOTS.afternoon, true) +
+          '</tbody>' +
+        '</table>' +
+      '</section>';
+
+    // Мобільний акордеон-вигляд (як у stitch_workspace/mobile_2)
+    var mobileCards =
+      '<div class="md:hidden flex flex-col gap-gutter-md">' +
+        renderMobileAccordionSection('acc-morning', '09:00 – 14:00', 'Ранковий прийом / додатковий запис', CFG.TIME_SLOTS.morning, dayAppts, false) +
+        renderMobileAccordionSection('acc-afternoon', '14:00 – 18:00', 'Основний прийом за попереднім записом', CFG.TIME_SLOTS.afternoon, dayAppts, true) +
+      '</div>';
+
+    return desktopTable + mobileCards;
+  }
+
+  function renderMobileAccordionSection(id, title, subtitle, slots, dayAppts, isPrimary) {
+    var rowsHtml = slots.map(function (time) {
+      var list = dayAppts.filter(function (a) { return a.visit_time === time; });
+      if (!list.length) {
+        return '<div class="p-gutter-sm flex items-center justify-between gap-gutter-sm">' +
+          '<span class="font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(time) + '</span>' +
+          '<button type="button" data-book-slot="1" data-bureau="' + esc(state.filters.apptBureau === 'ALL' ? 'B4' : state.filters.apptBureau) + '" data-date="' + esc(state.filters.apptDate) + '" data-time="' + esc(time) + '" class="px-gutter-sm py-1 rounded border border-dashed border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</button>' +
+        '</div>';
+      }
+      return list.map(function (a) {
+        return '<div class="p-gutter-sm flex flex-col gap-1">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="font-mono text-mono-md tabular-nums font-bold">' + esc(time) + '</span>' +
+            '<span class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm ' + getApptStatusBadge(a.status) + '">' + esc(a.status) + '</span>' +
+          '</div>' +
+          '<p class="font-title text-title-md">' + esc(a.client_name) + (a.is_repeat ? ' (Повторне)' : '') + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(a.client_phone) + ' · ' + esc(getBureauShortName(a.bureau_id)) + '</p>' +
+          '<div class="flex items-center gap-2 pt-1">' +
+            '<button type="button" data-open-ticket="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Талон PDF / Word</button>' +
+            '<button type="button" data-edit-appt="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Деталі</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }).join('');
+
+    return '<section class="bg-light-surface dark:bg-dark-surface border ' + (isPrimary ? 'border-light-primary dark:border-dark-primary' : 'border-light-outline dark:border-dark-outline') + ' rounded-md overflow-hidden">' +
+      '<button type="button" data-toggle-acc="' + id + '" class="w-full px-gutter-md py-gutter-sm ' + (isPrimary ? 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint' : 'bg-light-surface-variant dark:bg-dark-surface-variant') + ' flex items-center justify-between text-left">' +
+        '<div><p class="font-title text-title-md">' + esc(title) + '</p><p class="font-body text-body-sm opacity-85">' + esc(subtitle) + '</p></div>' +
+        '<span class="material-symbols-outlined text-[20px]">expand_more</span>' +
+      '</button>' +
+      '<div id="' + id + '" class="divide-y divide-light-outline dark:divide-dark-outline">' + rowsHtml + '</div>' +
+    '</section>';
+  }
+
+  function renderAppointmentsSingleBureauDay() {
+    var bureauId = state.filters.apptBureau;
+    var dayAppts = getFilteredAppointments().filter(function (a) { return a.visit_date === state.filters.apptDate; });
+
+    function renderSlotList(slots, isMain) {
+      return slots.map(function (time) {
+        var endHour = time.endsWith(':00') ? (time.slice(0, 2) + ':30') : (String(Number(time.slice(0, 2)) + 1).padStart(2, '0') + ':00');
+        var list = dayAppts.filter(function (a) { return a.visit_time === time; });
+
+        if (!list.length) {
+          return '<div class="p-gutter-md grid grid-cols-1 lg:grid-cols-12 items-center gap-gutter-sm bg-light-surface-variant/40 dark:bg-dark-surface-variant/40">' +
+            '<div class="lg:col-span-2 font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(time + ' – ' + endHour) + '</div>' +
+            '<div class="lg:col-span-6 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">' + (isMain ? 'Вільний слот основного прийому' : 'Вільний слот для додаткового запису') + '</div>' +
+            '<div class="lg:col-span-4 flex justify-end">' +
+              '<button type="button" data-book-slot="1" data-bureau="' + esc(bureauId) + '" data-date="' + esc(state.filters.apptDate) + '" data-time="' + esc(time) + '" class="px-gutter-sm py-gutter-xs rounded border border-dashed border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-md">+ Записати</button>' +
+            '</div>' +
+          '</div>';
+        }
+
+        return list.map(function (a) {
+          var sp = a.staff_id ? getStaffById(a.staff_id) : null;
+          var spLabel = sp ? shortName(sp.full_name) : 'Черговий фахівець бюро';
+          return '<div class="p-gutter-md grid grid-cols-1 lg:grid-cols-12 items-center gap-gutter-sm">' +
+            '<div class="lg:col-span-2 font-mono text-mono-md tabular-nums font-bold">' + esc(time + ' – ' + endHour) + '</div>' +
+            '<div class="lg:col-span-5 flex flex-col gap-gutter-xs">' +
+              '<div class="flex flex-wrap items-center gap-gutter-sm">' +
+                '<span class="font-title text-title-md">' + esc(a.client_name) + '</span>' +
+                (a.is_repeat ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[11px]" title="Повторне звернення"><span class="material-symbols-outlined text-[13px]">repeat</span>Повторно</span>' : '') +
+              '</div>' +
+              '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(a.client_phone) + ' · ' + esc(spLabel) + ' · <span class="font-mono">' + esc(a.ticket_number) + '</span></p>' +
+            '</div>' +
+            '<div class="lg:col-span-5 flex flex-wrap items-center justify-end gap-gutter-xs">' +
+              '<select data-appt-status="' + esc(a.id) + '" aria-label="Статус прийому" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-sm py-1 px-2">' +
+                CFG.APPOINTMENT_STATUSES.map(function (st) {
+                  return '<option value="' + esc(st) + '"' + (a.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
+                }).join('') +
+              '</select>' +
+              '<button type="button" data-open-ticket="' + esc(a.id) + '" class="px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Талон PDF / Word</button>' +
+              '<button type="button" data-edit-appt="' + esc(a.id) + '" class="px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">Редагувати</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }).join('');
+    }
+
+    return (
+      '<section aria-label="Ранковий блок прийому" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
+        '<div class="bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-md py-gutter-sm border-b border-light-outline dark:border-dark-outline flex items-center justify-between">' +
+          '<h2 class="font-title text-title-md">09:00 – 14:00 • Ранковий прийом / додатковий запис юриста</h2>' +
+          '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">10 слотів по 30 хв</span>' +
+        '</div>' +
+        '<div class="divide-y divide-light-outline dark:divide-dark-outline">' + renderSlotList(CFG.TIME_SLOTS.morning, false) + '</div>' +
+      '</section>' +
+      '<section aria-label="Основний прийом за попереднім записом" class="bg-light-surface dark:bg-dark-surface border border-light-primary dark:border-dark-primary rounded-md overflow-hidden">' +
+        '<div class="bg-light-primary-tint dark:bg-dark-primary-tint px-gutter-md py-gutter-sm border-b border-light-primary dark:border-dark-primary flex items-center justify-between">' +
+          '<h2 class="font-title text-title-md text-light-on-primary-tint dark:text-dark-on-primary-tint">14:00 – 18:00 • Основний прийом за попереднім записом</h2>' +
+          '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Пріоритетне вікно</span>' +
+        '</div>' +
+        '<div class="divide-y divide-light-outline dark:divide-dark-outline">' + renderSlotList(CFG.TIME_SLOTS.afternoon, true) + '</div>' +
+      '</section>'
+    );
+  }
+
+  function renderAppointmentsWeekView() {
+    var monday = getWeekMondayIso(state.filters.apptDate);
+    var appts = getFilteredAppointments();
+    var colsHtml = '';
+
+    for (var i = 0; i < 5; i++) {
+      var dIso = shiftIsoDate(monday, i);
+      var dayList = appts.filter(function (a) { return a.visit_date === dIso; })
+        .sort(function (x, y) { return x.visit_time.localeCompare(y.visit_time); });
+      var isSelected = dIso === state.filters.apptDate;
+
+      colsHtml +=
+        '<div class="bg-light-surface dark:bg-dark-surface border ' + (isSelected ? 'border-light-primary dark:border-dark-primary' : 'border-light-outline dark:border-dark-outline') + ' rounded-md p-gutter-sm flex flex-col gap-gutter-sm min-h-[260px]">' +
+          '<button type="button" data-jump-day="' + esc(dIso) + '" class="flex items-center justify-between pb-gutter-xs border-b border-light-outline dark:border-dark-outline text-left">' +
+            '<div><p class="font-title text-title-md">' + UA_WEEKDAYS_SHORT[i] + '</p><p class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">' + formatUaDayMonth(dIso) + '</p></div>' +
+            '<span class="px-gutter-sm py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm tabular-nums">' + dayList.length + '</span>' +
+          '</button>' +
+          '<div class="flex flex-col gap-1.5 flex-1">' +
+            (dayList.length
+              ? dayList.map(function (a) {
+                  return '<button type="button" data-open-ticket="' + esc(a.id) + '" class="text-left p-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:border-light-primary dark:hover:border-dark-primary">' +
+                    '<div class="flex items-center justify-between gap-1"><span class="font-mono text-[11px] font-bold">' + esc(a.visit_time) + '</span><span class="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(a.bureau_id)) + '</span></div>' +
+                    '<p class="font-title text-label-md truncate">' + esc(a.client_name) + '</p>' +
+                  '</button>';
+                }).join('')
+              : '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Немає записів</p>') +
+          '</div>' +
+          '<button type="button" data-jump-day="' + esc(dIso) + '" class="w-full py-1 rounded border border-dashed border-light-outline dark:border-dark-outline font-label text-label-sm text-light-primary dark:text-dark-primary">Відкрити день →</button>' +
+        '</div>';
+    }
+
+    return '<section aria-label="Тижневий огляд" class="grid grid-cols-1 md:grid-cols-5 gap-gutter-md">' + colsHtml + '</section>';
+  }
+
+  function renderAppointmentsMonthView() {
+    var parts = state.filters.apptDate.split('-').map(Number);
+    var year = parts[0];
+    var monthIdx = parts[1] - 1;
+    var firstDay = new Date(year, monthIdx, 1);
+    var daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+    var startOffset = (firstDay.getDay() + 6) % 7; // Пн = 0
+    var appts = getFilteredAppointments();
+
+    var cellsHtml = '';
+    for (var pad = 0; pad < startOffset; pad++) {
+      cellsHtml += '<div class="min-h-[84px] rounded border border-transparent bg-light-surface-variant/30 dark:bg-dark-surface-variant/20"></div>';
+    }
+
+    for (var day = 1; day <= daysInMonth; day++) {
+      var dIso = year + '-' + String(monthIdx + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      var count = appts.filter(function (a) { return a.visit_date === dIso; }).length;
+      var isToday = dIso === todayIso();
+      var badgeClass = count >= 8
+        ? 'bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container'
+        : (count > 0
+          ? 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container'
+          : 'bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant');
+
+      cellsHtml +=
+        '<button type="button" data-jump-day="' + esc(dIso) + '" class="min-h-[84px] p-gutter-sm rounded border ' + (isToday ? 'border-light-primary dark:border-dark-primary' : 'border-light-outline dark:border-dark-outline') + ' bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary flex flex-col justify-between text-left">' +
+          '<span class="font-mono text-mono-md tabular-nums font-bold">' + day + '</span>' +
+          '<span class="self-start px-2 py-0.5 rounded-full font-label text-label-sm tabular-nums ' + badgeClass + '">' + (count ? (count + ' зап.') : 'Вільно') + '</span>' +
+        '</button>';
+    }
+
+    return (
+      '<section aria-label="Календар завантаженості на місяць" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+        '<h2 class="font-headline text-title-lg">' + UA_MONTHS_NOM[monthIdx] + ' ' + year + ' · Натисніть на день для детального перегляду</h2>' +
+        '<div class="grid grid-cols-7 gap-gutter-xs text-center font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+          UA_WEEKDAYS_SHORT.map(function (w) { return '<div class="py-1">' + w + '</div>'; }).join('') +
+        '</div>' +
+        '<div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-gutter-xs">' + cellsHtml + '</div>' +
+      '</section>'
+    );
+  }
+
+  function bindAppointmentsEvents(container) {
+    container.querySelectorAll('[data-appt-bureau]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.filters.apptBureau = btn.getAttribute('data-appt-bureau');
+        state.filters.apptStaff = 'ALL';
+        populateMobileBureauSelect();
+        renderCurrentView();
+      });
+    });
+
+    container.querySelectorAll('[data-appt-scale]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.filters.apptScale = btn.getAttribute('data-appt-scale');
+        renderCurrentView();
+      });
+    });
+
+    var dp = document.getElementById('appt-date-picker');
+    if (dp) {
+      dp.addEventListener('change', function () {
+        if (dp.value) {
+          state.filters.apptDate = dp.value;
+          renderCurrentView();
+        }
+      });
+    }
+
+    document.getElementById('appt-today-btn').addEventListener('click', function () {
+      state.filters.apptDate = todayIso();
+      renderCurrentView();
+    });
+
+    document.getElementById('appt-prev-period').addEventListener('click', function () {
+      var step = state.filters.apptScale === 'week' ? -7 : (state.filters.apptScale === 'month' ? -30 : -1);
+      state.filters.apptDate = shiftIsoDate(state.filters.apptDate, step);
+      renderCurrentView();
+    });
+
+    document.getElementById('appt-next-period').addEventListener('click', function () {
+      var step = state.filters.apptScale === 'week' ? 7 : (state.filters.apptScale === 'month' ? 30 : 1);
+      state.filters.apptDate = shiftIsoDate(state.filters.apptDate, step);
+      renderCurrentView();
+    });
+
+    document.getElementById('appt-staff-filter').addEventListener('change', function (e) {
+      state.filters.apptStaff = e.target.value;
+      renderCurrentView();
+    });
+
+    var searchEl = document.getElementById('appt-search-input');
+    searchEl.addEventListener('input', function (e) {
+      state.filters.apptSearch = e.target.value;
+      var pos = e.target.selectionStart;
+      renderCurrentView();
+      var nextInput = document.getElementById('appt-search-input');
+      if (nextInput) {
+        nextInput.focus();
+        try { nextInput.setSelectionRange(pos, pos); } catch (err) {}
+      }
+    });
+
+    document.getElementById('appt-new-btn').addEventListener('click', function () {
+      openAppointmentModal({
+        bureau_id: state.filters.apptBureau === 'ALL' ? (state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4') : state.filters.apptBureau,
+        visit_date: state.filters.apptDate,
+        visit_time: '14:00'
+      });
+    });
+
+    container.querySelectorAll('[data-book-slot]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openAppointmentModal({
+          bureau_id: btn.getAttribute('data-bureau'),
+          visit_date: btn.getAttribute('data-date'),
+          visit_time: btn.getAttribute('data-time')
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-edit-appt]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-edit-appt');
+        var appt = state.db.Appointments.find(function (a) { return a.id === id; });
+        if (appt) openAppointmentModal(appt);
+      });
+    });
+
+    container.querySelectorAll('[data-open-ticket]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openTicketFromAppointmentId(btn.getAttribute('data-open-ticket'));
+      });
+    });
+
+    container.querySelectorAll('[data-appt-status]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var id = sel.getAttribute('data-appt-status');
+        var appt = state.db.Appointments.find(function (a) { return a.id === id; });
+        if (!appt) return;
+        appt.status = sel.value;
+        saveDbToCache();
+        syncMutationToCloud('update', 'Appointments', { record: appt });
+        showToast('Статус запису оновлено: ' + appt.status, 'safe');
+      });
+    });
+
+    container.querySelectorAll('[data-jump-day]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.filters.apptDate = btn.getAttribute('data-jump-day');
+        state.filters.apptScale = 'day';
+        renderCurrentView();
+      });
+    });
+
+    container.querySelectorAll('[data-toggle-acc]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var target = document.getElementById(btn.getAttribute('data-toggle-acc'));
+        if (target) target.classList.toggle('hidden');
+      });
+    });
+  }
+
+  function validateAppointmentSlot(apptId, staffId, visitDate, visitTime) {
+    if (!staffId) return { ok: true, message: '' };
+
+    var avStatus = getAvailabilityStatus(staffId, visitDate);
+    if (CFG.BLOCKING_AVAILABILITY_STATUSES.indexOf(avStatus) !== -1) {
+      var st = getStaffById(staffId);
+      return {
+        ok: false,
+        message: 'Запис у бюро заблоковано: ' + (st ? shortName(st.full_name) : 'фахівець') + ' ' + formatUaShortDate(visitDate) + ' перебуває у статусі «' + avStatus + '» (за табелем).'
+      };
+    }
+
+    var clash = state.db.Appointments.find(function (a) {
+      return a.id !== apptId &&
+        a.staff_id === staffId &&
+        a.visit_date === visitDate &&
+        a.visit_time === visitTime &&
+        a.status !== 'Перенесено' &&
+        a.status !== "Клієнт не з'явився";
+    });
+    if (clash) {
+      return {
+        ok: false,
+        message: 'Подвійне бронювання заборонено: на ' + visitTime + ' (' + formatUaShortDate(visitDate) + ') у цього фахівця вже записано клієнта (' + clash.client_name + ').'
+      };
+    }
+
+    return { ok: true, message: '' };
+  }
+
+  function openAppointmentModal(preset) {
+    var isEdit = Boolean(preset && preset.id);
+    var rec = Object.assign({
+      id: '',
+      bureau_id: 'B4',
+      staff_id: '',
+      visit_date: todayIso(),
+      visit_time: '14:00',
+      client_name: '',
+      client_phone: '',
+      is_repeat: false,
+      status: 'Записаний'
+    }, preset || {});
+
+    function buildStaffOptions(bureauId, selectedStaffId) {
+      var list = state.db.Staff.filter(function (s) {
+        return s.is_active !== false && s.bureau_id === bureauId;
+      });
+      var html = '<option value="">— Не зазначати (черговий фахівець бюро) —</option>';
+      list.forEach(function (s) {
+        html += '<option value="' + esc(s.id) + '"' + (selectedStaffId === s.id ? ' selected' : '') + '>' + esc(s.full_name) + ' (' + esc(s.short_position || s.position) + ')</option>';
+      });
+      return html;
+    }
+
+    var html =
+      '<form id="appt-modal-form" class="flex flex-col gap-gutter-md">' +
+        '<div id="appt-validation-alert" class="hidden p-gutter-sm rounded bg-light-critical-container dark:bg-dark-critical-container border border-light-critical dark:border-dark-critical text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-md"></div>' +
+
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="m-appt-bureau">Бюро правничої допомоги *</label>' +
+            '<select id="m-appt-bureau" required class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              state.db.Bureaus.map(function (b) {
+                return '<option value="' + esc(b.id) + '"' + (rec.bureau_id === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="m-appt-staff">Фахівець (необов\'язково)</label>' +
+            '<select id="m-appt-staff" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              buildStaffOptions(rec.bureau_id, rec.staff_id) +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="m-appt-date">Дата прийому *</label>' +
+            '<input id="m-appt-date" type="date" required value="' + esc(rec.visit_date) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="m-appt-time">Час прийому *</label>' +
+            '<select id="m-appt-time" required class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+              '<optgroup label="14:00 – 18:00 Основний прийом за записом">' +
+                CFG.TIME_SLOTS.afternoon.map(function (t) {
+                  return '<option value="' + t + '"' + (rec.visit_time === t ? ' selected' : '') + '>' + t + '</option>';
+                }).join('') +
+              '</optgroup>' +
+              '<optgroup label="09:00 – 14:00 Ранковий / додатковий запис">' +
+                CFG.TIME_SLOTS.morning.map(function (t) {
+                  return '<option value="' + t + '"' + (rec.visit_time === t ? ' selected' : '') + '>' + t + '</option>';
+                }).join('') +
+              '</optgroup>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="m-appt-client">ПІБ клієнта *</label>' +
+            '<input id="m-appt-client" type="text" required value="' + esc(rec.client_name) + '" placeholder="Петренко Іван Васильович" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="m-appt-phone">Телефон клієнта *</label>' +
+            '<input id="m-appt-phone" type="tel" required value="' + esc(rec.client_phone) + '" placeholder="+38 (067) 000-00-00" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+          '</div>' +
+        '</div>' +
+
+        (isEdit
+          ? '<div class="flex flex-col gap-gutter-xs">' +
+              '<label class="font-label text-label-md" for="m-appt-status">Статус прийому</label>' +
+              '<select id="m-appt-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                CFG.APPOINTMENT_STATUSES.map(function (st) {
+                  return '<option value="' + esc(st) + '"' + (rec.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
+                }).join('') +
+              '</select>' +
+            '</div>'
+          : '') +
+
+        '<label class="p-gutter-sm rounded border border-light-warning dark:border-dark-warning bg-light-warning-container dark:bg-dark-warning-container flex items-start gap-gutter-sm cursor-pointer">' +
+          '<input id="m-appt-repeat" type="checkbox"' + (rec.is_repeat ? ' checked' : '') + ' class="mt-0.5 rounded border-light-warning text-light-warning">' +
+          '<span class="font-label text-label-md text-light-on-warning-container dark:text-dark-on-warning-container">Повторне звернення (у талон буде додано жовте попередження про повний пакет документів)</span>' +
+        '</label>' +
+
+        '<label class="flex items-center gap-gutter-sm cursor-pointer font-body text-body-md">' +
+          '<input id="m-appt-open-ticket" type="checkbox" checked class="rounded border-light-outline text-light-primary">' +
+          '<span>Одразу відкрити генератор талона (PDF / Word / QR) після збереження</span>' +
+        '</label>' +
+
+        '<div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          (isEdit && canEditAppointment(rec)
+            ? '<button type="button" id="m-appt-delete" class="px-gutter-md py-gutter-xs rounded border border-light-critical dark:border-dark-critical text-light-critical dark:text-dark-critical font-label text-label-md">Видалити</button>'
+            : '<span></span>') +
+          '<div class="flex items-center gap-gutter-sm">' +
+            '<button type="button" id="m-appt-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+            '<button type="submit" id="m-appt-submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">' + (isEdit ? 'Зберегти зміни' : 'Зберегти запис') + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</form>';
+
+    openModal(isEdit ? ('Редагування запису ' + rec.ticket_number) : 'Новий попередній запис клієнта', html);
+
+    var bSel = document.getElementById('m-appt-bureau');
+    var sSel = document.getElementById('m-appt-staff');
+    var dIn = document.getElementById('m-appt-date');
+    var tSel = document.getElementById('m-appt-time');
+    var alertEl = document.getElementById('appt-validation-alert');
+    var submitBtn = document.getElementById('m-appt-submit');
+
+    function runLiveValidation() {
+      var res = validateAppointmentSlot(rec.id, sSel.value, dIn.value, tSel.value);
+      if (!res.ok) {
+        alertEl.textContent = res.message;
+        alertEl.classList.remove('hidden');
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      } else {
+        alertEl.classList.add('hidden');
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+      return res;
+    }
+
+    bSel.addEventListener('change', function () {
+      sSel.innerHTML = buildStaffOptions(bSel.value, '');
+      runLiveValidation();
+    });
+    sSel.addEventListener('change', runLiveValidation);
+    dIn.addEventListener('change', runLiveValidation);
+    tSel.addEventListener('change', runLiveValidation);
+    runLiveValidation();
+
+    document.getElementById('m-appt-cancel').addEventListener('click', closeModal);
+
+    var delBtn = document.getElementById('m-appt-delete');
+    if (delBtn) {
+      delBtn.addEventListener('click', function () {
+        state.db.Appointments = state.db.Appointments.filter(function (a) { return a.id !== rec.id; });
+        saveDbToCache();
+        syncMutationToCloud('delete', 'Appointments', { id: rec.id });
+        closeModal();
+        renderCurrentView();
+        showToast('Запис видалено', 'safe');
+      });
+    }
+
+    document.getElementById('appt-modal-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var check = runLiveValidation();
+      if (!check.ok) return;
+
+      var saved = {
+        id: isEdit ? rec.id : genId('APT'),
+        ticket_number: TG.buildTicketNumber(dIn.value, tSel.value),
+        bureau_id: bSel.value,
+        staff_id: sSel.value || '',
+        visit_date: dIn.value,
+        visit_time: tSel.value,
+        client_name: document.getElementById('m-appt-client').value.trim(),
+        client_phone: document.getElementById('m-appt-phone').value.trim(),
+        is_repeat: document.getElementById('m-appt-repeat').checked,
+        status: isEdit ? document.getElementById('m-appt-status').value : 'Записаний',
+        created_by: isEdit ? rec.created_by : state.currentUser.id
+      };
+
+      if (isEdit) {
+        var idx = state.db.Appointments.findIndex(function (a) { return a.id === rec.id; });
+        if (idx !== -1) state.db.Appointments[idx] = saved;
+        syncMutationToCloud('update', 'Appointments', { record: saved });
+      } else {
+        state.db.Appointments.push(saved);
+        syncMutationToCloud('create', 'Appointments', { record: saved });
+      }
+
+      saveDbToCache();
+      var openTicketNow = document.getElementById('m-appt-open-ticket').checked;
+      closeModal();
+      showToast('Запис збережено (' + saved.ticket_number + ')', 'safe');
+      if (openTicketNow) {
+        openTicketFromAppointmentId(saved.id);
+      } else {
+        renderCurrentView();
+      }
+    });
+  }
+
+  function openTicketFromAppointmentId(apptId) {
+    var a = state.db.Appointments.find(function (item) { return item.id === apptId; });
+    if (!a) return;
+    var b = getBureauById(a.bureau_id);
+    state.ticketDraft = {
+      appointment_id: a.id,
+      bureau_id: a.bureau_id,
+      staff_id: a.staff_id || '',
+      visit_date: a.visit_date,
+      visit_time: a.visit_time,
+      client_name: a.client_name,
+      client_phone: a.client_phone,
+      shelter_address: b ? (b.shelter_address || '') : '',
+      is_repeat: Boolean(a.is_repeat)
+    };
+    setActiveView('ticket');
+  }
+
+  // ==================== МОДУЛЬ 3: ГЕНЕРАТОР ТАЛОНА ПОПЕРЕДНЬОГО ЗАПИСУ ====================
+  function renderTicketView(container) {
+    var d = state.ticketDraft;
+    var bureau = getBureauById(d.bureau_id) || state.db.Bureaus[0];
+    var bureauStaff = state.db.Staff.filter(function (s) {
+      return s.is_active !== false && s.bureau_id === bureau.id;
+    });
+
+    var recentOptions = '<option value="">— Заповнити вручну або обрати існуючий запис —</option>' +
+      state.db.Appointments.slice().reverse().slice(0, 25).map(function (a) {
+        return '<option value="' + esc(a.id) + '"' + (d.appointment_id === a.id ? ' selected' : '') + '>' +
+          esc(formatUaShortDate(a.visit_date) + ' ' + a.visit_time + ' — ' + a.client_name + ' (' + getBureauShortName(a.bureau_id) + ')') +
+        '</option>';
+      }).join('');
+
+    container.innerHTML =
+      '<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">' +
+        '<section aria-label="Параметри талона" class="lg:col-span-5 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">' +
+          '<h2 class="font-headline text-title-lg">Дані попереднього запису</h2>' +
+
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label for="t-from-appt" class="font-label text-label-md">Підтягнути з табло запису</label>' +
+            '<select id="t-from-appt" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md px-gutter-sm py-gutter-xs">' + recentOptions + '</select>' +
+          '</div>' +
+
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label for="t-bureau" class="font-label text-label-md">Підрозділ (Бюро правничої допомоги)</label>' +
+            '<select id="t-bureau" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md px-gutter-sm py-gutter-xs">' +
+              state.db.Bureaus.map(function (b) {
+                return '<option value="' + esc(b.id) + '"' + (b.id === bureau.id ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<div class="flex items-center justify-between"><label for="t-spec" class="font-label text-label-md">Фахівець, який проводить прийом</label><span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">необов\'язково</span></div>' +
+            '<select id="t-spec" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md px-gutter-sm py-gutter-xs">' +
+              '<option value="">— Не зазначати (черговий фахівець бюро) —</option>' +
+              bureauStaff.map(function (s) {
+                return '<option value="' + esc(s.id) + '"' + (d.staff_id === s.id ? ' selected' : '') + '>' + esc(s.full_name) + ' (' + esc(s.short_position || s.position) + ')</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+            '<div class="flex flex-col gap-gutter-xs">' +
+              '<label for="t-date" class="font-label text-label-md">Дата прийому</label>' +
+              '<input id="t-date" type="date" value="' + esc(d.visit_date) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-mono text-mono-md px-gutter-sm py-gutter-xs">' +
+            '</div>' +
+            '<div class="flex flex-col gap-gutter-xs">' +
+              '<label for="t-time" class="font-label text-label-md">Час прийому</label>' +
+              '<select id="t-time" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-mono text-mono-md px-gutter-sm py-gutter-xs">' +
+                '<optgroup label="14:00 – 18:00 Основний прийом за записом">' +
+                  CFG.TIME_SLOTS.afternoon.map(function (t) {
+                    return '<option value="' + t + '"' + (d.visit_time === t ? ' selected' : '') + '>' + t + '</option>';
+                  }).join('') +
+                '</optgroup>' +
+                '<optgroup label="09:00 – 14:00 Ранковий / додатковий запис">' +
+                  CFG.TIME_SLOTS.morning.map(function (t) {
+                    return '<option value="' + t + '"' + (d.visit_time === t ? ' selected' : '') + '>' + t + '</option>';
+                  }).join('') +
+                '</optgroup>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+            '<div class="flex flex-col gap-gutter-xs">' +
+              '<label for="t-client" class="font-label text-label-md">ПІБ клієнта</label>' +
+              '<input id="t-client" type="text" value="' + esc(d.client_name) + '" placeholder="Введіть ПІБ клієнта" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md px-gutter-sm py-gutter-xs">' +
+            '</div>' +
+            '<div class="flex flex-col gap-gutter-xs">' +
+              '<label for="t-phone" class="font-label text-label-md">Телефон (для обліку)</label>' +
+              '<input id="t-phone" type="tel" value="' + esc(d.client_phone) + '" placeholder="+38 (0__) ___-__-__" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-mono text-mono-md px-gutter-sm py-gutter-xs">' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<div class="flex items-center justify-between"><label for="t-shelter" class="font-label text-label-md">Найближче укриття</label><span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">необов\'язково</span></div>' +
+            '<input id="t-shelter" type="text" value="' + esc(d.shelter_address) + '" placeholder="напр., вул. Павла Зеленого, 43 (підвальне приміщення)" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md px-gutter-sm py-gutter-xs">' +
+          '</div>' +
+
+          '<label class="p-gutter-sm rounded border border-light-warning dark:border-dark-warning bg-light-warning-container dark:bg-dark-warning-container flex items-start gap-gutter-sm cursor-pointer">' +
+            '<input id="t-repeat" type="checkbox"' + (d.is_repeat ? ' checked' : '') + ' class="mt-0.5 rounded border-light-warning text-light-warning">' +
+            '<span class="font-label text-label-md text-light-on-warning-container dark:text-dark-on-warning-container">Повторне звернення (обов\'язкове повторне надання всіх документів)</span>' +
+          '</label>' +
+
+          '<div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-sm">' +
+            '<button type="button" id="btn-export-pdf" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-critical dark:bg-dark-critical text-light-on-critical dark:text-dark-on-critical font-label text-label-lg"><span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>Завантажити PDF (1 аркуш)</button>' +
+            '<button type="button" id="btn-export-docx" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-info text-on-info font-label text-label-lg"><span class="material-symbols-outlined text-[18px]">description</span>Завантажити Word (.docx, 1 аркуш)</button>' +
+            '<button type="button" id="btn-copy-msg" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"><span class="material-symbols-outlined text-[18px]">content_copy</span>Скопіювати для Viber / Telegram</button>' +
+            '<button type="button" id="btn-print-ticket" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-md"><span class="material-symbols-outlined text-[18px]">print</span>Швидкий друк на принтері (A5 / A4)</button>' +
+          '</div>' +
+        '</section>' +
+
+        '<section id="ticket-preview-mount" aria-label="Попередній перегляд офіційного талона" class="lg:col-span-7"></section>' +
+      '</div>';
+
+    function getCurrentTicketData() {
+      var b = getBureauById(state.ticketDraft.bureau_id) || state.db.Bureaus[0];
+      var sp = state.ticketDraft.staff_id ? getStaffById(state.ticketDraft.staff_id) : null;
+      var specLabel = sp ? (sp.full_name + ' (' + (sp.short_position || sp.position) + ')') : '';
+      return {
+        ticket_number: TG.buildTicketNumber(state.ticketDraft.visit_date, state.ticketDraft.visit_time),
+        bureau_name: b.name,
+        bureau_address: b.address,
+        bureau_phone: b.phone,
+        visit_date: state.ticketDraft.visit_date,
+        visit_time: state.ticketDraft.visit_time,
+        client_name: state.ticketDraft.client_name,
+        specialist_name: specLabel,
+        shelter_address: state.ticketDraft.shelter_address,
+        is_repeat: state.ticketDraft.is_repeat
+      };
+    }
+
+    function refreshTicketPreview() {
+      var data = getCurrentTicketData();
+      TG.generateQrDataUrl(data).then(function (qrUrl) {
+        var mount = document.getElementById('ticket-preview-mount');
+        if (mount) {
+          mount.innerHTML = TG.renderTicketMarkup(data, qrUrl);
+        }
+      });
+    }
+
+    document.getElementById('t-from-appt').addEventListener('change', function (e) {
+      if (!e.target.value) return;
+      openTicketFromAppointmentId(e.target.value);
+    });
+
+    document.getElementById('t-bureau').addEventListener('change', function (e) {
+      state.ticketDraft.bureau_id = e.target.value;
+      state.ticketDraft.staff_id = '';
+      var b = getBureauById(e.target.value);
+      state.ticketDraft.shelter_address = b ? (b.shelter_address || '') : '';
+      renderCurrentView();
+    });
+
+    document.getElementById('t-spec').addEventListener('change', function (e) {
+      state.ticketDraft.staff_id = e.target.value;
+      refreshTicketPreview();
+    });
+
+    document.getElementById('t-date').addEventListener('change', function (e) {
+      state.ticketDraft.visit_date = e.target.value || todayIso();
+      refreshTicketPreview();
+    });
+
+    document.getElementById('t-time').addEventListener('change', function (e) {
+      state.ticketDraft.visit_time = e.target.value;
+      refreshTicketPreview();
+    });
+
+    document.getElementById('t-client').addEventListener('input', function (e) {
+      state.ticketDraft.client_name = e.target.value;
+      refreshTicketPreview();
+    });
+
+    document.getElementById('t-phone').addEventListener('input', function (e) {
+      state.ticketDraft.client_phone = e.target.value;
+    });
+
+    document.getElementById('t-shelter').addEventListener('input', function (e) {
+      state.ticketDraft.shelter_address = e.target.value;
+      refreshTicketPreview();
+    });
+
+    document.getElementById('t-repeat').addEventListener('change', function (e) {
+      state.ticketDraft.is_repeat = e.target.checked;
+      refreshTicketPreview();
+    });
+
+    document.getElementById('btn-export-pdf').addEventListener('click', function () {
+      var data = getCurrentTicketData();
+      TG.downloadPDF(data)
+        .then(function () { showToast('Талон завантажено у форматі PDF (1 аркуш A5)', 'safe'); })
+        .catch(function (err) { showToast('Помилка PDF: ' + err.message, 'error'); });
+    });
+
+    document.getElementById('btn-export-docx').addEventListener('click', function () {
+      var data = getCurrentTicketData();
+      TG.downloadDocx(data)
+        .then(function () { showToast('Талон завантажено у форматі Word (.docx, 1 аркуш A5)', 'safe'); })
+        .catch(function (err) { showToast('Помилка Word: ' + err.message, 'error'); });
+    });
+
+    document.getElementById('btn-copy-msg').addEventListener('click', function () {
+      var data = getCurrentTicketData();
+      TG.copyForMessenger(data)
+        .then(function () { showToast('Текст талона скопійовано для Viber / Telegram', 'safe'); })
+        .catch(function (err) { showToast('Помилка копіювання: ' + err.message, 'error'); });
+    });
+
+    document.getElementById('btn-print-ticket').addEventListener('click', function () {
+      TG.printTicket();
+    });
+
+    refreshTicketPreview();
+  }
+
+  // ==================== МОДУЛЬ 4A: ЗАВДАННЯ ІЗ СВІТЛОФОРОМ СТРОКІВ ====================
+  function renderDeadlinePill(deadlineIso, status) {
+    var info = computeDeadlineInfo(deadlineIso, status);
+    if (info.level === 'done') {
+      return '<span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm">' + esc(info.label) + '</span>';
+    }
+    if (info.level === 'critical') {
+      return '<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-critical dark:bg-dark-critical text-light-on-critical dark:text-dark-on-critical font-label text-label-sm"><span class="w-2 h-2 rounded-full bg-light-on-critical dark:bg-dark-on-critical animate-pulse"></span>' + esc(info.label) + '</span>';
+    }
+    if (info.level === 'warning') {
+      return '<span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm">' + esc(info.label) + '</span>';
+    }
+    return '<span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm">' + esc(info.label) + '</span>';
+  }
+
+  function renderPriorityBadge(priority) {
+    if (priority === 'Терміновий') {
+      return '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm">Терміновий</span>';
+    }
+    if (priority === 'Важливий') {
+      return '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm">Важливий</span>';
+    }
+    return '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">Звичайний</span>';
+  }
+
+  function renderTasksView(container) {
+    var f = state.filters;
+    var q = (f.taskSearch || '').trim().toLowerCase();
+    var tasks = getVisibleTasks().filter(function (t) {
+      if (f.taskBureau !== 'ALL' && t.bureau_id !== f.taskBureau) return false;
+      if (f.taskAssignee !== 'ALL' && t.assignee_id !== f.taskAssignee) return false;
+      if (f.taskPriority !== 'ALL' && t.priority !== f.taskPriority) return false;
+      if (f.taskStatus !== 'ALL' && t.status !== f.taskStatus) return false;
+      if (q) {
+        var hay = (t.title + ' ' + t.description + ' ' + t.report_text).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    var contentHtml = f.taskViewMode === 'table' ? renderTasksTable(tasks) : renderTasksKanban(tasks);
+
+    container.innerHTML =
+      '<section aria-label="Фільтри завдань" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-sm">' +
+          '<select id="tsk-f-bureau" aria-label="Фільтр бюро" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md py-gutter-xs px-gutter-sm">' +
+            '<option value="ALL">Усі бюро (6)</option>' +
+            state.db.Bureaus.map(function (b) {
+              return '<option value="' + esc(b.id) + '"' + (f.taskBureau === b.id ? ' selected' : '') + '>' + esc(b.short_name || b.name) + '</option>';
+            }).join('') +
+          '</select>' +
+          '<select id="tsk-f-assignee" aria-label="Фільтр виконавця" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md py-gutter-xs px-gutter-sm">' +
+            '<option value="ALL">Усі виконавці</option>' +
+            state.db.Staff.map(function (s) {
+              return '<option value="' + esc(s.id) + '"' + (f.taskAssignee === s.id ? ' selected' : '') + '>' + esc(shortName(s.full_name)) + '</option>';
+            }).join('') +
+          '</select>' +
+          '<select id="tsk-f-priority" aria-label="Фільтр пріоритету" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md py-gutter-xs px-gutter-sm">' +
+            '<option value="ALL">Усі пріоритети</option>' +
+            CFG.TASK_PRIORITIES.map(function (p) {
+              return '<option value="' + esc(p) + '"' + (f.taskPriority === p ? ' selected' : '') + '>' + esc(p) + '</option>';
+            }).join('') +
+          '</select>' +
+          '<select id="tsk-f-status" aria-label="Фільтр статусу" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md py-gutter-xs px-gutter-sm">' +
+            '<option value="ALL">Усі статуси</option>' +
+            CFG.TASK_STATUSES.map(function (st) {
+              return '<option value="' + esc(st) + '"' + (f.taskStatus === st ? ' selected' : '') + '>' + esc(st) + '</option>';
+            }).join('') +
+          '</select>' +
+          '<input id="tsk-f-search" type="search" value="' + esc(f.taskSearch) + '" placeholder="Пошук завдання..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md py-gutter-xs px-gutter-sm">' +
+        '</div>' +
+
+        '<div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<div role="tablist" aria-label="Режим перегляду" class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline">' +
+            '<button type="button" data-tsk-view="table" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded font-label text-label-md ' + (f.taskViewMode === 'table' ? 'bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary border border-light-outline dark:border-dark-outline' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant') + '"><span class="material-symbols-outlined text-[16px]">table_rows</span>Таблиця</button>' +
+            '<button type="button" data-tsk-view="kanban" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded font-label text-label-md ' + (f.taskViewMode === 'kanban' ? 'bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary border border-light-outline dark:border-dark-outline' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant') + '"><span class="material-symbols-outlined text-[16px]">view_kanban</span>Канбан-дошка</button>' +
+          '</div>' +
+          '<div class="flex items-center gap-gutter-sm">' +
+            '<button type="button" id="tsk-export-btn" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-md"><span class="material-symbols-outlined text-[16px]">download</span>Експорт</button>' +
+            (isAdmin() || isBureauHead()
+              ? '<button type="button" id="tsk-new-btn" class="inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"><span class="material-symbols-outlined text-[18px]">add_task</span>Нове завдання</button>'
+              : '') +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+      contentHtml;
+
+    document.getElementById('tsk-f-bureau').addEventListener('change', function (e) { f.taskBureau = e.target.value; renderCurrentView(); });
+    document.getElementById('tsk-f-assignee').addEventListener('change', function (e) { f.taskAssignee = e.target.value; renderCurrentView(); });
+    document.getElementById('tsk-f-priority').addEventListener('change', function (e) { f.taskPriority = e.target.value; renderCurrentView(); });
+    document.getElementById('tsk-f-status').addEventListener('change', function (e) { f.taskStatus = e.target.value; renderCurrentView(); });
+
+    var tskSearch = document.getElementById('tsk-f-search');
+    tskSearch.addEventListener('input', function (e) {
+      f.taskSearch = e.target.value;
+      var pos = e.target.selectionStart;
+      renderCurrentView();
+      var next = document.getElementById('tsk-f-search');
+      if (next) {
+        next.focus();
+        try { next.setSelectionRange(pos, pos); } catch (err) {}
+      }
+    });
+
+    container.querySelectorAll('[data-tsk-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        f.taskViewMode = btn.getAttribute('data-tsk-view');
+        renderCurrentView();
+      });
+    });
+
+    document.getElementById('tsk-export-btn').addEventListener('click', openExportModal);
+    var newBtn = document.getElementById('tsk-new-btn');
+    if (newBtn) newBtn.addEventListener('click', function () { openTaskEditModal(null); });
+
+    container.querySelectorAll('[data-tsk-report]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var t = state.db.Tasks.find(function (item) { return item.id === btn.getAttribute('data-tsk-report'); });
+        if (t) openTaskReportModal(t);
+      });
+    });
+
+    container.querySelectorAll('[data-tsk-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var t = state.db.Tasks.find(function (item) { return item.id === btn.getAttribute('data-tsk-edit'); });
+        if (t) openTaskEditModal(t);
+      });
+    });
+  }
+
+  function renderTasksTable(tasks) {
+    if (!tasks.length) {
+      return '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Завдань за обраними фільтрами не знайдено.</div>';
+    }
+
+    var rowsHtml = tasks.map(function (t) {
+      var sp = getStaffById(t.assignee_id);
+      return '<tr class="hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">' +
+        '<td class="px-gutter-md py-gutter-sm max-w-md">' +
+          '<p class="font-title text-title-md">' + esc(t.title) + '</p>' +
+          (t.description ? '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">' + esc(t.description) + '</p>' : '') +
+          (t.report_text ? '<p class="font-mono text-[11px] text-light-primary dark:text-dark-primary mt-1">Звіт: ' + esc(t.report_text) + '</p>' : '') +
+        '</td>' +
+        '<td class="px-gutter-md py-gutter-sm">' +
+          '<p class="font-body text-body-md">' + esc(sp ? sp.full_name : '—') + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(t.bureau_id)) + '</p>' +
+        '</td>' +
+        '<td class="px-gutter-md py-gutter-sm">' + renderPriorityBadge(t.priority) + '</td>' +
+        '<td class="px-gutter-md py-gutter-sm font-label text-label-md ' + (t.status === 'Прострочено' ? 'text-light-critical dark:text-dark-critical' : (t.status === 'Виконано' ? 'text-light-safe dark:text-dark-safe' : '')) + '">' + esc(t.status) + '</td>' +
+        '<td class="px-gutter-md py-gutter-sm whitespace-nowrap">' + renderDeadlinePill(t.deadline, t.status) + '</td>' +
+        '<td class="px-gutter-md py-gutter-sm text-right whitespace-nowrap">' +
+          '<div class="inline-flex items-center gap-gutter-xs">' +
+            (canManageTask(t) ? '<button type="button" data-tsk-report="' + esc(t.id) + '" class="px-gutter-sm py-1 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-md">Звітувати</button>' : '') +
+            ((isAdmin() || (isBureauHead() && t.bureau_id === state.currentUser.bureau_id)) ? '<button type="button" data-tsk-edit="' + esc(t.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">Ред.</button>' : '') +
+          '</div>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    return '<section class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-x-auto">' +
+      '<table class="min-w-[880px] w-full text-left border-collapse">' +
+        '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">' +
+          '<tr>' +
+            '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Завдання та опис</th>' +
+            '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Виконавець / Бюро</th>' +
+            '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Пріоритет</th>' +
+            '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Статус</th>' +
+            '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Світлофор строків</th>' +
+            '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-right">Дії</th>' +
+          '</tr>' +
+        '</thead>' +
+        '<tbody class="divide-y divide-light-outline dark:divide-dark-outline">' + rowsHtml + '</tbody>' +
+      '</table>' +
+    '</section>';
+  }
+
+  function renderTasksKanban(tasks) {
+    var cols = [
+      { key: 'Нове', title: 'Нове', critical: false },
+      { key: 'В роботі', title: 'В роботі', critical: false },
+      { key: 'На перевірці', title: 'На перевірці', critical: false },
+      { key: 'Прострочено', title: 'Прострочено', critical: true },
+      { key: 'Виконано', title: 'Виконано', critical: false }
+    ];
+
+    return '<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-gutter-md items-start">' +
+      cols.map(function (c) {
+        var colTasks = tasks.filter(function (t) { return t.status === c.key; });
+        return '<div class="' + (c.critical ? 'bg-light-critical-container dark:bg-dark-critical-container border-light-critical dark:border-dark-critical' : 'bg-light-surface-variant dark:bg-dark-surface-variant border-light-outline dark:border-dark-outline') + ' border rounded-md p-gutter-sm flex flex-col gap-gutter-sm">' +
+          '<h2 class="font-title text-title-md px-1 ' + (c.critical ? 'text-light-on-critical-container dark:text-dark-on-critical-container' : '') + '">' + esc(c.title) + ' (' + colTasks.length + ')</h2>' +
+          (colTasks.length
+            ? colTasks.map(function (t) {
+                var sp = getStaffById(t.assignee_id);
+                return '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1.5">' +
+                  '<div class="flex items-center justify-between gap-1">' + renderPriorityBadge(t.priority) + renderDeadlinePill(t.deadline, t.status) + '</div>' +
+                  '<p class="font-title text-title-md">' + esc(t.title) + '</p>' +
+                  '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(sp ? shortName(sp.full_name) : '—') + ' · ' + esc(getBureauShortName(t.bureau_id)) + '</p>' +
+                  (canManageTask(t) ? '<button type="button" data-tsk-report="' + esc(t.id) + '" class="self-start mt-1 px-2 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Оновити / Звіт</button>' : '') +
+                '</article>';
+              }).join('')
+            : '<p class="px-1 py-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Порожньо</p>') +
+        '</div>';
+      }).join('') +
+    '</section>';
+  }
+
+  function openTaskReportModal(task) {
+    var html =
+      '<form id="tsk-report-form" class="flex flex-col gap-gutter-md">' +
+        '<div><p class="font-label text-label-sm text-light-primary dark:text-dark-primary">Завдання</p><p class="font-title text-title-md mt-0.5">' + esc(task.title) + '</p></div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="r-tsk-status">Статус виконання</label>' +
+          '<select id="r-tsk-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            CFG.TASK_STATUSES.map(function (st) {
+              return '<option value="' + esc(st) + '"' + (task.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="r-tsk-text">Звіт про виконання (номер АСКОД / КІАС, результат)</label>' +
+          '<textarea id="r-tsk-text" rows="3" placeholder="Вкажіть вихідний номер АСКОД / КІАС та короткий підсумок..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' + esc(task.report_text || '') + '</textarea>' +
+        '</div>' +
+        '<div class="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<button type="button" id="r-tsk-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+          '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти звіт</button>' +
+        '</div>' +
+      '</form>';
+
+    openModal('Звіт про виконання завдання', html);
+    document.getElementById('r-tsk-cancel').addEventListener('click', closeModal);
+    document.getElementById('tsk-report-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      task.status = document.getElementById('r-tsk-status').value;
+      task.report_text = document.getElementById('r-tsk-text').value.trim();
+      if (task.status === 'Виконано') {
+        task.closed_at = new Date().toISOString().slice(0, 19);
+      } else {
+        task.closed_at = '';
+      }
+      saveDbToCache();
+      syncMutationToCloud('update', 'Tasks', { record: task });
+      closeModal();
+      renderCurrentView();
+      showToast('Звіт по завданню збережено', 'safe');
+    });
+  }
+
+  function openTaskEditModal(existing) {
+    var isEdit = Boolean(existing);
+    var rec = Object.assign({
+      id: '',
+      bureau_id: state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4',
+      assignee_id: '',
+      title: '',
+      description: '',
+      priority: 'Звичайний',
+      deadline: shiftIsoDate(todayIso(), 2),
+      status: 'Нове',
+      report_text: ''
+    }, existing || {});
+
+    var html =
+      '<form id="tsk-edit-form" class="flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="e-tsk-title">Назва завдання *</label>' +
+          '<input id="e-tsk-title" type="text" required value="' + esc(rec.title) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+        '</div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="e-tsk-desc">Детальний опис</label>' +
+          '<textarea id="e-tsk-desc" rows="2" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' + esc(rec.description) + '</textarea>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-tsk-bureau">Бюро *</label>' +
+            '<select id="e-tsk-bureau" ' + (!isAdmin() ? 'disabled' : '') + ' class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              state.db.Bureaus.map(function (b) {
+                return '<option value="' + esc(b.id) + '"' + (rec.bureau_id === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-tsk-assignee">Виконавець *</label>' +
+            '<select id="e-tsk-assignee" required class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              state.db.Staff.map(function (s) {
+                return '<option value="' + esc(s.id) + '"' + (rec.assignee_id === s.id ? ' selected' : '') + '>' + esc(s.full_name) + ' (' + esc(getBureauShortName(s.bureau_id)) + ')</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-tsk-prio">Пріоритет</label>' +
+            '<select id="e-tsk-prio" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              CFG.TASK_PRIORITIES.map(function (p) { return '<option value="' + esc(p) + '"' + (rec.priority === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-tsk-deadline">Дедлайн *</label>' +
+            '<input id="e-tsk-deadline" type="date" required value="' + esc(rec.deadline) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-tsk-status">Статус</label>' +
+            '<select id="e-tsk-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              CFG.TASK_STATUSES.map(function (st) { return '<option value="' + esc(st) + '"' + (rec.status === st ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          (isEdit && canDeleteTask(rec) ? '<button type="button" id="e-tsk-del" class="px-gutter-md py-gutter-xs rounded border border-light-critical text-light-critical font-label text-label-md">Видалити</button>' : '<span></span>') +
+          '<div class="flex gap-gutter-sm">' +
+            '<button type="button" id="e-tsk-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+            '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти</button>' +
+          '</div>' +
+        '</div>' +
+      '</form>';
+
+    openModal(isEdit ? 'Редагувати завдання' : 'Нове завдання', html);
+    document.getElementById('e-tsk-cancel').addEventListener('click', closeModal);
+
+    var delBtn = document.getElementById('e-tsk-del');
+    if (delBtn) {
+      delBtn.addEventListener('click', function () {
+        state.db.Tasks = state.db.Tasks.filter(function (t) { return t.id !== rec.id; });
+        saveDbToCache();
+        syncMutationToCloud('delete', 'Tasks', { id: rec.id });
+        closeModal();
+        renderCurrentView();
+        showToast('Завдання видалено', 'safe');
+      });
+    }
+
+    document.getElementById('tsk-edit-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var saved = {
+        id: isEdit ? rec.id : genId('TSK'),
+        created_at: isEdit ? rec.created_at : new Date().toISOString().slice(0, 19),
+        author_id: isEdit ? rec.author_id : state.currentUser.id,
+        bureau_id: document.getElementById('e-tsk-bureau').value,
+        assignee_id: document.getElementById('e-tsk-assignee').value,
+        title: document.getElementById('e-tsk-title').value.trim(),
+        description: document.getElementById('e-tsk-desc').value.trim(),
+        priority: document.getElementById('e-tsk-prio').value,
+        deadline: document.getElementById('e-tsk-deadline').value,
+        status: document.getElementById('e-tsk-status').value,
+        report_text: rec.report_text || '',
+        closed_at: document.getElementById('e-tsk-status').value === 'Виконано' ? new Date().toISOString().slice(0, 19) : ''
+      };
+
+      if (isEdit) {
+        var idx = state.db.Tasks.findIndex(function (t) { return t.id === rec.id; });
+        if (idx !== -1) state.db.Tasks[idx] = saved;
+        syncMutationToCloud('update', 'Tasks', { record: saved });
+      } else {
+        state.db.Tasks.unshift(saved);
+        syncMutationToCloud('create', 'Tasks', { record: saved });
+      }
+      recalculateDeadlines(false);
+      saveDbToCache();
+      closeModal();
+      renderCurrentView();
+      showToast(isEdit ? 'Завдання оновлено' : 'Завдання створено', 'safe');
+    });
+  }
+
+  // ==================== МОДУЛЬ 4B: ДОРУЧЕННЯ КЕРІВНИЦТВА ====================
+  function renderDirectivesView(container) {
+    var f = state.filters;
+    var allDirs = getVisibleDirectives();
+    var q = (f.dirSearch || '').trim().toLowerCase();
+
+    var counts = {
+      all: allDirs.length,
+      director: allDirs.filter(function (d) { return d.initiator === 'Начальник Південного управління'; }).length,
+      head: allDirs.filter(function (d) { return d.initiator === 'Начальник Одеського відділу'; }).length,
+      interim: allDirs.filter(function (d) { return Boolean(d.intermediate_date) && d.status !== 'Виконано'; }).length,
+      overdue: allDirs.filter(function (d) { return d.status === 'Прострочено'; }).length
+    };
+
+    var filtered = allDirs.filter(function (d) {
+      if (f.dirTab === 'director' && d.initiator !== 'Начальник Південного управління') return false;
+      if (f.dirTab === 'head' && d.initiator !== 'Начальник Одеського відділу') return false;
+      if (f.dirTab === 'interim' && !(d.intermediate_date && d.status !== 'Виконано')) return false;
+      if (f.dirTab === 'overdue' && d.status !== 'Прострочено') return false;
+      if (q) {
+        var hay = (d.askod_ref + ' ' + d.summary + ' ' + d.result_text).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    function tabBtn(id, label) {
+      var active = f.dirTab === id;
+      return '<button type="button" data-dir-tab="' + id + '" class="px-gutter-sm py-gutter-xs rounded font-label text-label-md ' +
+        (active
+          ? 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint'
+          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant') +
+        '">' + label + ' (' + counts[id] + ')</button>';
+    }
+
+    var cardsHtml = filtered.map(function (d) {
+      var sp = getStaffById(d.assignee_id);
+      var initBadge = d.initiator === 'Начальник Південного управління'
+        ? '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm">' + esc(d.initiator) + '</span>'
+        : '<span class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">' + esc(d.initiator) + '</span>';
+
+      return '<article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">' +
+        '<div class="flex flex-col gap-gutter-sm">' +
+          '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">' +
+            initBadge +
+            '<span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(d.askod_ref || 'Без № АСКОД') + '</span>' +
+          '</div>' +
+          '<h2 class="font-title text-title-lg">' + esc(d.summary) + '</h2>' +
+          (d.result_text ? '<p class="font-body text-body-sm text-light-primary dark:text-dark-primary bg-light-primary-tint/50 dark:bg-dark-primary-tint/50 p-2 rounded">Результат: ' + esc(d.result_text) + '</p>' : '') +
+        '</div>' +
+        '<div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-sm">' +
+          '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
+            '<div><p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Відповідальний</p><p class="font-body text-body-md">' + esc(sp ? shortName(sp.full_name) : '—') + ' · ' + esc(getBureauShortName(d.bureau_id)) + '</p></div>' +
+            '<div><p class="font-label text-label-sm text-light-on-warning-container dark:text-dark-warning">Проміжний контроль</p><p class="font-mono text-mono-md tabular-nums">' + (d.intermediate_date ? formatUaShortDate(d.intermediate_date) : '—') + '</p></div>' +
+            '<div><p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-0.5">Фінальний строк</p>' + renderDeadlinePill(d.deadline, d.status) + '</div>' +
+          '</div>' +
+          '<div class="flex items-center justify-between gap-gutter-sm">' +
+            '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Статус: <strong>' + esc(d.status) + '</strong></span>' +
+            '<div class="flex items-center gap-gutter-xs">' +
+              (canManageDirective(d) ? '<button type="button" data-dir-report="' + esc(d.id) + '" class="px-gutter-sm py-1 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-md">Звітувати</button>' : '') +
+              (isAdmin() ? '<button type="button" data-dir-edit="' + esc(d.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">Ред.</button>' : '') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="flex flex-wrap items-center justify-between gap-gutter-md">' +
+        '<div role="tablist" aria-label="Фільтр доручень" class="inline-flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline">' +
+          tabBtn('all', 'Усі доручення') +
+          tabBtn('director', 'Від начальника управління') +
+          tabBtn('head', 'Від начальника відділу') +
+          tabBtn('interim', 'Проміжний контроль') +
+          tabBtn('overdue', 'Прострочені') +
+        '</div>' +
+        '<div class="flex flex-wrap items-center gap-gutter-sm">' +
+          '<input id="dir-search" type="search" value="' + esc(f.dirSearch) + '" placeholder="Пошук за АСКОД або змістом..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
+          '<button type="button" id="dir-export-btn" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface font-label text-label-md"><span class="material-symbols-outlined text-[16px]">download</span>Експорт</button>' +
+          (isAdmin() ? '<button type="button" id="dir-new-btn" class="inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"><span class="material-symbols-outlined text-[18px]">add</span>Нове доручення</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-stretch">' +
+        (cardsHtml || '<div class="lg:col-span-2 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg text-center font-body text-body-md">Доручень за цим фільтром не знайдено.</div>') +
+      '</section>';
+
+    container.querySelectorAll('[data-dir-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        f.dirTab = btn.getAttribute('data-dir-tab');
+        renderCurrentView();
+      });
+    });
+
+    var dirSearch = document.getElementById('dir-search');
+    dirSearch.addEventListener('input', function (e) {
+      f.dirSearch = e.target.value;
+      var pos = e.target.selectionStart;
+      renderCurrentView();
+      var next = document.getElementById('dir-search');
+      if (next) {
+        next.focus();
+        try { next.setSelectionRange(pos, pos); } catch (err) {}
+      }
+    });
+
+    document.getElementById('dir-export-btn').addEventListener('click', openExportModal);
+    var newBtn = document.getElementById('dir-new-btn');
+    if (newBtn) newBtn.addEventListener('click', function () { openDirectiveModal(null); });
+
+    container.querySelectorAll('[data-dir-report]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var d = state.db.Directives.find(function (item) { return item.id === btn.getAttribute('data-dir-report'); });
+        if (d) openDirectiveReportModal(d);
+      });
+    });
+
+    container.querySelectorAll('[data-dir-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var d = state.db.Directives.find(function (item) { return item.id === btn.getAttribute('data-dir-edit'); });
+        if (d) openDirectiveModal(d);
+      });
+    });
+  }
+
+  function openDirectiveReportModal(dir) {
+    var html =
+      '<form id="dir-rep-form" class="flex flex-col gap-gutter-md">' +
+        '<div><p class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(dir.askod_ref) + '</p><p class="font-title text-title-md mt-0.5">' + esc(dir.summary) + '</p></div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="r-dir-status">Статус</label>' +
+          '<select id="r-dir-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            CFG.DIRECTIVE_STATUSES.map(function (st) { return '<option value="' + esc(st) + '"' + (dir.status === st ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') +
+          '</select>' +
+        '</div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="r-dir-res">Результат виконання / № відповіді АСКОД</label>' +
+          '<textarea id="r-dir-res" rows="3" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' + esc(dir.result_text || '') + '</textarea>' +
+        '</div>' +
+        '<div class="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<button type="button" id="r-dir-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+          '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти</button>' +
+        '</div>' +
+      '</form>';
+
+    openModal('Звіт по дорученню керівництва', html);
+    document.getElementById('r-dir-cancel').addEventListener('click', closeModal);
+    document.getElementById('dir-rep-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      dir.status = document.getElementById('r-dir-status').value;
+      dir.result_text = document.getElementById('r-dir-res').value.trim();
+      saveDbToCache();
+      syncMutationToCloud('update', 'Directives', { record: dir });
+      closeModal();
+      renderCurrentView();
+      showToast('Доручення оновлено', 'safe');
+    });
+  }
+
+  function openDirectiveModal(existing) {
+    var isEdit = Boolean(existing);
+    var rec = Object.assign({
+      id: '',
+      initiator: CFG.DIRECTIVE_INITIATORS[1],
+      askod_ref: '',
+      summary: '',
+      bureau_id: 'B4',
+      assignee_id: 'S05',
+      intermediate_date: shiftIsoDate(todayIso(), 1),
+      deadline: shiftIsoDate(todayIso(), 3),
+      status: 'В роботі',
+      result_text: ''
+    }, existing || {});
+
+    var html =
+      '<form id="dir-edit-form" class="flex flex-col gap-gutter-md">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-dir-init">Ініціатор *</label>' +
+            '<select id="e-dir-init" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              CFG.DIRECTIVE_INITIATORS.map(function (i) { return '<option value="' + esc(i) + '"' + (rec.initiator === i ? ' selected' : '') + '>' + esc(i) + '</option>'; }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-dir-askod">Реєстрація АСКОД / Протокол</label>' +
+            '<input id="e-dir-askod" type="text" value="' + esc(rec.askod_ref) + '" placeholder="АСКОД № ..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+          '</div>' +
+        '</div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="e-dir-summary">Зміст доручення *</label>' +
+          '<textarea id="e-dir-summary" required rows="3" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' + esc(rec.summary) + '</textarea>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-dir-bureau">Бюро</label>' +
+            '<select id="e-dir-bureau" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              state.db.Bureaus.map(function (b) { return '<option value="' + esc(b.id) + '"' + (rec.bureau_id === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-dir-assignee">Відповідальний виконавець *</label>' +
+            '<select id="e-dir-assignee" required class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              state.db.Staff.map(function (s) { return '<option value="' + esc(s.id) + '"' + (rec.assignee_id === s.id ? ' selected' : '') + '>' + esc(s.full_name) + '</option>'; }).join('') +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="e-dir-inter">Проміжний строк</label><input id="e-dir-inter" type="date" value="' + esc(rec.intermediate_date || '') + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="e-dir-dead">Фінальний строк *</label><input id="e-dir-dead" type="date" required value="' + esc(rec.deadline) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="e-dir-status">Статус</label><select id="e-dir-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            CFG.DIRECTIVE_STATUSES.map(function (st) { return '<option value="' + esc(st) + '"' + (rec.status === st ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') +
+          '</select></div>' +
+        '</div>' +
+        '<div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          (isEdit ? '<button type="button" id="e-dir-del" class="px-gutter-md py-gutter-xs rounded border border-light-critical text-light-critical font-label text-label-md">Видалити</button>' : '<span></span>') +
+          '<div class="flex gap-gutter-sm">' +
+            '<button type="button" id="e-dir-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+            '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти</button>' +
+          '</div>' +
+        '</div>' +
+      '</form>';
+
+    openModal(isEdit ? 'Редагувати доручення' : 'Нове доручення керівництва', html);
+    document.getElementById('e-dir-cancel').addEventListener('click', closeModal);
+    var delBtn = document.getElementById('e-dir-del');
+    if (delBtn) {
+      delBtn.addEventListener('click', function () {
+        state.db.Directives = state.db.Directives.filter(function (d) { return d.id !== rec.id; });
+        saveDbToCache();
+        syncMutationToCloud('delete', 'Directives', { id: rec.id });
+        closeModal();
+        renderCurrentView();
+        showToast('Доручення видалено', 'safe');
+      });
+    }
+    document.getElementById('dir-edit-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var saved = {
+        id: isEdit ? rec.id : genId('DIR'),
+        created_at: isEdit ? rec.created_at : new Date().toISOString().slice(0, 19),
+        initiator: document.getElementById('e-dir-init').value,
+        askod_ref: document.getElementById('e-dir-askod').value.trim(),
+        summary: document.getElementById('e-dir-summary').value.trim(),
+        bureau_id: document.getElementById('e-dir-bureau').value,
+        assignee_id: document.getElementById('e-dir-assignee').value,
+        intermediate_date: document.getElementById('e-dir-inter').value,
+        deadline: document.getElementById('e-dir-dead').value,
+        status: document.getElementById('e-dir-status').value,
+        result_text: rec.result_text || ''
+      };
+      if (isEdit) {
+        var idx = state.db.Directives.findIndex(function (d) { return d.id === rec.id; });
+        if (idx !== -1) state.db.Directives[idx] = saved;
+        syncMutationToCloud('update', 'Directives', { record: saved });
+      } else {
+        state.db.Directives.unshift(saved);
+        syncMutationToCloud('create', 'Directives', { record: saved });
+      }
+      recalculateDeadlines(false);
+      saveDbToCache();
+      closeModal();
+      renderCurrentView();
+      showToast('Доручення збережено', 'safe');
+    });
+  }
+
+  // ==================== МОДУЛЬ 5: ТАБЕЛЬ І АДМІНІСТРУВАННЯ ====================
+  function renderAdminView(container) {
+    var weekStart = state.filters.availWeekStart;
+    var weekDates = [0, 1, 2, 3, 4].map(function (i) { return shiftIsoDate(weekStart, i); });
+
+    var availRowsHtml = state.db.Staff.filter(function (s) { return s.is_active !== false; }).map(function (s) {
+      var editable = canEditAvailability(s);
+      var cells = weekDates.map(function (dIso) {
+        var st = getAvailabilityStatus(s.id, dIso);
+        return '<td class="px-gutter-xs py-gutter-sm text-center">' +
+          '<button type="button" ' + (editable ? ('data-edit-avail="' + esc(s.id) + '|' + esc(dIso) + '"') : 'disabled') + ' class="px-2 py-1 rounded-full font-label text-[11px] ' + getAvailabilityBadgeClass(st) + (editable ? ' hover:opacity-85 cursor-pointer' : ' cursor-default') + '">' + esc(st) + '</button>' +
+        '</td>';
+      }).join('');
+
+      return '<tr>' +
+        '<td class="px-gutter-md py-gutter-sm"><p class="font-title text-title-md">' + esc(s.full_name) + '</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(s.bureau_id)) + '</p></td>' +
+        cells +
+      '</tr>';
+    }).join('');
+
+    var recHtml = state.db.RecurringTemplates.map(function (rt) {
+      var freqObj = CFG.FREQUENCIES.find(function (fr) { return fr.value === rt.frequency; });
+      return '<div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
+        '<div class="min-w-0 flex-1">' +
+          '<p class="font-title text-title-md">' + esc(rt.title) + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(freqObj ? freqObj.label : rt.frequency) + ' (тригер: ' + esc(rt.day_trigger) + ') · Бюро: ' + esc(rt.target_bureau_ids) + '</p>' +
+        '</div>' +
+        '<div class="flex items-center gap-gutter-xs">' +
+          '<span class="px-2 py-0.5 rounded-full font-label text-label-sm ' + (rt.is_active ? 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container' : 'bg-light-surface-variant dark:bg-dark-surface-variant') + '">' + (rt.is_active ? 'Активно' : 'Пауза') + '</span>' +
+          (isAdmin() ? '<button type="button" data-edit-rec="' + esc(rt.id) + '" class="px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Змінити</button>' : '') +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    var bureausAdminHtml = state.db.Bureaus.map(function (b) {
+      return '<div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
+        '<div class="min-w-0 flex-1">' +
+          '<p class="font-title text-title-md">' + esc(b.name) + '</p>' +
+          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(b.address) + ' · <span class="font-mono">' + esc(b.phone) + '</span></p>' +
+          '<p class="font-body text-body-sm text-light-primary dark:text-dark-primary">Укриття: ' + esc(b.shelter_address || 'не вказано') + '</p>' +
+        '</div>' +
+        ((isAdmin() || (isBureauHead() && b.id === state.currentUser.bureau_id))
+          ? '<button type="button" data-edit-bureau="' + esc(b.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline hover:border-light-primary font-label text-label-md">Редагувати</button>'
+          : '') +
+      '</div>';
+    }).join('');
+
+    var staffTgHtml = state.db.Staff.map(function (s) {
+      return '<div class="py-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-light-outline dark:border-dark-outline last:border-b-0">' +
+        '<div class="min-w-0"><p class="font-title text-label-lg truncate">' + esc(shortName(s.full_name)) + ' <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant font-normal">(' + esc(s.role) + ')</span></p><p class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(s.email) + '</p></div>' +
+        (isAdmin()
+          ? '<div class="flex items-center gap-1"><input type="text" data-tg-input="' + esc(s.id) + '" value="' + esc(s.telegram_chat_id || '') + '" placeholder="Chat ID" class="w-32 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-2 py-1 font-mono text-[12px]"><button type="button" data-tg-save="' + esc(s.id) + '" class="px-2 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">OK</button></div>'
+          : '<span class="font-mono text-mono-md">' + esc(s.telegram_chat_id || 'не прив\'язано') + '</span>') +
+      '</div>';
+    }).join('');
+
+    container.innerHTML =
+      '<!-- Матриця табеля присутності та чергувань -->' +
+      '<section aria-label="Матриця присутності та чергувань" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-x-auto">' +
+        '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
+          '<div>' +
+            '<h2 class="font-headline text-title-lg">Табель присутності та чергувань (' + formatUaDayMonth(weekDates[0]) + ' – ' + formatUaDayMonth(weekDates[4]) + ')</h2>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Статуси «Відпустка», «Лікарняний», «Відрядження», «Виїзний прийом» автоматично блокують запис клієнта до фахівця в офіс</p>' +
+          '</div>' +
+          '<div class="flex items-center gap-gutter-xs">' +
+            '<button type="button" id="av-prev-week" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_left</span></button>' +
+            '<button type="button" id="av-curr-week" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">Поточний тиждень</button>' +
+            '<button type="button" id="av-next-week" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_right</span></button>' +
+          '</div>' +
+        '</div>' +
+        '<table class="min-w-[860px] w-full text-left border-collapse">' +
+          '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">' +
+            '<tr>' +
+              '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Працівник / Бюро</th>' +
+              weekDates.map(function (d, idx) {
+                return '<th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">' + UA_WEEKDAYS_SHORT[idx] + ' ' + formatUaDayMonth(d) + '</th>';
+              }).join('') +
+            '</tr>' +
+          '</thead>' +
+          '<tbody class="divide-y divide-light-outline dark:divide-dark-outline">' + availRowsHtml + '</tbody>' +
+        '</table>' +
+      '</section>' +
+
+      '<section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-start">' +
+        '<!-- Довідник 6 бюро та укриттів -->' +
+        '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+          '<div class="flex items-center justify-between"><h2 class="font-headline text-title-lg">Довідник 6 бюро та адреси укриттів</h2></div>' +
+          '<div class="flex flex-col gap-gutter-sm">' + bureausAdminHtml + '</div>' +
+        '</article>' +
+
+        '<!-- Циклічні завдання та хмарний бекенд -->' +
+        '<div class="flex flex-col gap-gutter-md">' +
+          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<h2 class="font-headline text-title-lg">Шаблони циклічних завдань</h2>' +
+              (isAdmin() ? '<button type="button" id="adm-new-rec" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">+ Додати</button>' : '') +
+            '</div>' +
+            '<div class="flex flex-col gap-gutter-sm">' + recHtml + '</div>' +
+          '</article>' +
+
+          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+            '<h2 class="font-headline text-title-lg">Telegram Chat ID працівників</h2>' +
+            '<div class="flex flex-col">' + staffTgHtml + '</div>' +
+          '</article>' +
+
+          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">' +
+            '<h2 class="font-headline text-title-lg">Підключення Google Apps Script та Звіти</h2>' +
+            '<label for="adm-api-url" class="font-label text-label-md">URL вебдодатка Google Apps Script (перекриває config.js у браузері)</label>' +
+            '<div class="flex gap-gutter-xs">' +
+              '<input id="adm-api-url" type="url" value="' + esc(getApiUrl()) + '" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+              '<button type="button" id="adm-save-api" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Зберегти</button>' +
+            '</div>' +
+            '<div class="flex flex-wrap gap-gutter-sm pt-gutter-xs">' +
+              '<button type="button" id="adm-export-reports" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-md"><span class="material-symbols-outlined text-[16px]">download</span>Експорт звітів (.xlsx / .csv)</button>' +
+              '<button type="button" id="adm-reset-demo" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline text-light-warning dark:text-dark-warning font-label text-label-md"><span class="material-symbols-outlined text-[16px]">restart_alt</span>Скинути локальний кеш</button>' +
+            '</div>' +
+          '</article>' +
+        '</div>' +
+      '</section>';
+
+    document.getElementById('av-prev-week').addEventListener('click', function () {
+      state.filters.availWeekStart = shiftIsoDate(state.filters.availWeekStart, -7);
+      renderCurrentView();
+    });
+    document.getElementById('av-curr-week').addEventListener('click', function () {
+      state.filters.availWeekStart = getWeekMondayIso(todayIso());
+      renderCurrentView();
+    });
+    document.getElementById('av-next-week').addEventListener('click', function () {
+      state.filters.availWeekStart = shiftIsoDate(state.filters.availWeekStart, 7);
+      renderCurrentView();
+    });
+
+    container.querySelectorAll('[data-edit-avail]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var parts = btn.getAttribute('data-edit-avail').split('|');
+        openAvailabilityModal(parts[0], parts[1]);
+      });
+    });
+
+    container.querySelectorAll('[data-edit-bureau]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var b = getBureauById(btn.getAttribute('data-edit-bureau'));
+        if (b) openBureauModal(b);
+      });
+    });
+
+    var newRecBtn = document.getElementById('adm-new-rec');
+    if (newRecBtn) newRecBtn.addEventListener('click', function () { openRecurringModal(null); });
+
+    container.querySelectorAll('[data-edit-rec]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var rt = state.db.RecurringTemplates.find(function (item) { return item.id === btn.getAttribute('data-edit-rec'); });
+        if (rt) openRecurringModal(rt);
+      });
+    });
+
+    container.querySelectorAll('[data-tg-save]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var sId = btn.getAttribute('data-tg-save');
+        var input = container.querySelector('[data-tg-input="' + sId + '"]');
+        var st = getStaffById(sId);
+        if (!st || !input) return;
+        st.telegram_chat_id = input.value.trim();
+        saveDbToCache();
+        syncMutationToCloud('update', 'Staff', { record: st });
+        showToast('Telegram Chat ID оновлено для ' + shortName(st.full_name), 'safe');
+      });
+    });
+
+    document.getElementById('adm-save-api').addEventListener('click', function () {
+      var val = document.getElementById('adm-api-url').value.trim();
+      try { localStorage.setItem(CFG.STORAGE_KEYS.apiUrl, val); } catch (e) {}
+      if (val) {
+        loadData(false).then(function () { renderCurrentView(); });
+      } else {
+        state.syncMode = 'local';
+        updateSyncBadge();
+        showToast('Перемкнуто на локальний режим (localStorage)', 'safe');
+      }
+    });
+
+    document.getElementById('adm-export-reports').addEventListener('click', openExportModal);
+    document.getElementById('adm-reset-demo').addEventListener('click', function () {
+      localStorage.removeItem(CFG.STORAGE_KEYS.db);
+      state.db = global.createInitialSeedData();
+      recalculateDeadlines(false);
+      saveDbToCache();
+      renderCurrentView();
+      showToast('Локальний кеш скинуто до початкових даних Одеського відділу', 'safe');
+    });
+  }
+
+  function openAvailabilityModal(staffId, dateIso) {
+    var st = getStaffById(staffId);
+    var rec = getAvailabilityRecord(staffId, dateIso);
+    var currentStatus = rec ? rec.status : 'На робочому місці';
+    var currentNote = rec ? (rec.note || '') : '';
+
+    var html =
+      '<form id="av-modal-form" class="flex flex-col gap-gutter-md">' +
+        '<div><p class="font-title text-title-md">' + esc(st ? st.full_name : staffId) + '</p><p class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Дата: ' + formatUaShortDate(dateIso) + '</p></div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="m-av-status">Статус присутності</label>' +
+          '<select id="m-av-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            CFG.AVAILABILITY_STATUSES.map(function (s) {
+              return '<option value="' + esc(s) + '"' + (currentStatus === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</div>' +
+        '<div class="flex flex-col gap-gutter-xs">' +
+          '<label class="font-label text-label-md" for="m-av-note">Примітка</label>' +
+          '<input id="m-av-note" type="text" value="' + esc(currentNote) + '" placeholder="Напр., чергування 0 800 або місце виїзду" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+        '</div>' +
+        '<div class="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<button type="button" id="m-av-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+          '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти</button>' +
+        '</div>' +
+      '</form>';
+
+    openModal('Оновлення табеля присутності', html);
+    document.getElementById('m-av-cancel').addEventListener('click', closeModal);
+    document.getElementById('av-modal-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var newStatus = document.getElementById('m-av-status').value;
+      var newNote = document.getElementById('m-av-note').value.trim();
+      if (rec) {
+        rec.status = newStatus;
+        rec.note = newNote;
+      } else {
+        rec = {
+          id: 'AV-' + staffId + '-' + dateIso,
+          staff_id: staffId,
+          date: dateIso,
+          status: newStatus,
+          note: newNote
+        };
+        state.db.Availability.push(rec);
+      }
+      saveDbToCache();
+      syncMutationToCloud('upsertAvailability', 'Availability', { record: rec });
+      closeModal();
+      renderCurrentView();
+      showToast('Табель оновлено: ' + newStatus, 'safe');
+    });
+  }
+
+  function openBureauModal(bureau) {
+    var html =
+      '<form id="bur-modal-form" class="flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-b-name">Повна назва бюро *</label><input id="m-b-name" type="text" required value="' + esc(bureau.name) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-b-addr">Адреса прийому *</label><input id="m-b-addr" type="text" required value="' + esc(bureau.address) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-b-phone">Телефон бюро *</label><input id="m-b-phone" type="text" required value="' + esc(bureau.phone) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-b-shelter">Адреса найближчого укриття (підтягується в талони)</label><input id="m-b-shelter" type="text" value="' + esc(bureau.shelter_address || '') + '" placeholder="напр., вул. Павла Зеленого, 43 (підвальне приміщення)" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
+        '<label class="flex items-center gap-gutter-sm font-body text-body-md"><input id="m-b-active" type="checkbox"' + (bureau.is_active !== false ? ' checked' : '') + ' class="rounded"><span>Підрозділ активний</span></label>' +
+        '<div class="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<button type="button" id="m-b-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+          '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти</button>' +
+        '</div>' +
+      '</form>';
+
+    openModal('Редагування підрозділу: ' + (bureau.short_name || bureau.name), html);
+    document.getElementById('m-b-cancel').addEventListener('click', closeModal);
+    document.getElementById('bur-modal-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      bureau.name = document.getElementById('m-b-name').value.trim();
+      bureau.address = document.getElementById('m-b-addr').value.trim();
+      bureau.phone = document.getElementById('m-b-phone').value.trim();
+      bureau.shelter_address = document.getElementById('m-b-shelter').value.trim();
+      bureau.is_active = document.getElementById('m-b-active').checked;
+      saveDbToCache();
+      syncMutationToCloud('update', 'Bureaus', { record: bureau });
+      closeModal();
+      populateMobileBureauSelect();
+      renderCurrentView();
+      showToast('Дані бюро оновлено', 'safe');
+    });
+  }
+
+  function openRecurringModal(existing) {
+    var isEdit = Boolean(existing);
+    var rec = Object.assign({
+      id: '',
+      title: '',
+      description: '',
+      frequency: 'monthly',
+      day_trigger: '28',
+      target_bureau_ids: 'ALL',
+      is_active: true
+    }, existing || {});
+
+    var html =
+      '<form id="rec-modal-form" class="flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-title">Назва циклічного завдання *</label><input id="m-r-title" type="text" required value="' + esc(rec.title) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-desc">Опис</label><textarea id="m-r-desc" rows="2" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' + esc(rec.description) + '</textarea></div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-freq">Періодичність</label><select id="m-r-freq" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            CFG.FREQUENCIES.map(function (fr) { return '<option value="' + fr.value + '"' + (rec.frequency === fr.value ? ' selected' : '') + '>' + fr.label + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-trig">Тригер (1-5 день тижня або число місяця)</label><input id="m-r-trig" type="text" required value="' + esc(rec.day_trigger) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+        '</div>' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-burs">Цільові бюро (ALL або через кому: B1,B3,B4)</label><input id="m-r-burs" type="text" required value="' + esc(rec.target_bureau_ids) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+        '<label class="flex items-center gap-gutter-sm font-body text-body-md"><input id="m-r-active" type="checkbox"' + (rec.is_active ? ' checked' : '') + ' class="rounded"><span>Шаблон активний (автогенерація за 3 робочі дні)</span></label>' +
+        '<div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          (isEdit ? '<button type="button" id="m-r-del" class="px-gutter-md py-gutter-xs rounded border border-light-critical text-light-critical font-label text-label-md">Видалити</button>' : '<span></span>') +
+          '<div class="flex gap-gutter-sm">' +
+            '<button type="button" id="m-r-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+            '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти</button>' +
+          '</div>' +
+        '</div>' +
+      '</form>';
+
+    openModal(isEdit ? 'Редагування шаблону' : 'Новий шаблон циклічного завдання', html);
+    document.getElementById('m-r-cancel').addEventListener('click', closeModal);
+    var delBtn = document.getElementById('m-r-del');
+    if (delBtn) {
+      delBtn.addEventListener('click', function () {
+        state.db.RecurringTemplates = state.db.RecurringTemplates.filter(function (item) { return item.id !== rec.id; });
+        saveDbToCache();
+        syncMutationToCloud('delete', 'RecurringTemplates', { id: rec.id });
+        closeModal();
+        renderCurrentView();
+        showToast('Шаблон видалено', 'safe');
+      });
+    }
+    document.getElementById('rec-modal-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var saved = {
+        id: isEdit ? rec.id : genId('REC'),
+        title: document.getElementById('m-r-title').value.trim(),
+        description: document.getElementById('m-r-desc').value.trim(),
+        frequency: document.getElementById('m-r-freq').value,
+        day_trigger: document.getElementById('m-r-trig').value.trim(),
+        target_bureau_ids: document.getElementById('m-r-burs').value.trim(),
+        is_active: document.getElementById('m-r-active').checked
+      };
+      if (isEdit) {
+        var idx = state.db.RecurringTemplates.findIndex(function (item) { return item.id === rec.id; });
+        if (idx !== -1) state.db.RecurringTemplates[idx] = saved;
+        syncMutationToCloud('update', 'RecurringTemplates', { record: saved });
+      } else {
+        state.db.RecurringTemplates.push(saved);
+        syncMutationToCloud('create', 'RecurringTemplates', { record: saved });
+      }
+      saveDbToCache();
+      closeModal();
+      renderCurrentView();
+      showToast('Шаблон циклічного завдання збережено', 'safe');
+    });
+  }
+
+  // ==================== ЕКСПОРТ ЗВІТІВ (.XLSX / .CSV) ТА ЗМІНА PIN ====================
+  function openExportModal() {
+    var fromDefault = shiftIsoDate(todayIso(), -7);
+    var toDefault = shiftIsoDate(todayIso(), 7);
+    var html =
+      '<div class="flex flex-col gap-gutter-md">' +
+        '<p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Оберіть період для формування звіту по завданнях, дорученнях керівництва та графіку прийому громадян.</p>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="exp-from">Дата з</label><input id="exp-from" type="date" value="' + fromDefault + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="exp-to">Дата по</label><input id="exp-to" type="date" value="' + toDefault + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
+          '<button type="button" id="exp-run-xlsx" class="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"><span class="material-symbols-outlined text-[18px]">table_view</span>Завантажити Excel (.xlsx)</button>' +
+          '<button type="button" id="exp-run-csv" class="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline font-label text-label-lg"><span class="material-symbols-outlined text-[18px]">csv</span>Завантажити CSV (.csv)</button>' +
+        '</div>' +
+      '</div>';
+
+    openModal('Експорт звітів відділу БПД', html);
+    document.getElementById('exp-run-xlsx').addEventListener('click', function () {
+      exportReports('xlsx', document.getElementById('exp-from').value, document.getElementById('exp-to').value);
+    });
+    document.getElementById('exp-run-csv').addEventListener('click', function () {
+      exportReports('csv', document.getElementById('exp-from').value, document.getElementById('exp-to').value);
+    });
+  }
+
+  function exportReports(format, dateFrom, dateTo) {
+    function inRange(d) {
+      if (!d) return true;
+      if (dateFrom && d < dateFrom) return false;
+      if (dateTo && d > dateTo) return false;
+      return true;
+    }
+
+    var tasksRows = getVisibleTasks().filter(function (t) { return inRange(t.deadline); }).map(function (t) {
+      var sp = getStaffById(t.assignee_id);
+      return {
+        'ID': t.id,
+        'Бюро': getBureauDisplayName(t.bureau_id),
+        'Виконавець': sp ? sp.full_name : '',
+        'Завдання': t.title,
+        'Пріоритет': t.priority,
+        'Дедлайн': t.deadline,
+        'Статус': t.status,
+        'Звіт': t.report_text || ''
+      };
+    });
+
+    var dirRows = getVisibleDirectives().filter(function (d) { return inRange(d.deadline); }).map(function (d) {
+      var sp = getStaffById(d.assignee_id);
+      return {
+        'ID': d.id,
+        'Ініціатор': d.initiator,
+        'АСКОД': d.askod_ref,
+        'Зміст': d.summary,
+        'Бюро': getBureauDisplayName(d.bureau_id),
+        'Відповідальний': sp ? sp.full_name : '',
+        'Проміжний контроль': d.intermediate_date || '',
+        'Фінальний строк': d.deadline,
+        'Статус': d.status,
+        'Результат': d.result_text || ''
+      };
+    });
+
+    var apptRows = state.db.Appointments.filter(function (a) { return inRange(a.visit_date); }).map(function (a) {
+      var sp = a.staff_id ? getStaffById(a.staff_id) : null;
+      return {
+        '№ Талона': a.ticket_number,
+        'Дата': a.visit_date,
+        'Час': a.visit_time,
+        'Бюро': getBureauDisplayName(a.bureau_id),
+        'Фахівець': sp ? sp.full_name : 'Черговий фахівець',
+        'Клієнт': a.client_name,
+        'Телефон': a.client_phone,
+        'Повторно': a.is_repeat ? 'Так' : 'Ні',
+        'Статус': a.status
+      };
+    });
+
+    if (format === 'xlsx' && global.XLSX) {
+      var wb = global.XLSX.utils.book_new();
+      global.XLSX.utils.book_append_sheet(wb, global.XLSX.utils.json_to_sheet(tasksRows.length ? tasksRows : [{ 'Інфо': 'Немає записів' }]), 'Завдання');
+      global.XLSX.utils.book_append_sheet(wb, global.XLSX.utils.json_to_sheet(dirRows.length ? dirRows : [{ 'Інфо': 'Немає записів' }]), 'Доручення');
+      global.XLSX.utils.book_append_sheet(wb, global.XLSX.utils.json_to_sheet(apptRows.length ? apptRows : [{ 'Інфо': 'Немає записів' }]), 'Запис клієнтів');
+      global.XLSX.writeFile(wb, 'Звіт_Одеський_відділ_БПД_' + todayIso() + '.xlsx');
+      closeModal();
+      showToast('Звіт Excel (.xlsx) сформовано', 'safe');
+      return;
+    }
+
+    // CSV (UTF-8 з BOM для коректного відкриття кирилиці в Excel)
+    var combined = [];
+    combined.push(['РОЗДІЛ', 'Ідентифікатор / АСКОД', 'Бюро', 'Відповідальний / Клієнт', 'Дата / Строк', 'Статус', 'Опис / Примітка']);
+    tasksRows.forEach(function (r) { combined.push(['Завдання', r['ID'], r['Бюро'], r['Виконавець'], r['Дедлайн'], r['Статус'], r['Завдання']]); });
+    dirRows.forEach(function (r) { combined.push(['Доручення', r['АСКОД'], r['Бюро'], r['Відповідальний'], r['Фінальний строк'], r['Статус'], r['Зміст']]); });
+    apptRows.forEach(function (r) { combined.push(['Запис клієнта', r['№ Талона'], r['Бюро'], r['Клієнт'] + ' (' + r['Телефон'] + ')', r['Дата'] + ' ' + r['Час'], r['Статус'], r['Фахівець']]); });
+
+    var csvText = '\uFEFF' + combined.map(function (row) {
+      return row.map(function (cell) {
+        return '"' + String(cell == null ? '' : cell).replace(/"/g, '""') + '"';
+      }).join(';');
+    }).join('\r\n');
+
+    var blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'Звіт_Одеський_відділ_БПД_' + todayIso() + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    closeModal();
+    showToast('Звіт CSV (.csv) сформовано', 'safe');
+  }
+
+  function openChangePinModal() {
+    var html =
+      '<form id="pin-change-form" class="flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="pin-old">Поточний PIN</label><input id="pin-old" type="password" inputmode="numeric" required class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono"></div>' +
+        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="pin-new">Новий PIN (4–8 цифр)</label><input id="pin-new" type="password" inputmode="numeric" minlength="4" maxlength="8" required class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono"></div>' +
+        '<div class="flex justify-end gap-gutter-sm">' +
+          '<button type="button" id="pin-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
+          '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Змінити PIN</button>' +
+        '</div>' +
+      '</form>';
+
+    openModal('Зміна персонального PIN-коду', html, 'max-w-sm');
+    document.getElementById('pin-cancel').addEventListener('click', closeModal);
+    document.getElementById('pin-change-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var oldPin = document.getElementById('pin-old').value.trim();
+      var newPin = document.getElementById('pin-new').value.trim();
+      if (oldPin !== getUserPin(state.currentUser.id)) {
+        showToast('Невірний поточний PIN-код', 'error');
+        return;
+      }
+      setUserPin(state.currentUser.id, newPin);
+      closeModal();
+      showToast('PIN-код успішно змінено', 'safe');
+    });
+  }
+
+  // ==================== ІНІЦІАЛІЗАЦІЯ ДОДАТКУ ====================
+  function bindGlobalListeners() {
+    document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
+    document.getElementById('login-theme-btn').addEventListener('click', toggleTheme);
+    document.getElementById('sidebar-collapse-btn').addEventListener('click', toggleSidebar);
+
+    document.getElementById('toggle-pin-visibility').addEventListener('click', function () {
+      var input = document.getElementById('login-pin-input');
+      input.type = input.type === 'password' ? 'text' : 'password';
+    });
+
+    document.getElementById('login-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var staffId = document.getElementById('login-staff-select').value;
+      var pin = document.getElementById('login-pin-input').value.trim();
+      var errEl = document.getElementById('login-error');
+      var expectedPin = getUserPin(staffId);
+      if (pin !== expectedPin) {
+        errEl.textContent = 'Невірний PIN-код. Перевірте введені дані (початковий PIN: 1111).';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      var st = getStaffById(staffId);
+      if (!st) return;
+      errEl.classList.add('hidden');
+      enterApp(st);
+    });
+
+    document.querySelectorAll('[data-nav-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setActiveView(btn.getAttribute('data-nav-view'));
+      });
+    });
+
+    document.getElementById('btn-sync-now').addEventListener('click', function () {
+      loadData(false).then(function () { renderCurrentView(); });
+    });
+
+    document.getElementById('btn-quick-book').addEventListener('click', function () {
+      openAppointmentModal({
+        bureau_id: (state.currentUser && state.currentUser.bureau_id !== 'DEPT') ? state.currentUser.bureau_id : 'B4',
+        visit_date: todayIso(),
+        visit_time: '14:00'
+      });
+    });
+
+    document.getElementById('mobile-fab').addEventListener('click', function () {
+      openAppointmentModal({
+        bureau_id: state.filters.apptBureau === 'ALL' ? ((state.currentUser && state.currentUser.bureau_id !== 'DEPT') ? state.currentUser.bureau_id : 'B4') : state.filters.apptBureau,
+        visit_date: state.filters.apptDate || todayIso(),
+        visit_time: '14:00'
+      });
+    });
+
+    document.getElementById('mobile-bureau-select').addEventListener('change', function (e) {
+      state.filters.apptBureau = e.target.value;
+      setActiveView('appointments');
+    });
+
+    document.getElementById('btn-change-pin').addEventListener('click', openChangePinModal);
+    document.getElementById('mobile-btn-pin').addEventListener('click', function () {
+      document.getElementById('mobile-more-sheet').classList.add('hidden');
+      openChangePinModal();
+    });
+
+    function doLogout() {
+      state.currentUser = null;
+      try { localStorage.removeItem(CFG.STORAGE_KEYS.session); } catch (e) {}
+      document.getElementById('mobile-more-sheet').classList.add('hidden');
+      showAuthScreen();
+    }
+    document.getElementById('btn-logout').addEventListener('click', doLogout);
+    document.getElementById('mobile-btn-logout').addEventListener('click', doLogout);
+
+    document.getElementById('btn-mobile-more').addEventListener('click', function () {
+      document.getElementById('mobile-more-sheet').classList.remove('hidden');
+    });
+    document.getElementById('close-mobile-more').addEventListener('click', function () {
+      document.getElementById('mobile-more-sheet').classList.add('hidden');
+    });
+    document.getElementById('mobile-btn-export').addEventListener('click', function () {
+      document.getElementById('mobile-more-sheet').classList.add('hidden');
+      openExportModal();
+    });
+
+    document.getElementById('modal-root').addEventListener('click', function (e) {
+      if (e.target.id === 'modal-root') closeModal();
+    });
+  }
+
+  function bootstrap() {
+    updateThemeUI();
+    try {
+      if (localStorage.getItem(CFG.STORAGE_KEYS.sidebar) === '1') {
+        document.getElementById('sidebar').classList.add('is-collapsed');
+      }
+    } catch (e) {}
+
+    bindGlobalListeners();
+
+    loadData(true).then(function () {
+      var savedStaffId = '';
+      try { savedStaffId = localStorage.getItem(CFG.STORAGE_KEYS.session) || ''; } catch (e) {}
+      var savedUser = savedStaffId ? getStaffById(savedStaffId) : null;
+      if (savedUser && savedUser.is_active !== false) {
+        enterApp(savedUser);
+      } else {
+        showAuthScreen();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+  } else {
+    bootstrap();
+  }
+})(window);

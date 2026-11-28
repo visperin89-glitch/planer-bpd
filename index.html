@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Робочий планер Одеського відділу БПД</title>
+  <link rel="icon" type="image/svg+xml" href="./brnadbook-bpd/main_logo/svg/color.svg">
+
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('bpd_theme_v1');
+        if (savedTheme === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'info': '#1d4ed8',
+            'on-info': '#ffffff',
+            'light-primary': '#1f7a3e',
+            'light-on-primary': '#ffffff',
+            'light-primary-hover': '#14542a',
+            'light-on-primary-hover': '#ffffff',
+            'light-primary-tint': '#eef7f1',
+            'light-on-primary-tint': '#14542a',
+            'light-background': '#f4f6f8',
+            'light-on-background': '#0f172a',
+            'light-surface': '#ffffff',
+            'light-on-surface': '#0f172a',
+            'light-surface-elevated': '#ffffff',
+            'light-on-surface-elevated': '#0f172a',
+            'light-surface-variant': '#f8fafc',
+            'light-on-surface-variant': '#475569',
+            'light-outline': '#e2e8f0',
+            'light-safe': '#1f7a3e',
+            'light-on-safe': '#ffffff',
+            'light-safe-container': '#eef7f1',
+            'light-on-safe-container': '#14542a',
+            'light-warning': '#d97706',
+            'light-on-warning': '#0f172a',
+            'light-warning-container': '#fef3c7',
+            'light-on-warning-container': '#92400e',
+            'light-critical': '#dc2626',
+            'light-on-critical': '#ffffff',
+            'light-critical-container': '#fef2f2',
+            'light-on-critical-container': '#991b1b',
+            'dark-primary': '#2ea055',
+            'dark-on-primary': '#041f0d',
+            'dark-primary-hover': '#3bb866',
+            'dark-on-primary-hover': '#041f0d',
+            'dark-primary-tint': '#132d1e',
+            'dark-on-primary-tint': '#9df6ad',
+            'dark-background': '#0b1116',
+            'dark-on-background': '#f1f5f9',
+            'dark-surface': '#131c24',
+            'dark-on-surface': '#f1f5f9',
+            'dark-surface-elevated': '#1a2631',
+            'dark-on-surface-elevated': '#f1f5f9',
+            'dark-surface-variant': '#1a2631',
+            'dark-on-surface-variant': '#94a3b8',
+            'dark-outline': '#263442',
+            'dark-safe': '#2ea055',
+            'dark-on-safe': '#041f0d',
+            'dark-safe-container': '#132d1e',
+            'dark-on-safe-container': '#82da92',
+            'dark-warning': '#f59e0b',
+            'dark-on-warning': '#0b1116',
+            'dark-warning-container': '#2d1f07',
+            'dark-on-warning-container': '#fcd34d',
+            'dark-critical': '#ef4444',
+            'dark-on-critical': '#0b1116',
+            'dark-critical-container': '#2d1215',
+            'dark-on-critical-container': '#fca5a5'
+          },
+          borderRadius: {
+            'sm': '4px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px'
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+            'section': '32px',
+            'page-margin': '24px'
+          },
+          fontFamily: {
+            'display': ['"Geologica"', '"Inter"', 'sans-serif'],
+            'headline': ['"Geologica"', '"Inter"', 'sans-serif'],
+            'title': ['"Geologica"', '"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif'],
+            'mono': ['"PT Mono"', 'monospace']
+          },
+          fontSize: {
+            'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+            'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+            'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+            'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+            'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+            'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }]
+          },
+          transitionDuration: {
+            'state-change': '100ms',
+            'surface-enter': '200ms',
+            'surface-exit': '150ms'
+          }
+        }
+      }
+    };
+  </script>
+
+  <link href="https://fonts.googleapis.com/css2?family=PT+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased min-h-screen">
+
+  <!-- ==================== ЕКРАН АВТОРИЗАЦІЇ (ШВИДКИЙ ВХІД + PIN) ==================== -->
+  <div id="auth-overlay" class="hidden fixed inset-0 z-50 bg-light-background dark:bg-dark-background flex flex-col justify-between overflow-y-auto">
+    <div class="bpd-pattern-strip h-2.5 w-full shrink-0"></div>
+
+    <div class="flex-1 flex items-center justify-center p-gutter-md">
+      <div class="w-full max-w-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">
+        <div class="p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <img src="./brnadbook-bpd/main_logo/svg/color.svg" alt="Емблема Безоплатної правничої допомоги" class="bpd-logo-light h-12 w-auto">
+              <img src="./brnadbook-bpd/main_logo/svg/white.svg" alt="Емблема Безоплатної правничої допомоги" class="bpd-logo-dark h-12 w-auto">
+            </div>
+            <button type="button" id="login-theme-btn" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md">
+              <span class="material-symbols-outlined text-[18px]" data-theme-icon>dark_mode</span>
+              <span data-theme-label>Темна тема</span>
+            </button>
+          </div>
+
+          <div class="border-t border-light-outline dark:border-dark-outline pt-gutter-md">
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Робочий планер Одеського відділу БПД</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-gutter-xs">Оберіть свій профіль працівника та введіть персональний PIN-код для входу до системи.</p>
+          </div>
+
+          <form id="login-form" class="flex flex-col gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs">
+              <label for="login-staff-select" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Профіль працівника</label>
+              <select id="login-staff-select" required class="w-full rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md px-gutter-sm py-gutter-sm"></select>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between">
+                <label for="login-pin-input" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">PIN-код</label>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Початковий PIN: <code class="font-mono font-bold">1111</code></span>
+              </div>
+              <div class="relative">
+                <input id="login-pin-input" type="password" inputmode="numeric" maxlength="8" required value="1111" placeholder="••••" class="w-full rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-mono text-title-lg tracking-widest px-gutter-sm py-gutter-sm pr-10">
+                <button type="button" id="toggle-pin-visibility" aria-label="Показати або приховати PIN" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="material-symbols-outlined text-[18px]">visibility</span>
+                </button>
+              </div>
+            </div>
+
+            <p id="login-error" class="hidden px-gutter-sm py-gutter-xs rounded bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-md"></p>
+
+            <button type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-hover dark:hover:bg-dark-primary-hover font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">login</span>
+              <span>Увійти до планера</span>
+            </button>
+          </form>
+
+          <div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-xs font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span>м. Одеса, вул. Павла Зеленого, 40</span>
+            <span class="font-mono tabular-nums">(048) 726-14-45</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-center py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      Єдиний контакт-центр системи БПД: <strong class="font-mono tabular-nums text-light-primary dark:text-dark-primary">0 800 213 103</strong>
+    </div>
+  </div>
+
+  <!-- ==================== ОСНОВНИЙ РОБОЧИЙ ІНТЕРФЕЙС ==================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-row pb-20 md:pb-0">
+    <!-- Ліва навігаційна панель (Desktop 260px / Tablet 72px міні-рейка) -->
+    <aside id="sidebar" class="hidden md:flex w-64 shrink-0 bg-light-surface dark:bg-dark-surface border-r border-light-outline dark:border-dark-outline flex-col justify-between transition-all duration-surface-enter sticky top-0 h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-md overflow-y-auto">
+        <!-- Логотип БПД + кнопка згортання -->
+        <div class="flex items-center justify-between gap-gutter-sm pb-gutter-md border-b border-light-outline dark:border-dark-outline">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <div class="sidebar-logo-wide min-w-0">
+              <img src="./brnadbook-bpd/additional_logo/1/svg/color.svg" alt="Безоплатна правнича допомога" class="bpd-logo-light h-9 w-auto max-w-[165px] object-contain">
+              <img src="./brnadbook-bpd/additional_logo/1/svg/white.svg" alt="Безоплатна правнича допомога" class="bpd-logo-dark h-9 w-auto max-w-[165px] object-contain">
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate mt-1">Одеський відділ БПД</p>
+            </div>
+            <div class="sidebar-logo-compact shrink-0">
+              <img src="./brnadbook-bpd/main_logo/svg/color.svg" alt="БПД" class="bpd-logo-light h-9 w-9 object-contain">
+              <img src="./brnadbook-bpd/main_logo/svg/white.svg" alt="БПД" class="bpd-logo-dark h-9 w-9 object-contain">
+            </div>
+          </div>
+          <button type="button" id="sidebar-collapse-btn" aria-label="Згорнути або розгорнути панель" class="w-8 h-8 shrink-0 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <!-- Головне меню -->
+        <nav aria-label="Головна навігація" class="flex flex-col gap-gutter-xs">
+          <button type="button" data-nav-view="dashboard" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">dashboard</span>
+            <span class="sidebar-label truncate">Огляд відділу</span>
+          </button>
+
+          <button type="button" data-nav-view="appointments" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">calendar_month</span>
+            <span class="sidebar-label truncate">Запис на прийом</span>
+          </button>
+
+          <button type="button" data-nav-view="tasks" class="sidebar-nav-item w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">task_alt</span>
+              <span class="sidebar-label truncate">Завдання</span>
+            </span>
+            <span id="nav-overdue-badge" class="hidden sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm tabular-nums">0</span>
+          </button>
+
+          <button type="button" data-nav-view="directives" class="sidebar-nav-item w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">assignment_late</span>
+              <span class="sidebar-label truncate">Доручення керівництва</span>
+            </span>
+            <span id="nav-directives-badge" class="hidden sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm tabular-nums">0</span>
+          </button>
+
+          <button type="button" data-nav-view="ticket" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">confirmation_number</span>
+            <span class="sidebar-label truncate">Талон запису</span>
+          </button>
+
+          <button type="button" data-nav-view="admin" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">badge</span>
+            <span class="sidebar-label truncate">Табель і Адміністрування</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Профіль поточного працівника + контакти відділу -->
+      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-sm">
+        <div class="sidebar-label flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Активний профіль</span>
+            <span id="sidebar-user-role" class="px-1.5 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">USER</span>
+          </div>
+          <p id="sidebar-user-name" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">—</p>
+          <p id="sidebar-user-bureau" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">—</p>
+        </div>
+
+        <div class="sidebar-label flex items-center gap-gutter-xs">
+          <button type="button" id="btn-change-pin" class="flex-1 inline-flex items-center justify-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm">
+            <span class="material-symbols-outlined text-[15px]">pin</span>
+            <span>PIN</span>
+          </button>
+          <button type="button" id="btn-logout" class="flex-1 inline-flex items-center justify-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical font-label text-label-sm">
+            <span class="material-symbols-outlined text-[15px]">logout</span>
+            <span>Вийти</span>
+          </button>
+        </div>
+
+        <div class="sidebar-label pt-gutter-xs border-t border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant font-body text-body-sm">
+          <p class="truncate">вул. Павла Зеленого, 40</p>
+          <p class="font-mono text-mono-md tabular-nums">(048) 726-14-45</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Права робоча область -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Фірмова декоративна смуга БПД -->
+      <div class="bpd-pattern-strip h-1.5 w-full shrink-0"></div>
+
+      <!-- Закріплена верхня панель -->
+      <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline dark:border-dark-outline px-gutter-md md:px-gutter-lg py-gutter-sm flex flex-col gap-gutter-sm">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <img src="./brnadbook-bpd/main_logo/svg/color.svg" alt="БПД" class="bpd-logo-light md:hidden h-8 w-auto shrink-0">
+            <img src="./brnadbook-bpd/main_logo/svg/white.svg" alt="БПД" class="bpd-logo-dark md:hidden h-8 w-auto shrink-0">
+            <div class="min-w-0">
+              <div class="flex items-center gap-gutter-sm flex-wrap">
+                <h1 id="header-title" class="font-headline text-title-lg md:text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">Огляд відділу</h1>
+                <span id="sync-status-badge" class="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="w-2 h-2 rounded-full bg-light-warning dark:bg-dark-warning"></span>
+                  <span>Локальний режим</span>
+                </span>
+              </div>
+              <p id="header-subtitle" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Одеський відділ надання БПД · 6 підпорядкованих бюро</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs sm:gap-gutter-sm shrink-0">
+            <button type="button" id="btn-sync-now" title="Синхронізувати дані" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-[18px]">sync</span>
+              <span class="hidden sm:inline">Оновити</span>
+            </button>
+
+            <button type="button" id="btn-theme-toggle" aria-label="Перемкнути тему" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-[18px]" data-theme-icon>dark_mode</span>
+              <span class="hidden sm:inline" data-theme-label>Темна тема</span>
+            </button>
+
+            <button type="button" id="btn-quick-book" class="hidden md:inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-hover dark:hover:bg-dark-primary-hover font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">add</span>
+              <span>Записати клієнта</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Мобільний швидкий перемикач бюро -->
+        <div id="mobile-bureau-bar" class="md:hidden">
+          <select id="mobile-bureau-select" aria-label="Вибір бюро" class="w-full rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md py-gutter-xs px-gutter-sm"></select>
+        </div>
+      </header>
+
+      <!-- Основний контейнер сторінок -->
+      <main id="main-view-container" class="flex-1 p-gutter-md md:p-gutter-lg max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg"></main>
+    </div>
+  </div>
+
+  <!-- Мобільна плаваюча кнопка швидкого запису (+) -->
+  <button type="button" id="mobile-fab" aria-label="Новий запис клієнта" class="hidden md:hidden fixed bottom-20 right-4 z-30 w-14 h-14 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center border border-light-outline dark:border-dark-outline">
+    <span class="material-symbols-outlined text-[26px]" aria-hidden="true">add</span>
+  </button>
+
+  <!-- Фіксоване 5-кнопкове нижнє навігаційне меню для телефонів -->
+  <nav id="mobile-bottom-nav" aria-label="Нижня навігація" class="hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface dark:bg-dark-surface border-t border-light-outline dark:border-dark-outline grid grid-cols-5 py-gutter-xs">
+    <button type="button" data-nav-view="dashboard" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs">
+      <span class="material-symbols-outlined text-[20px]">dashboard</span>
+      <span class="font-label text-label-sm">Огляд</span>
+    </button>
+    <button type="button" data-nav-view="appointments" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs">
+      <span class="material-symbols-outlined text-[20px]">calendar_month</span>
+      <span class="font-label text-label-sm">Запис</span>
+    </button>
+    <button type="button" data-nav-view="tasks" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs">
+      <span class="material-symbols-outlined text-[20px]">task_alt</span>
+      <span class="font-label text-label-sm">Завдання</span>
+    </button>
+    <button type="button" data-nav-view="directives" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs">
+      <span class="material-symbols-outlined text-[20px]">assignment_late</span>
+      <span class="font-label text-label-sm">Доручення</span>
+    </button>
+    <button type="button" id="btn-mobile-more" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      <span class="material-symbols-outlined text-[20px]">more_horiz</span>
+      <span class="font-label text-label-sm">Ще</span>
+    </button>
+  </nav>
+
+  <!-- Мобільне меню «Ще» -->
+  <div id="mobile-more-sheet" class="hidden fixed inset-0 z-40 bg-black/50 flex items-end md:hidden">
+    <div class="w-full bg-light-surface dark:bg-dark-surface-elevated border-t border-light-outline dark:border-dark-outline rounded-t-lg p-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between pb-gutter-xs border-b border-light-outline dark:border-dark-outline">
+        <div>
+          <p id="mobile-more-user" class="font-title text-title-md">—</p>
+          <p id="mobile-more-role" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">—</p>
+        </div>
+        <button type="button" id="close-mobile-more" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+      <button type="button" data-nav-view="ticket" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">confirmation_number</span>
+        <span>Талон запису (PDF / Word / QR)</span>
+      </button>
+      <button type="button" data-nav-view="admin" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">badge</span>
+        <span>Табель і Адміністрування</span>
+      </button>
+      <button type="button" id="mobile-btn-export" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">download</span>
+        <span>Експорт звітів (.xlsx / .csv)</span>
+      </button>
+      <div class="grid grid-cols-2 gap-gutter-sm pt-gutter-xs border-t border-light-outline dark:border-dark-outline">
+        <button type="button" id="mobile-btn-pin" class="px-gutter-sm py-gutter-sm rounded border border-light-outline dark:border-dark-outline font-label text-label-md">Змінити PIN</button>
+        <button type="button" id="mobile-btn-logout" class="px-gutter-sm py-gutter-sm rounded bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-md">Вийти з профілю</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Контейнер модальних вікон -->
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md overflow-y-auto"></div>
+
+  <!-- Контейнер сповіщень (Toast) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[60] flex flex-col gap-gutter-sm max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Сторонні бібліотеки для QR-коду, Word (.docx), PDF та Excel (.xlsx) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Модулі додатку -->
+  <script src="./config.js"></script>
+  <script src="./ticket-generator.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

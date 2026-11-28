@@ -1,0 +1,252 @@
+<!DOCTYPE html><html lang="uk"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Запис на прийом (Mobile) — Система БПД</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'info': '#1d4ed8',
+        'on-info': '#ffffff',
+        'light-primary': '#1f7a3e',
+        'light-on-primary': '#ffffff',
+        'light-primary-hover': '#14542a',
+        'light-on-primary-hover': '#ffffff',
+        'light-primary-tint': '#eef7f1',
+        'light-on-primary-tint': '#14542a',
+        'light-background': '#f4f6f8',
+        'light-on-background': '#0f172a',
+        'light-surface': '#ffffff',
+        'light-on-surface': '#0f172a',
+        'light-surface-elevated': '#ffffff',
+        'light-on-surface-elevated': '#0f172a',
+        'light-surface-variant': '#f8fafc',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#e2e8f0',
+        'light-safe': '#1f7a3e',
+        'light-on-safe': '#ffffff',
+        'light-safe-container': '#eef7f1',
+        'light-on-safe-container': '#14542a',
+        'light-warning': '#d97706',
+        'light-on-warning': '#0f172a',
+        'light-warning-container': '#fef3c7',
+        'light-on-warning-container': '#92400e',
+        'light-critical': '#dc2626',
+        'light-on-critical': '#ffffff',
+        'light-critical-container': '#fef2f2',
+        'light-on-critical-container': '#991b1b',
+        'dark-primary': '#2ea055',
+        'dark-on-primary': '#041f0d',
+        'dark-primary-hover': '#3bb866',
+        'dark-on-primary-hover': '#041f0d',
+        'dark-primary-tint': '#132d1e',
+        'dark-on-primary-tint': '#9df6ad',
+        'dark-background': '#0b1116',
+        'dark-on-background': '#f1f5f9',
+        'dark-surface': '#131c24',
+        'dark-on-surface': '#f1f5f9',
+        'dark-surface-elevated': '#1a2631',
+        'dark-on-surface-elevated': '#f1f5f9',
+        'dark-surface-variant': '#1a2631',
+        'dark-on-surface-variant': '#94a3b8',
+        'dark-outline': '#263442',
+        'dark-safe': '#2ea055',
+        'dark-on-safe': '#041f0d',
+        'dark-safe-container': '#132d1e',
+        'dark-on-safe-container': '#82da92',
+        'dark-warning': '#f59e0b',
+        'dark-on-warning': '#0b1116',
+        'dark-warning-container': '#2d1f07',
+        'dark-on-warning-container': '#fcd34d',
+        'dark-critical': '#ef4444',
+        'dark-on-critical': '#0b1116',
+        'dark-critical-container': '#2d1215',
+        'dark-on-critical-container': '#fca5a5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&amp;family=PT+Mono&amp;family=PT+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-8 h-8 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-headline text-label-lg">( )</div>
+          <div>
+            <h1 class="font-headline text-title-lg">Запис на прийом</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">27 листопада 2026</p>
+          </div>
+        </div>
+        <button type="button" onclick="toggleTheme()" aria-label="Перемкнути тему" class="w-9 h-9 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant flex items-center justify-center">
+          <span id="theme-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+      <select aria-label="Вибір бюро" class="w-full rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-md py-gutter-xs px-gutter-sm">
+        <option>Одеське бюро № 4 (Павла Зеленого, 41–45)</option>
+        <option>Одеське бюро № 1 (Разумовська, 37)</option>
+        <option>Одеське бюро № 3 (Заболотного, 6)</option>
+        <option>Біляївське бюро (Кіпенка, 6)</option>
+        <option>Доброславське бюро (Центральна, 75)</option>
+      </select>
+    </header>
+
+    <main class="p-gutter-md flex flex-col gap-gutter-md">
+      <!-- Accordion 1: Morning 09:00-14:00 -->
+      <section class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">
+        <button type="button" onclick="toggleAccordion(&#39;acc-morning&#39;)" class="w-full px-gutter-md py-gutter-sm bg-light-surface-variant dark:bg-dark-surface-variant flex items-center justify-between text-left">
+          <div>
+            <p class="font-title text-title-md">09:00 – 14:00</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ранковий прийом / додатковий запис</p>
+          </div>
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">expand_more</span>
+        </button>
+        <div id="acc-morning" class="divide-y divide-light-outline dark:divide-dark-outline">
+          <div class="p-gutter-md flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-md tabular-nums font-bold">09:00 – 09:30</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm">Підтверджено</span>
+            </div>
+            <p class="font-title text-title-md">Савченко Олена Петрівна</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">+38 (067) 412-88-19 · Сімейне право</p>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between">
+            <span class="font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">09:30 – 10:00</span>
+            <a href="../ticket-generator/TicketGenerator.html" class="px-gutter-sm py-gutter-xs rounded border border-dashed border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-md">+ Записати</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Accordion 2: Afternoon 14:00-18:00 -->
+      <section class="bg-light-surface dark:bg-dark-surface border border-light-primary dark:border-dark-primary rounded-md overflow-hidden">
+        <button type="button" onclick="toggleAccordion(&#39;acc-afternoon&#39;)" class="w-full px-gutter-md py-gutter-sm bg-light-primary-tint dark:bg-dark-primary-tint flex items-center justify-between text-left">
+          <div>
+            <p class="font-title text-title-md text-light-on-primary-tint dark:text-dark-on-primary-tint">14:00 – 18:00</p>
+            <p class="font-body text-body-sm text-light-on-primary-tint dark:text-dark-on-primary-tint">Основний прийом за попереднім записом</p>
+          </div>
+          <span class="material-symbols-outlined text-[20px] text-light-on-primary-tint dark:text-dark-on-primary-tint" aria-hidden="true">expand_more</span>
+        </button>
+        <div id="acc-afternoon" class="divide-y divide-light-outline dark:divide-dark-outline">
+          <div class="p-gutter-md flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-md tabular-nums font-bold text-light-primary dark:text-dark-primary">14:30 – 15:00</span>
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm">Очікує талон</span>
+            </div>
+            <p class="font-title text-title-md">Коваленко Дмитро Олександрович</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">+38 (066) 519-33-40 · Житлове право (ВПО)</p>
+            <a href="../ticket-generator/TicketGenerator.html" class="self-start mt-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Талон PDF / Word</a>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between">
+            <span class="font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">15:00 – 15:30</span>
+            <a href="../ticket-generator/TicketGenerator.html" class="px-gutter-sm py-gutter-xs rounded border border-dashed border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-md">+ Записати</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FAB (+) -->
+    <a href="../ticket-generator/TicketGenerator.html" aria-label="Новий запис" class="fixed bottom-20 right-4 z-30 w-14 h-14 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center border border-light-outline dark:border-dark-outline">
+      <span class="material-symbols-outlined text-[26px]" aria-hidden="true">add</span>
+    </a>
+
+    <!-- Fixed 5-Tab Bottom Navigation Bar -->
+    <nav aria-label="Нижня навігація" class="fixed bottom-0 inset-x-0 z-30 bg-light-surface dark:bg-dark-surface border-t border-light-outline dark:border-dark-outline grid grid-cols-5 py-gutter-xs">
+      <a href="../dashboard-mobile/ExecutiveDashboardMobile.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+        <span class="font-label text-label-sm">Огляд</span>
+      </a>
+      <a href="../appointments-mobile/AppointmentsBoardMobile.html" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-primary dark:text-dark-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+        <span class="font-label text-label-sm">Запис</span>
+      </a>
+      <a href="../tasks/TasksControl.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">task_alt</span>
+        <span class="font-label text-label-sm">Завдання</span>
+      </a>
+      <a href="../directives/ManagementDirectives.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment_late</span>
+        <span class="font-label text-label-sm">Доручення</span>
+      </a>
+      <a href="../admin-roster/AdminRoster.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_horiz</span>
+        <span class="font-label text-label-sm">Ще</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      var isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+    }
+    function toggleAccordion(id) {
+      document.getElementById(id).classList.toggle('hidden');
+    }
+  </script>
+
+
+</body></html>

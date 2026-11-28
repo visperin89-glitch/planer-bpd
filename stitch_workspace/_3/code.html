@@ -1,0 +1,511 @@
+<!DOCTYPE html><html lang="uk"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Талон попереднього запису — Система БПД</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'info': '#1d4ed8',
+        'on-info': '#ffffff',
+        'light-primary': '#1f7a3e',
+        'light-on-primary': '#ffffff',
+        'light-primary-hover': '#14542a',
+        'light-on-primary-hover': '#ffffff',
+        'light-primary-tint': '#eef7f1',
+        'light-on-primary-tint': '#14542a',
+        'light-background': '#f4f6f8',
+        'light-on-background': '#0f172a',
+        'light-surface': '#ffffff',
+        'light-on-surface': '#0f172a',
+        'light-surface-elevated': '#ffffff',
+        'light-on-surface-elevated': '#0f172a',
+        'light-surface-variant': '#f8fafc',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#e2e8f0',
+        'light-safe': '#1f7a3e',
+        'light-on-safe': '#ffffff',
+        'light-safe-container': '#eef7f1',
+        'light-on-safe-container': '#14542a',
+        'light-warning': '#d97706',
+        'light-on-warning': '#0f172a',
+        'light-warning-container': '#fef3c7',
+        'light-on-warning-container': '#92400e',
+        'light-critical': '#dc2626',
+        'light-on-critical': '#ffffff',
+        'light-critical-container': '#fef2f2',
+        'light-on-critical-container': '#991b1b',
+        'dark-primary': '#2ea055',
+        'dark-on-primary': '#041f0d',
+        'dark-primary-hover': '#3bb866',
+        'dark-on-primary-hover': '#041f0d',
+        'dark-primary-tint': '#132d1e',
+        'dark-on-primary-tint': '#9df6ad',
+        'dark-background': '#0b1116',
+        'dark-on-background': '#f1f5f9',
+        'dark-surface': '#131c24',
+        'dark-on-surface': '#f1f5f9',
+        'dark-surface-elevated': '#1a2631',
+        'dark-on-surface-elevated': '#f1f5f9',
+        'dark-surface-variant': '#1a2631',
+        'dark-on-surface-variant': '#94a3b8',
+        'dark-outline': '#263442',
+        'dark-safe': '#2ea055',
+        'dark-on-safe': '#041f0d',
+        'dark-safe-container': '#132d1e',
+        'dark-on-safe-container': '#82da92',
+        'dark-warning': '#f59e0b',
+        'dark-on-warning': '#0b1116',
+        'dark-warning-container': '#2d1f07',
+        'dark-on-warning-container': '#fcd34d',
+        'dark-critical': '#ef4444',
+        'dark-on-critical': '#0b1116',
+        'dark-critical-container': '#2d1215',
+        'dark-on-critical-container': '#fca5a5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&amp;family=PT+Mono&amp;family=PT+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside id="sidebar" class="hidden md:flex min-h-[1024px] w-64 shrink-0 bg-light-surface dark:bg-dark-surface border-r border-light-outline dark:border-dark-outline flex-col justify-between transition-colors duration-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-sm pb-gutter-md border-b border-light-outline dark:border-dark-outline">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <div class="w-9 h-9 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 font-headline text-title-md">( )</div>
+            <div class="sidebar-label min-w-0">
+              <p class="font-headline text-title-md truncate">Система БПД</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Одеський відділ</p>
+            </div>
+          </div>
+          <button type="button" onclick="toggleSidebar()" aria-label="Згорнути панель" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <nav aria-label="Головна навігація" class="flex flex-col gap-gutter-xs">
+          <a href="../dashboard-desktop/ExecutiveDashboard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+            <span class="sidebar-label">Огляд відділу</span>
+          </a>
+          <a href="../appointments-desktop/AppointmentsBoard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+            <span class="sidebar-label">Запис на прийом</span>
+          </a>
+          <a href="../tasks/TasksControl.html" class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">task_alt</span>
+              <span class="sidebar-label">Завдання</span>
+            </span>
+            <span class="sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm tabular-nums">3</span>
+          </a>
+          <a href="../directives/ManagementDirectives.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment_late</span>
+            <span class="sidebar-label">Доручення керівництва</span>
+          </a>
+          <a href="../ticket-generator/TicketGenerator.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">confirmation_number</span>
+            <span class="sidebar-label">Талон запису</span>
+          </a>
+          <a href="../admin-roster/AdminRoster.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">badge</span>
+            <span class="sidebar-label">Табель і Адміністрування</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-xs">
+        <p class="sidebar-label font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Керівництво відділу</p>
+        <p class="sidebar-label font-title text-title-md">Туровський І. С.</p>
+        <p class="sidebar-label font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">вул. Павла Зеленого, 40</p>
+        <p class="sidebar-label font-mono text-mono-md tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">(048) 726-14-45</p>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="sticky top-0 z-20 min-h-[64px] bg-light-surface dark:bg-dark-surface border-b border-light-outline dark:border-dark-outline px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex flex-col">
+          <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Талон попереднього запису</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Формування офіційного талона з QR-кодом, пам&#39;яткою клієнта та адресою укриття</p>
+        </div>
+        <button type="button" onclick="toggleTheme()" class="inline-flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant">
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+          <span id="theme-label" class="font-label text-label-md">Темна тема</span>
+        </button>
+      </header>
+
+      <main class="p-gutter-lg max-w-7xl w-full mx-auto">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Left Form (5 cols) -->
+          <section aria-label="Параметри талона" class="lg:col-span-5 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+            <h2 class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">Дані попереднього запису</h2>
+
+            <!-- 1. Bureau Selector -->
+            <div class="flex flex-col gap-gutter-xs">
+              <label for="f-bureau" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Підрозділ (Бюро правничої допомоги)</label>
+              <select id="f-bureau" onchange="updateTicket()" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md px-gutter-sm py-gutter-xs">
+                <option value="b4" selected>Одеське бюро правничої допомоги № 4</option>
+                <option value="b1">Одеське бюро правничої допомоги № 1</option>
+                <option value="b3">Одеське бюро правничої допомоги № 3</option>
+                <option value="bil">Біляївське бюро правничої допомоги</option>
+                <option value="dob">Доброславське бюро правничої допомоги</option>
+                <option value="b6">Бюро правничої допомоги № 6</option>
+              </select>
+            </div>
+
+            <!-- 2. Optional Specialist Selector -->
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <label for="f-spec" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Фахівець, який проводить прийом</label>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">необов&#39;язково</span>
+              </div>
+              <select id="f-spec" onchange="updateTicket()" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md px-gutter-sm py-gutter-xs">
+                <option value>— Не зазначати (черговий фахівець бюро) —</option>
+                <option value="Пихтін Максим Олегович (начальник бюро)">Пихтін Максим Олегович (начальник бюро)</option>
+                <option value="Кривопиша Анастасія Олександрівна (юрист)">Кривопиша Анастасія Олександрівна (юрист)</option>
+                <option value="Гой Ірина Михайлівна (юрист)">Гой Ірина Михайлівна (юрист)</option>
+                <option value="Віюк Валерія Юріївна (помічник юриста)">Віюк Валерія Юріївна (помічник юриста)</option>
+                <option value="Кіцнак Катерина Миколаївна (помічник юриста)">Кіцнак Катерина Миколаївна (помічник юриста)</option>
+                <option value="Кононенко Марина Олександрівна (юрист)">Кононенко Марина Олександрівна (юрист)</option>
+                <option value="Антоновська Богдана Вячеславівна (юрист)">Антоновська Богдана Вячеславівна (юрист)</option>
+                <option value="Олефір Вікторія Миколаївна (юрист)">Олефір Вікторія Миколаївна (юрист)</option>
+                <option value="Мацуєва Ірина Леонідівна (помічник юриста)">Мацуєва Ірина Леонідівна (помічник юриста)</option>
+              </select>
+            </div>
+
+            <!-- 3. Date + Grouped Time Slots -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="f-date" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Дата прийому</label>
+                <input id="f-date" type="date" value="2026-11-27" onchange="updateTicket()" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-mono text-mono-md px-gutter-sm py-gutter-xs">
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="f-time" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Час прийому</label>
+                <select id="f-time" onchange="updateTicket()" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-mono text-mono-md px-gutter-sm py-gutter-xs">
+                  <optgroup label="14:00 – 18:00 Основний прийом за записом">
+                    <option value="14:00" selected>14:00</option>
+                    <option value="14:30">14:30</option>
+                    <option value="15:00">15:00</option>
+                    <option value="15:30">15:30</option>
+                    <option value="16:00">16:00</option>
+                    <option value="16:30">16:30</option>
+                    <option value="17:00">17:00</option>
+                    <option value="17:30">17:30</option>
+                  </optgroup>
+                  <optgroup label="09:00 – 14:00 Ранковий / додатковий запис">
+                    <option value="09:00">09:00</option>
+                    <option value="09:30">09:30</option>
+                    <option value="10:00">10:00</option>
+                    <option value="10:30">10:30</option>
+                    <option value="11:00">11:00</option>
+                    <option value="11:30">11:30</option>
+                    <option value="12:00">12:00</option>
+                    <option value="13:00">13:00</option>
+                    <option value="13:30">13:30</option>
+                  </optgroup>
+                </select>
+              </div>
+            </div>
+
+            <!-- 4. Client Name & Phone -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="f-client" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">ПІБ клієнта</label>
+                <input id="f-client" type="text" value="Коваленко Олена Петрівна" oninput="updateTicket()" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md px-gutter-sm py-gutter-xs">
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="f-phone" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Телефон клієнта (для обліку)</label>
+                <input id="f-phone" type="tel" value="+38 (067) 412-88-19" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-mono text-mono-md px-gutter-sm py-gutter-xs">
+              </div>
+            </div>
+
+            <!-- 5. Nearest Shelter (Optional) -->
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <label for="f-shelter" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Найближче укриття</label>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">необов&#39;язково</span>
+              </div>
+              <input id="f-shelter" type="text" placeholder="напр., вул. Павла Зеленого, 43 (підвальне приміщення)" oninput="updateTicket()" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-body text-body-md px-gutter-sm py-gutter-xs">
+            </div>
+
+            <!-- 6. Amber Checkbox Card (Repeat Visit) -->
+            <label class="p-gutter-sm rounded border border-light-warning dark:border-dark-warning bg-light-warning-container dark:bg-dark-warning-container flex items-start gap-gutter-sm cursor-pointer">
+              <input id="f-repeat" type="checkbox" checked onchange="updateTicket()" class="mt-0.5 rounded border-light-warning dark:border-dark-warning text-light-warning dark:text-dark-warning">
+              <span class="font-label text-label-md text-light-on-warning-container dark:text-dark-on-warning-container">Повторне звернення (обов&#39;язкове повторне надання всіх документів)</span>
+            </label>
+
+            <!-- Export Action Buttons -->
+            <div class="pt-gutter-sm border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-sm">
+              <button type="button" onclick="showToast(&#39;Талон сформовано у форматі PDF (1 сторінка A5/A4)&#39;)" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-critical dark:bg-dark-critical text-light-on-critical dark:text-dark-on-critical font-label text-label-lg">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">picture_as_pdf</span>
+                Завантажити PDF
+              </button>
+              <button type="button" onclick="showToast(&#39;Талон сформовано у форматі Word (.docx)&#39;)" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-info text-on-info font-label text-label-lg">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">description</span>
+                Завантажити Word (.docx)
+              </button>
+              <button type="button" onclick="showToast(&#39;Текст талона скопійовано для Viber / Telegram&#39;)" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+                Скопіювати для Viber / Telegram
+              </button>
+              <button type="button" onclick="showToast(&#39;Макет талона підготовлено для швидкого друку (A5 / A4)&#39;)" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">print</span>
+                Швидкий друк на принтері (A5 / A4)
+              </button>
+            </div>
+            <p id="toast-msg" class="hidden px-gutter-sm py-gutter-xs rounded bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-md"></p>
+          </section>
+
+          <!-- Right Official Ticket Preview Card (Strict Single-Page A5/A4 Printable White Layout) -->
+          <section aria-label="Попередній перегляд офіційного талона" class="lg:col-span-7 bg-light-surface text-light-on-surface border-2 border-light-primary rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+            <!-- Ticket Top Header -->
+            <div class="flex items-start justify-between gap-gutter-md pb-gutter-sm border-b border-light-outline">
+              <!-- Official Emblem + Organization Title -->
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <!-- Square-bracket green mark [ ] (#1e6b2b) framing bold stacked uppercase black text -->
+                <div class="inline-flex items-center gap-gutter-xs shrink-0" aria-label="Емблема Безоплатної правничої допомоги">
+                  <svg width="10" height="44" viewBox="0 0 10 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M9 2H2V42H9" stroke="#1e6b2b" stroke-width="3" stroke-linecap="square"></path>
+                  </svg>
+                  <div class="flex flex-col font-headline text-label-sm leading-tight text-light-on-surface font-bold uppercase tracking-tight">
+                    <span>БЕЗОПЛАТНА</span>
+                    <span>ПРАВНИЧА</span>
+                    <span>ДОПОМОГА</span>
+                  </div>
+                  <svg width="10" height="44" viewBox="0 0 10 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M1 2H8V42H1" stroke="#1e6b2b" stroke-width="3" stroke-linecap="square"></path>
+                  </svg>
+                </div>
+
+                <div class="border-l border-light-outline pl-gutter-sm min-w-0">
+                  <p class="font-title text-title-md text-light-on-surface leading-snug">Одеський відділ надання<br>безоплатної правничої допомоги</p>
+                </div>
+              </div>
+
+              <!-- QR Code Block (80x80px) -->
+              <div class="flex flex-col items-center gap-gutter-xs shrink-0 max-w-[140px]">
+                <div class="p-gutter-xs bg-light-surface border border-light-outline rounded">
+                  <svg width="80" height="80" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="QR-код талона">
+                    <rect width="21" height="21" fill="#ffffff"></rect>
+                    <path d="M1 1h7v7H1V1zm2 2v3h3V3H3zm10-2h7v7h-7V1zm2 2v3h3V3h-3zM1 13h7v7H1v-7zm2 2v3h3v-3H3zm7-14h2v2h-2V1zm0 4h2v4h-2V5zm-2 4h2v2H8V9zm4 0h2v2h-2V9zm2-2h2v2h-2V7zm2 4h2v2h-2v-2zm-6 2h4v2h-4v-2zm4 2h2v2h-2v-2zm2 2h3v2h-3v-2zm-6 0h2v3h-2v-3zm-2-2h2v2H8v-2z" fill="#0f172a"></path>
+                  </svg>
+                </div>
+                <span class="font-body text-body-sm text-light-on-surface-variant text-center leading-tight">Відскануйте QR-код, щоб зберегти адресу, телефон бюро, дату та час прийому</span>
+              </div>
+            </div>
+
+            <!-- Centered Ticket Title -->
+            <h2 id="p-ticket-title" class="font-headline text-title-md text-center text-light-on-surface tabular-nums tracking-tight">ТАЛОН ПОПЕРЕДНЬОГО ЗАПИСУ НА ПРИЙОМ № БПД-20261127-1400</h2>
+
+            <!-- Soft Mint Green Date/Time Highlight Banner -->
+            <div class="bg-light-primary-tint border border-light-primary rounded px-gutter-md py-gutter-sm grid grid-cols-2 gap-gutter-md items-center">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-primary-tint">ДАТА ПРИЙОМУ:</span>
+                <span id="p-date" class="font-headline text-title-md tabular-nums text-light-on-primary-tint">27.11.2026</span>
+              </div>
+              <div class="flex items-center justify-end gap-gutter-xs border-l border-light-primary/30 pl-gutter-md">
+                <span class="font-label text-label-sm text-light-on-primary-tint">ЧАС ПРИЙОМУ:</span>
+                <span id="p-time" class="font-headline text-title-md tabular-nums text-light-on-primary-tint">14:00</span>
+              </div>
+            </div>
+
+            <!-- Appointment Details Table (Clean 2-column rows) -->
+            <div class="border border-light-outline rounded overflow-hidden">
+              <table class="w-full border-collapse text-left">
+                <tbody class="divide-y divide-light-outline font-body text-body-sm">
+                  <tr>
+                    <th scope="row" class="w-44 bg-light-surface-variant px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface-variant">Підрозділ:</th>
+                    <td id="p-bureau" class="px-gutter-sm py-gutter-xs font-title text-title-md text-light-on-surface">Одеське бюро правничої допомоги № 4</td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="bg-light-surface-variant px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface-variant">Адреса прийому:</th>
+                    <td id="p-address" class="px-gutter-sm py-gutter-xs text-light-on-surface">м. Одеса, вул. Павла Зеленого (колишня Коблевська), 41</td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="bg-light-surface-variant px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface-variant">Телефон бюро:</th>
+                    <td id="p-phone" class="px-gutter-sm py-gutter-xs font-mono text-mono-md tabular-nums text-light-on-surface">(048) 726-14-45</td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="bg-light-surface-variant px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface-variant">Клієнт:</th>
+                    <td id="p-client" class="px-gutter-sm py-gutter-xs font-title text-title-md text-light-on-surface">Коваленко Олена Петрівна</td>
+                  </tr>
+                  <tr id="p-spec-row" class="hidden">
+                    <th scope="row" class="bg-light-surface-variant px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface-variant">Фахівець, який проводить прийом:</th>
+                    <td id="p-spec" class="px-gutter-sm py-gutter-xs text-light-on-surface"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Unified Client Document Memo Box -->
+            <div class="border-l-4 border-light-primary bg-light-surface-variant rounded-r p-gutter-sm flex flex-col gap-gutter-xs">
+              <h3 class="font-headline text-label-md text-light-on-surface uppercase">ЩО ВЗЯТИ З СОБОЮ НА ПРИЙОМ</h3>
+              <ul class="list-disc pl-4 font-body text-body-sm text-light-on-surface flex flex-col gap-gutter-xs leading-snug">
+                <li>Для отримання усної правової консультації пред&#39;явлення документів не є обов&#39;язковим, проте для повного та точного аналізу вашої ситуації рекомендуємо взяти всі наявні матеріали по суті питання.</li>
+                <li>
+                  Якщо ви плануєте подавати звернення про надання безоплатної вторинної правничої допомоги (звернення до суду, представництво інтересів), при собі необхідно мати оригінали таких документів:
+                  <ol class="list-decimal pl-4 mt-gutter-xs flex flex-col gap-gutter-xs">
+                    <li>Документ, що посвідчує особу (паспорт громадянина України або інший документ, що посвідчує особу).</li>
+                    <li>Реєстраційний номер облікової картки платника податків (РНОКПП / ІПН) (крім осіб, які через свої релігійні переконання відмовилися від його прийняття та мають відповідну відмітку в паспорті).</li>
+                    <li>Усі наявні документи по суті справи (копії позовів, ухвал чи рішень судів, договорів, довідок, відповідей органів влади, постанов, квитанцій тощо).</li>
+                  </ol>
+                </li>
+              </ul>
+
+              <!-- Conditional Amber Repeat-Visit Callout -->
+              <div id="p-repeat-box" class="mt-gutter-xs bg-light-warning-container border border-light-warning rounded p-gutter-xs flex items-start gap-gutter-xs">
+                <span class="material-symbols-outlined text-[16px] text-light-on-warning-container shrink-0 mt-0.5" aria-hidden="true">warning</span>
+                <p class="font-body text-body-sm text-light-on-warning-container leading-snug">
+                  <strong>ЗВЕРНІТЬ УВАГУ (ПОВТОРНЕ ЗВЕРНЕННЯ):</strong> Якщо ви раніше вже зверталися до бюро правничої допомоги та подавали документи, під час повторного звернення необхідно надати весь пакет документів заново у повному обсязі.
+                </p>
+              </div>
+            </div>
+
+            <!-- Compact Bottom Visitor Rules & Safety Footer -->
+            <div class="pt-gutter-xs border-t border-light-outline flex flex-col gap-gutter-xs font-body text-body-sm text-light-on-surface-variant leading-snug">
+              <p class="font-label text-label-sm text-light-on-surface">ВАЖЛИВА ІНФОРМАЦІЯ ДЛЯ ВІДВІДУВАЧІВ:</p>
+              <p>• <strong>Час візиту:</strong> просимо прибути за 5–10 хвилин до призначеного часу. У разі запізнення більше ніж на 15 хвилин прийом здійснюється в порядку живої черги або переноситься на інший вільний час.</p>
+              <p>• <strong>Скасування або перенесення запису:</strong> якщо ваші плани змінилися і ви не зможете прийти, будь ласка, завчасно повідомте бюро за телефоном <span id="p-footer-phone" class="font-mono text-mono-md tabular-nums text-light-on-surface">(048) 726-14-45</span>.</p>
+              <p>• <strong>Безпека під час повітряної тривоги:</strong> у разі оголошення сигналу «Повітряна тривога» прийом громадян тимчасово припиняється, а відвідувачі та працівники прямують до укриття<span id="p-shelter-inline"></span>. Робота бюро відновлюється упродовж 30 хвилин після відбою тривоги.</p>
+              <p>• <strong>Дистанційні консультації:</strong> отримати правову консультацію без відвідування бюро можна за номером єдиного контакт-центру <strong class="text-light-primary font-mono tabular-nums">0 800 213 103</strong> (у будні з 08:00 до 18:00, дзвінки безкоштовні) або у приватних повідомленнях у Telegram, Viber, Facebook та Instagram.</p>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    var BUREAUS = {
+      b1: { name: 'Одеське бюро правничої допомоги № 1', address: 'м. Одеса, вул. Разумовська, 37', phone: '(048) 763-05-75' },
+      b3: { name: 'Одеське бюро правничої допомоги № 3', address: 'м. Одеса, вул. Академіка Заболотного, 6', phone: '(048) 758-05-13' },
+      b4: { name: 'Одеське бюро правничої допомоги № 4', address: 'м. Одеса, вул. Павла Зеленого (колишня Коблевська), 41', phone: '(048) 726-14-45' },
+      bil: { name: 'Біляївське бюро правничої допомоги', address: 'вул. Кіпенка, 6, м. Біляївка, Одеський район, Одеська область, 67602', phone: '(04852) 2-12-22' },
+      dob: { name: 'Доброславське бюро правничої допомоги', address: 'вул. Центральна, 75, с-ще. Доброслав, Одеський р-н., Одеська обл., 67500', phone: '(04855) 9-16-16' },
+      b6: { name: 'Бюро правничої допомоги № 6', address: 'Резервний підрозділ відділу', phone: '(048) 726-14-45' }
+    };
+
+    function updateTicket() {
+      var bKey = document.getElementById('f-bureau').value;
+      var b = BUREAUS[bKey] || BUREAUS.b4;
+      document.getElementById('p-bureau').textContent = b.name;
+      document.getElementById('p-address').textContent = b.address;
+      document.getElementById('p-phone').textContent = b.phone;
+      document.getElementById('p-footer-phone').textContent = b.phone;
+
+      var rawDate = document.getElementById('f-date').value || '2026-11-27';
+      var parts = rawDate.split('-');
+      var formattedDate = parts.length === 3 ? (parts[2] + '.' + parts[1] + '.' + parts[0]) : '27.11.2026';
+      var timeVal = document.getElementById('f-time').value || '14:00';
+      var codeDate = parts.join('');
+      var codeTime = timeVal.replace(':', '');
+
+      document.getElementById('p-date').textContent = formattedDate;
+      document.getElementById('p-time').textContent = timeVal;
+      document.getElementById('p-ticket-title').textContent = 'ТАЛОН ПОПЕРЕДНЬОГО ЗАПИСУ НА ПРИЙОМ № БПД-' + codeDate + '-' + codeTime;
+
+      var client = document.getElementById('f-client').value.trim();
+      document.getElementById('p-client').textContent = client || '—';
+
+      var spec = document.getElementById('f-spec').value;
+      var specRow = document.getElementById('p-spec-row');
+      if (spec) {
+        document.getElementById('p-spec').textContent = spec;
+        specRow.classList.remove('hidden');
+      } else {
+        specRow.classList.add('hidden');
+      }
+
+      var shelter = document.getElementById('f-shelter').value.trim();
+      document.getElementById('p-shelter-inline').textContent = shelter ? (' (' + shelter + ')') : '';
+
+      var isRepeat = document.getElementById('f-repeat').checked;
+      document.getElementById('p-repeat-box').classList.toggle('hidden', !isRepeat);
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      var isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+      document.getElementById('theme-label').textContent = isDark ? 'Світла тема' : 'Темна тема';
+    }
+    function toggleSidebar() {
+      var sb = document.getElementById('sidebar');
+      var labels = sb.querySelectorAll('.sidebar-label');
+      var collapsed = sb.classList.contains('w-20');
+      if (collapsed) { sb.classList.remove('w-20'); sb.classList.add('w-64'); labels.forEach(function (el) { el.classList.remove('hidden'); }); }
+      else { sb.classList.remove('w-64'); sb.classList.add('w-20'); labels.forEach(function (el) { el.classList.add('hidden'); }); }
+    }
+    function showToast(msg) {
+      var t = document.getElementById('toast-msg');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+    }
+  </script>
+
+
+</body></html>

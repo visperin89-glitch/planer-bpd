@@ -1,0 +1,245 @@
+<!DOCTYPE html><html lang="uk"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Запис на прийом (Tablet) — Система БПД</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'info': '#1d4ed8',
+        'on-info': '#ffffff',
+        'light-primary': '#1f7a3e',
+        'light-on-primary': '#ffffff',
+        'light-primary-hover': '#14542a',
+        'light-on-primary-hover': '#ffffff',
+        'light-primary-tint': '#eef7f1',
+        'light-on-primary-tint': '#14542a',
+        'light-background': '#f4f6f8',
+        'light-on-background': '#0f172a',
+        'light-surface': '#ffffff',
+        'light-on-surface': '#0f172a',
+        'light-surface-elevated': '#ffffff',
+        'light-on-surface-elevated': '#0f172a',
+        'light-surface-variant': '#f8fafc',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#e2e8f0',
+        'light-safe': '#1f7a3e',
+        'light-on-safe': '#ffffff',
+        'light-safe-container': '#eef7f1',
+        'light-on-safe-container': '#14542a',
+        'light-warning': '#d97706',
+        'light-on-warning': '#0f172a',
+        'light-warning-container': '#fef3c7',
+        'light-on-warning-container': '#92400e',
+        'light-critical': '#dc2626',
+        'light-on-critical': '#ffffff',
+        'light-critical-container': '#fef2f2',
+        'light-on-critical-container': '#991b1b',
+        'dark-primary': '#2ea055',
+        'dark-on-primary': '#041f0d',
+        'dark-primary-hover': '#3bb866',
+        'dark-on-primary-hover': '#041f0d',
+        'dark-primary-tint': '#132d1e',
+        'dark-on-primary-tint': '#9df6ad',
+        'dark-background': '#0b1116',
+        'dark-on-background': '#f1f5f9',
+        'dark-surface': '#131c24',
+        'dark-on-surface': '#f1f5f9',
+        'dark-surface-elevated': '#1a2631',
+        'dark-on-surface-elevated': '#f1f5f9',
+        'dark-surface-variant': '#1a2631',
+        'dark-on-surface-variant': '#94a3b8',
+        'dark-outline': '#263442',
+        'dark-safe': '#2ea055',
+        'dark-on-safe': '#041f0d',
+        'dark-safe-container': '#132d1e',
+        'dark-on-safe-container': '#82da92',
+        'dark-warning': '#f59e0b',
+        'dark-on-warning': '#0b1116',
+        'dark-warning-container': '#2d1f07',
+        'dark-on-warning-container': '#fcd34d',
+        'dark-critical': '#ef4444',
+        'dark-on-critical': '#0b1116',
+        'dark-critical-container': '#2d1215',
+        'dark-on-critical-container': '#fca5a5',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&amp;family=PT+Mono&amp;family=PT+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Tablet Mini-Rail Sidebar (72px, expandable on tap) -->
+    <aside id="rail" class="min-h-[1024px] w-[72px] shrink-0 bg-light-surface dark:bg-dark-surface border-r border-light-outline dark:border-dark-outline flex flex-col items-center py-gutter-md gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <button type="button" onclick="toggleRail()" aria-label="Розгорнути меню" class="w-10 h-10 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-headline text-label-lg">( )</button>
+      <nav aria-label="Навігація планшета" class="flex flex-col gap-gutter-sm">
+        <a href="../dashboard-desktop/ExecutiveDashboard.html" title="Огляд" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">dashboard</span>
+        </a>
+        <a href="../appointments-tablet/AppointmentsBoardTablet.html" aria-current="page" title="Запис" class="w-11 h-11 rounded flex items-center justify-center bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">calendar_month</span>
+        </a>
+        <a href="../tasks/TasksControl.html" title="Завдання" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">task_alt</span>
+        </a>
+        <a href="../directives/ManagementDirectives.html" title="Доручення" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">assignment_late</span>
+        </a>
+        <a href="../admin-roster/AdminRoster.html" title="Табель" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">badge</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- Main Tablet Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="sticky top-0 z-20 min-h-[64px] bg-light-surface dark:bg-dark-surface border-b border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+        <div>
+          <h1 class="font-headline text-title-lg">Запис на прийом · Планшет</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">27 листопада 2026 · Усі 6 бюро</p>
+        </div>
+        <button type="button" onclick="toggleTheme()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant">
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+          <span class="font-label text-label-md">Тема</span>
+        </button>
+      </header>
+
+      <main class="p-gutter-md flex flex-col gap-gutter-md">
+        <!-- 2-Column Summary Cards -->
+        <section class="grid grid-cols-2 gap-gutter-md">
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ранковий блок (09:00–14:00)</span>
+            <p class="font-headline text-headline-lg tabular-nums mt-gutter-xs">10 записів · 6 вільно</p>
+          </article>
+          <article class="bg-light-primary-tint dark:bg-dark-primary-tint border border-light-primary dark:border-dark-primary rounded-md p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-primary-tint dark:text-dark-on-primary-tint">Основний прийом (14:00–18:00)</span>
+            <p class="font-headline text-headline-lg tabular-nums text-light-on-primary-tint dark:text-dark-on-primary-tint mt-gutter-xs">18 записів · 4 вільно</p>
+          </article>
+        </section>
+
+        <!-- Horizontally Scrollable Time-Slot Matrix with Sticky Time Column -->
+        <section aria-label="Матриця запису по бюро" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-x-auto">
+          <table class="min-w-[820px] w-full border-collapse text-left">
+            <thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">
+              <tr>
+                <th scope="col" class="sticky left-0 z-10 bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-md py-gutter-sm font-label text-label-md border-r border-light-outline dark:border-dark-outline w-28">Час</th>
+                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Бюро № 1</th>
+                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Бюро № 3</th>
+                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Бюро № 4</th>
+                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Біляївське</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline dark:divide-dark-outline">
+              <tr>
+                <td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-mono text-mono-md tabular-nums border-r border-light-outline dark:border-dark-outline">09:00</td>
+                <td class="px-gutter-md py-gutter-sm"><span class="text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Іванов П.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Савченко О.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</span></td>
+              </tr>
+              <tr>
+                <td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-mono text-mono-md tabular-nums border-r border-light-outline dark:border-dark-outline">14:00</td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Мельник В.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Бондаренко Т.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Коваленко Д.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Лисенко Н.</span></td>
+              </tr>
+              <tr>
+                <td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-mono text-mono-md tabular-nums border-r border-light-outline dark:border-dark-outline">14:30</td>
+                <td class="px-gutter-md py-gutter-sm"><span class="text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Петренко С.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</span></td>
+              </tr>
+              <tr>
+                <td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-mono text-mono-md tabular-nums border-r border-light-outline dark:border-dark-outline">15:00</td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Сидоренко А.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Ткачук І.</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="text-light-primary dark:text-dark-primary font-label text-label-sm">+ Записати</span></td>
+                <td class="px-gutter-md py-gutter-sm"><span class="font-title text-title-md">Гриценко М.</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      var isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+    }
+    function toggleRail() {
+      var r = document.getElementById('rail');
+      r.classList.toggle('w-[72px]');
+      r.classList.toggle('w-52');
+    }
+  </script>
+
+
+</body></html>

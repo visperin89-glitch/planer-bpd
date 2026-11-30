@@ -143,6 +143,10 @@
       dirSearch: '',
       availWeekStart: getWeekMondayIso(todayIso()),
       availShowWeekend: false,
+      availScale: 'week', // 'week' | 'month' | 'quarter' | 'custom'
+      availAnchorDate: todayIso(),
+      availCustomFrom: '',
+      availCustomTo: '',
       analyticsPreset: 'month', // 'today' | 'week' | 'month' | 'quarter' | 'custom'
       analyticsFrom: '',
       analyticsTo: '',
@@ -244,10 +248,11 @@
       });
     });
 
-    var recurring = (Array.isArray(data.RecurringTemplates) ? data.RecurringTemplates : []).map(function (r) {
-      return Object.assign({}, r, {
-        is_active: parseSheetBool(r.is_active, true)
-      });
+    var tasksList = (Array.isArray(data.Tasks) ? data.Tasks : []).map(function (t) {
+      return Object.assign({}, t, { deadline_time: t.deadline_time ? String(t.deadline_time) : '' });
+    });
+    var directivesList = (Array.isArray(data.Directives) ? data.Directives : []).map(function (d) {
+      return Object.assign({}, d, { deadline_time: d.deadline_time ? String(d.deadline_time) : '' });
     });
 
     appointments = appointments.map(function (a) {
@@ -256,11 +261,11 @@
     return {
       Bureaus: bureaus,
       Staff: staff,
-      Tasks: Array.isArray(data.Tasks) ? data.Tasks : [],
-      Directives: Array.isArray(data.Directives) ? data.Directives : [],
+      Tasks: tasksList,
+      Directives: directivesList,
       Appointments: appointments,
       Availability: availability,
-      RecurringTemplates: recurring,
+      RecurringTemplates: [],
       AuditLog: Array.isArray(data.AuditLog) ? data.AuditLog : []
     };
   }
@@ -389,32 +394,45 @@
   }
 
   // ==================== СВІТЛОФОР СТРОКІВ ТА АВТО-ПРОСТРОЧЕННЯ ====================
-  function computeDeadlineInfo(deadlineIso, status) {
+  function formatDeadlineText(deadlineIso, deadlineTime) {
+    if (!deadlineIso) return 'Без строку';
+    return formatUaDayMonth(deadlineIso) + (deadlineTime ? (' до ' + deadlineTime) : '');
+  }
+
+  function computeDeadlineInfo(deadlineIso, status, deadlineTime) {
+    var lblDate = formatDeadlineText(deadlineIso, deadlineTime);
     if (status === 'Виконано') {
-      return { level: 'done', label: 'Виконано · ' + formatUaDayMonth(deadlineIso), hoursLeft: 999 };
+      return { level: 'done', label: 'Виконано · ' + lblDate, hoursLeft: 999 };
     }
     if (!deadlineIso) {
       return { level: 'safe', label: 'Без строку', hoursLeft: 999 };
     }
     var parts = String(deadlineIso).split('-').map(Number);
     if (parts.length !== 3) {
-      return { level: 'safe', label: deadlineIso, hoursLeft: 999 };
+      return { level: 'safe', label: deadlineIso + (deadlineTime ? (' до ' + deadlineTime) : ''), hoursLeft: 999 };
+    }
+    var endH = 23, endM = 59, endS = 59;
+    if (deadlineTime && /^\d{2}:\d{2}$/.test(String(deadlineTime))) {
+      var tParts = String(deadlineTime).split(':').map(Number);
+      endH = tParts[0];
+      endM = tParts[1];
+      endS = 0;
     }
     var now = new Date();
-    var endOfDeadline = new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59, 999);
+    var endOfDeadline = new Date(parts[0], parts[1] - 1, parts[2], endH, endM, endS, endS === 59 ? 999 : 0);
     var hoursLeft = (endOfDeadline.getTime() - now.getTime()) / 3600000;
     var today = todayIso();
 
     if (hoursLeft < 0) {
-      return { level: 'critical', label: 'Прострочено · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+      return { level: 'critical', label: 'Прострочено · ' + lblDate, hoursLeft: hoursLeft };
     }
     if (deadlineIso === today) {
-      return { level: 'warning', label: 'Сьогодні · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+      return { level: 'warning', label: 'Сьогодні · ' + lblDate, hoursLeft: hoursLeft };
     }
     if (hoursLeft <= 48) {
-      return { level: 'warning', label: '<=48 год · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+      return { level: 'warning', label: '<=48 год · ' + lblDate, hoursLeft: hoursLeft };
     }
-    return { level: 'safe', label: '>48 год · ' + formatUaDayMonth(deadlineIso), hoursLeft: hoursLeft };
+    return { level: 'safe', label: '>48 год · ' + lblDate, hoursLeft: hoursLeft };
   }
 
   function recalculateDeadlines(syncChanges) {
@@ -423,7 +441,7 @@
     var changedDirectives = [];
 
     state.db.Tasks.forEach(function (t) {
-      var info = computeDeadlineInfo(t.deadline, t.status);
+      var info = computeDeadlineInfo(t.deadline, t.status, t.deadline_time);
       if (info.level === 'critical' && t.status !== 'Виконано' && t.status !== 'Прострочено') {
         t.status = 'Прострочено';
         changedTasks.push(t);
@@ -431,7 +449,7 @@
     });
 
     state.db.Directives.forEach(function (d) {
-      var info = computeDeadlineInfo(d.deadline, d.status);
+      var info = computeDeadlineInfo(d.deadline, d.status, d.deadline_time);
       if (info.level === 'critical' && d.status !== 'Виконано' && d.status !== 'Прострочено') {
         d.status = 'Прострочено';
         changedDirectives.push(d);
@@ -894,7 +912,7 @@
       directives: ['Доручення керівництва', 'Реєстр доручень начальника Південного управління та начальника відділу'],
       ticket: ['Талон попереднього запису', 'Генерація офіційного талона на 1 аркуші (PDF, Word .docx, QR-код)'],
       analytics: ['Аналітика', 'Статистика прийому громадян, виконання завдань та навантаження по підрозділах'],
-      admin: ['Табель і Адміністрування', 'Матриця присутності, циклічні завдання, довідник 6 бюро, укриття та Telegram']
+      admin: ['Табель і Адміністрування', 'Матриця присутності, штатний розпис, довідник 6 бюро, укриття, журнал дій та Telegram']
     };
 
     var meta = titles[viewName] || titles.dashboard;
@@ -1295,10 +1313,10 @@
     var overdueTasks = activeTasks.filter(function (t) { return t.status === 'Прострочено'; }).length;
 
     var warningTasks = activeTasks.filter(function (t) {
-      return computeDeadlineInfo(t.deadline, t.status).level === 'warning';
+      return computeDeadlineInfo(t.deadline, t.status, t.deadline_time).level === 'warning';
     }).length;
     var warningDirs = allDirs.filter(function (d) {
-      return d.status !== 'Виконано' && computeDeadlineInfo(d.deadline, d.status).level === 'warning';
+      return d.status !== 'Виконано' && computeDeadlineInfo(d.deadline, d.status, d.deadline_time).level === 'warning';
     }).length;
 
     var todayAppts = state.db.Appointments.filter(function (a) {
@@ -2715,8 +2733,8 @@
   }
 
   // ==================== МОДУЛЬ 4A: ЗАВДАННЯ ІЗ СВІТЛОФОРОМ СТРОКІВ ====================
-  function renderDeadlinePill(deadlineIso, status) {
-    var info = computeDeadlineInfo(deadlineIso, status);
+  function renderDeadlinePill(deadlineIso, status, deadlineTime) {
+    var info = computeDeadlineInfo(deadlineIso, status, deadlineTime);
     if (info.level === 'done') {
       return '<span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-label-sm">' + esc(info.label) + '</span>';
     }
@@ -2864,7 +2882,7 @@
         '</td>' +
         '<td class="px-gutter-md py-gutter-sm">' + renderPriorityBadge(t.priority) + '</td>' +
         '<td class="px-gutter-md py-gutter-sm font-label text-label-md ' + (t.status === 'Прострочено' ? 'text-light-critical dark:text-dark-critical' : (t.status === 'Виконано' ? 'text-light-safe dark:text-dark-safe' : '')) + '">' + esc(t.status) + '</td>' +
-        '<td class="px-gutter-md py-gutter-sm whitespace-nowrap">' + renderDeadlinePill(t.deadline, t.status) + '</td>' +
+        '<td class="px-gutter-md py-gutter-sm whitespace-nowrap">' + renderDeadlinePill(t.deadline, t.status, t.deadline_time) + '</td>' +
         '<td class="px-gutter-md py-gutter-sm text-right whitespace-nowrap">' +
           '<div class="inline-flex items-center gap-gutter-xs">' +
             (canManageTask(t) ? '<button type="button" data-tsk-report="' + esc(t.id) + '" class="px-gutter-sm py-1 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-md">Звітувати</button>' : '') +
@@ -2909,7 +2927,7 @@
             ? colTasks.map(function (t) {
                 var sp = getStaffById(t.assignee_id);
                 return '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1.5">' +
-                  '<div class="flex items-center justify-between gap-1">' + renderPriorityBadge(t.priority) + renderDeadlinePill(t.deadline, t.status) + '</div>' +
+                  '<div class="flex items-center justify-between gap-1">' + renderPriorityBadge(t.priority) + renderDeadlinePill(t.deadline, t.status, t.deadline_time) + '</div>' +
                   '<p class="font-title text-title-md">' + esc(t.title) + '</p>' +
                   '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(sp ? shortName(sp.full_name) : '—') + ' · ' + esc(getBureauShortName(t.bureau_id)) + '</p>' +
                   (canManageTask(t) ? '<button type="button" data-tsk-report="' + esc(t.id) + '" class="self-start mt-1 px-2 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Оновити / Звіт</button>' : '') +
@@ -2972,6 +2990,7 @@
       description: '',
       priority: 'Звичайний',
       deadline: shiftIsoDate(todayIso(), 2),
+      deadline_time: '',
       status: 'Нове',
       report_text: ''
     }, existing || {});
@@ -3000,7 +3019,7 @@
             '</select>' +
           '</div>' +
         '</div>' +
-        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm">' +
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="e-tsk-prio">Пріоритет</label>' +
             '<select id="e-tsk-prio" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
@@ -3010,6 +3029,10 @@
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="e-tsk-deadline">Дедлайн *</label>' +
             '<input id="e-tsk-deadline" type="date" required value="' + esc(rec.deadline) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="e-tsk-deadline-time">До години</label>' +
+            '<input id="e-tsk-deadline-time" type="time" value="' + esc(rec.deadline_time || '') + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="e-tsk-status">Статус</label>' +
@@ -3064,6 +3087,7 @@
         description: document.getElementById('e-tsk-desc').value.trim(),
         priority: document.getElementById('e-tsk-prio').value,
         deadline: document.getElementById('e-tsk-deadline').value,
+        deadline_time: document.getElementById('e-tsk-deadline-time').value,
         status: document.getElementById('e-tsk-status').value,
         report_text: rec.report_text || '',
         closed_at: document.getElementById('e-tsk-status').value === 'Виконано' ? new Date().toISOString().slice(0, 19) : ''
@@ -3139,7 +3163,7 @@
           '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
             '<div><p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Відповідальний</p><p class="font-body text-body-md">' + esc(sp ? shortName(sp.full_name) : '—') + ' · ' + esc(getBureauShortName(d.bureau_id)) + '</p></div>' +
             '<div><p class="font-label text-label-sm text-light-on-warning-container dark:text-dark-warning">Проміжний контроль</p><p class="font-mono text-mono-md tabular-nums">' + (d.intermediate_date ? formatUaShortDate(d.intermediate_date) : '—') + '</p></div>' +
-            '<div><p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-0.5">Фінальний строк</p>' + renderDeadlinePill(d.deadline, d.status) + '</div>' +
+            '<div><p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-0.5">Фінальний строк</p>' + renderDeadlinePill(d.deadline, d.status, d.deadline_time) + '</div>' +
           '</div>' +
           '<div class="flex items-center justify-between gap-gutter-sm">' +
             '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Статус: <strong>' + esc(d.status) + '</strong></span>' +
@@ -3254,7 +3278,8 @@
       assignee_id: 'S05',
       intermediate_date: shiftIsoDate(todayIso(), 1),
       deadline: shiftIsoDate(todayIso(), 3),
-      status: 'В роботі',
+      deadline_time: '',
+      status: 'Нове',
       result_text: ''
     }, existing || {});
 
@@ -3290,9 +3315,10 @@
             '</select>' +
           '</div>' +
         '</div>' +
-        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm">' +
           '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="e-dir-inter">Проміжний строк</label><input id="e-dir-inter" type="date" value="' + esc(rec.intermediate_date || '') + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
           '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="e-dir-dead">Фінальний строк *</label><input id="e-dir-dead" type="date" required value="' + esc(rec.deadline) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
+          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="e-dir-dead-time">До години</label><input id="e-dir-dead-time" type="time" value="' + esc(rec.deadline_time || '') + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
           '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="e-dir-status">Статус</label><select id="e-dir-status" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
             CFG.DIRECTIVE_STATUSES.map(function (st) { return '<option value="' + esc(st) + '"' + (rec.status === st ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') +
           '</select></div>' +
@@ -3340,6 +3366,7 @@
         assignee_id: document.getElementById('e-dir-assignee').value,
         intermediate_date: document.getElementById('e-dir-inter').value,
         deadline: document.getElementById('e-dir-dead').value,
+        deadline_time: document.getElementById('e-dir-dead-time').value,
         status: document.getElementById('e-dir-status').value,
         result_text: rec.result_text || ''
       };
@@ -3361,41 +3388,85 @@
 
   // ==================== МОДУЛЬ 5: ТАБЕЛЬ І АДМІНІСТРУВАННЯ ====================
   function renderAdminView(container) {
-    var weekStart = state.filters.availWeekStart;
+    var scale = state.filters.availScale || 'week';
+    var anchor = state.filters.availAnchorDate || state.filters.availWeekStart || todayIso();
     var showWeekend = Boolean(state.filters.availShowWeekend);
-    var dayIndices = showWeekend ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4];
-    var weekDates = dayIndices.map(function (i) { return shiftIsoDate(weekStart, i); });
     var dayLabels = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+    function toIsoLocal(dt) { return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); }
+
+    var rangeStart, rangeEnd;
+    if (scale === 'week') {
+      rangeStart = getWeekMondayIso(anchor);
+      rangeEnd = shiftIsoDate(rangeStart, 6);
+    } else if (scale === 'month') {
+      var mParts = anchor.split('-').map(Number);
+      rangeStart = toIsoLocal(new Date(mParts[0], mParts[1] - 1, 1));
+      rangeEnd = toIsoLocal(new Date(mParts[0], mParts[1], 0));
+    } else if (scale === 'quarter') {
+      var qParts = anchor.split('-').map(Number);
+      var qStartMonth = Math.floor((qParts[1] - 1) / 3) * 3;
+      rangeStart = toIsoLocal(new Date(qParts[0], qStartMonth, 1));
+      rangeEnd = toIsoLocal(new Date(qParts[0], qStartMonth + 3, 0));
+    } else {
+      var tNow = todayIso();
+      var tParts = tNow.split('-').map(Number);
+      rangeStart = state.filters.availCustomFrom || toIsoLocal(new Date(tParts[0], tParts[1] - 1, 1));
+      rangeEnd = state.filters.availCustomTo || toIsoLocal(new Date(tParts[0], tParts[1], 0));
+      if (rangeStart > rangeEnd) { var tmpR = rangeStart; rangeStart = rangeEnd; rangeEnd = tmpR; }
+    }
+
+    var weekDates = [];
+    var sParts = rangeStart.split('-').map(Number);
+    var eParts = rangeEnd.split('-').map(Number);
+    var curDt = new Date(sParts[0], sParts[1] - 1, sParts[2]);
+    var endDt = new Date(eParts[0], eParts[1] - 1, eParts[2]);
+    var maxLoop = 0;
+    while (curDt <= endDt && maxLoop < 125) {
+      var dowJs = curDt.getDay(); // 0=Sun..6=Sat
+      var dowIdx = dowJs === 0 ? 6 : (dowJs - 1); // 0=Mon..6=Sun
+      if (showWeekend || dowIdx < 5) {
+        weekDates.push({ iso: toIsoLocal(curDt), dowIdx: dowIdx, dayNum: curDt.getDate() });
+      }
+      curDt.setDate(curDt.getDate() + 1);
+      maxLoop++;
+    }
+    if (!weekDates.length) {
+      weekDates.push({ iso: rangeStart, dowIdx: 0, dayNum: Number(rangeStart.slice(8, 10)) });
+    }
+
+    var compactMode = weekDates.length > 7;
+    function getCompactAvailCode(status) {
+      if (status === 'На робочому місці') return '·';
+      if (status === 'Чергування 0 800') return '0800';
+      if (status === 'Виїзний прийом') return 'ВП';
+      if (status === 'Правопросвітництво') return 'ПР';
+      if (status === 'Відпустка') return 'В';
+      if (status === 'Лікарняний') return 'Л';
+      if (status === 'Відрядження') return 'К';
+      return '•';
+    }
 
     var availRowsHtml = state.db.Staff.filter(function (s) { return s.is_active !== false; }).map(function (s) {
       var editable = canEditAvailability(s);
-      var cells = weekDates.map(function (dIso) {
-        var avRec = getAvailabilityRecord(s.id, dIso);
+      var nonOfficeDays = 0;
+      var cells = weekDates.map(function (dObj) {
+        var avRec = getAvailabilityRecord(s.id, dObj.iso);
         var st = avRec ? avRec.status : 'На робочому місці';
-        var label = formatAvailabilityLabel(avRec);
-        return '<td class="px-gutter-xs py-gutter-sm text-center">' +
-          '<button type="button" ' + (editable ? ('data-edit-avail="' + esc(s.id) + '|' + esc(dIso) + '"') : 'disabled') + ' class="px-2 py-1 rounded-full font-label text-[11px] ' + getAvailabilityBadgeClass(st) + (editable ? ' hover:opacity-85 cursor-pointer' : ' cursor-default') + '">' + esc(label) + '</button>' +
+        if (st !== 'На робочому місці') nonOfficeDays++;
+        var fullLabel = formatAvailabilityLabel(avRec);
+        var cellText = compactMode ? getCompactAvailCode(st) : fullLabel;
+        return '<td class="' + (compactMode ? 'px-1 py-gutter-xs' : 'px-gutter-xs py-gutter-sm') + ' text-center">' +
+          '<button type="button" title="' + esc(formatUaShortDate(dObj.iso) + ' — ' + fullLabel) + '" ' + (editable ? ('data-edit-avail="' + esc(s.id) + '|' + esc(dObj.iso) + '"') : 'disabled') + ' class="' + (compactMode ? 'min-w-[26px] px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]') + ' rounded-full font-label ' + getAvailabilityBadgeClass(st) + (editable ? ' hover:opacity-85 cursor-pointer' : ' cursor-default') + '">' + esc(cellText) + '</button>' +
         '</td>';
       }).join('');
 
       return '<tr>' +
-        '<td class="px-gutter-md py-gutter-sm"><p class="font-title text-title-md">' + esc(s.full_name) + '</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(s.bureau_id)) + '</p></td>' +
+        '<td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm border-r border-light-outline dark:border-dark-outline min-w-[190px]"><p class="font-title text-title-md">' + esc(shortName(s.full_name)) + '</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(s.bureau_id)) + '</p></td>' +
+        '<td class="px-gutter-xs py-gutter-sm text-center font-mono text-[11px] whitespace-nowrap border-r border-light-outline dark:border-dark-outline">' + (nonOfficeDays > 0 ? '<span class="px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">' + nonOfficeDays + ' дн.</span>' : '—') + '</td>' +
         cells +
       '</tr>';
-    }).join('');
-
-    var recHtml = state.db.RecurringTemplates.map(function (rt) {
-      var freqObj = CFG.FREQUENCIES.find(function (fr) { return fr.value === rt.frequency; });
-      return '<div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
-        '<div class="min-w-0 flex-1">' +
-          '<p class="font-title text-title-md">' + esc(rt.title) + '</p>' +
-          '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(freqObj ? freqObj.label : rt.frequency) + ' (тригер: ' + esc(rt.day_trigger) + ') · Бюро: ' + esc(rt.target_bureau_ids) + '</p>' +
-        '</div>' +
-        '<div class="flex items-center gap-gutter-xs">' +
-          '<span class="px-2 py-0.5 rounded-full font-label text-label-sm ' + (rt.is_active ? 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container' : 'bg-light-surface-variant dark:bg-dark-surface-variant') + '">' + (rt.is_active ? 'Активно' : 'Пауза') + '</span>' +
-          (isAdmin() ? '<button type="button" data-edit-rec="' + esc(rt.id) + '" class="px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Змінити</button>' : '') +
-        '</div>' +
-      '</div>';
     }).join('');
 
     var today = todayIso();
@@ -3478,7 +3549,7 @@
       }).join('');
     }
 
-    var auditEntities = ['ALL', 'Appointments', 'Tasks', 'Directives', 'Availability', 'Staff', 'Bureaus', 'RecurringTemplates', 'Auth', 'Backup'];
+    var auditEntities = ['ALL', 'Appointments', 'Tasks', 'Directives', 'Availability', 'Staff', 'Bureaus', 'Auth', 'Backup'];
     var auditSectionHtml = (isAdmin() || isBureauHead())
       ? '<section aria-label="Журнал дій" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
           '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
@@ -3506,32 +3577,59 @@
         '</section>'
       : '';
 
+    var avScales = [
+      { id: 'week', label: 'Тиждень' },
+      { id: 'month', label: 'Місяць' },
+      { id: 'quarter', label: 'Квартал' },
+      { id: 'custom', label: 'Період' }
+    ];
+    var currBtnLabel = scale === 'week' ? 'Поточний тиждень' : (scale === 'month' ? 'Поточний місяць' : 'Поточний квартал');
+
     container.innerHTML =
       '<!-- Матриця табеля присутності та чергувань -->' +
-      '<section aria-label="Матриця присутності та чергувань" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-x-auto">' +
-        '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm">' +
-          '<div>' +
-            '<h2 class="font-headline text-title-lg">Табель присутності та чергувань (' + formatUaDayMonth(weekDates[0]) + ' – ' + formatUaDayMonth(weekDates[weekDates.length - 1]) + ')</h2>' +
-            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Статуси «Відпустка», «Лікарняний», «Відрядження», «Виїзний прийом», «Правопросвітництво» блокують запис у відповідний час; якщо в бюро 1 юрист — підрозділ стає неактивним на період його відсутності</p>' +
+      '<section aria-label="Матриця присутності та чергувань" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
+        '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-col gap-gutter-sm">' +
+          '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">' +
+            '<div>' +
+              '<h2 class="font-headline text-title-lg">Табель присутності та чергувань (' + formatUaShortDate(rangeStart) + ' – ' + formatUaShortDate(rangeEnd) + ')</h2>' +
+              '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Статуси «Відпустка», «Лікарняний», «Відрядження», «Виїзний прийом», «Правопросвітництво» блокують запис у відповідний час; якщо в бюро 1 юрист — підрозділ стає неактивним на період його відсутності</p>' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center gap-gutter-xs">' +
+              avScales.map(function (sc) {
+                var active = scale === sc.id;
+                return '<button type="button" data-av-scale="' + sc.id + '" class="px-gutter-sm py-1 rounded border font-label text-label-md ' + (active ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary' : 'border-light-outline dark:border-dark-outline') + '">' + esc(sc.label) + '</button>';
+              }).join('') +
+            '</div>' +
           '</div>' +
-          '<div class="flex flex-wrap items-center gap-gutter-xs">' +
+          '<div class="flex flex-wrap items-center justify-between gap-gutter-xs">' +
             '<button type="button" id="av-toggle-weekend" class="px-gutter-sm py-1 rounded border font-label text-label-md ' + (showWeekend ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary' : 'border-light-outline dark:border-dark-outline') + '">Вихідні (Сб–Нд)</button>' +
-            '<button type="button" id="av-prev-week" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_left</span></button>' +
-            '<button type="button" id="av-curr-week" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">Поточний тиждень</button>' +
-            '<button type="button" id="av-next-week" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_right</span></button>' +
+            (scale === 'custom'
+              ? '<div class="flex flex-wrap items-center gap-gutter-xs">' +
+                  '<input id="av-custom-from" type="date" value="' + esc(rangeStart) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-1 font-mono text-mono-md">' +
+                  '<span class="font-body text-body-sm">—</span>' +
+                  '<input id="av-custom-to" type="date" value="' + esc(rangeEnd) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-1 font-mono text-mono-md">' +
+                '</div>'
+              : '<div class="flex items-center gap-gutter-xs">' +
+                  '<button type="button" id="av-prev-period" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_left</span></button>' +
+                  '<button type="button" id="av-curr-period" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">' + currBtnLabel + '</button>' +
+                  '<button type="button" id="av-next-period" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_right</span></button>' +
+                '</div>') +
           '</div>' +
         '</div>' +
-        '<table class="min-w-[860px] w-full text-left border-collapse">' +
-          '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">' +
-            '<tr>' +
-              '<th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md">Працівник / Бюро</th>' +
-              weekDates.map(function (d, idx) {
-                return '<th scope="col" class="px-gutter-sm py-gutter-sm font-label text-label-md text-center">' + dayLabels[dayIndices[idx]] + ' ' + formatUaDayMonth(d) + '</th>';
-              }).join('') +
-            '</tr>' +
-          '</thead>' +
-          '<tbody class="divide-y divide-light-outline dark:divide-dark-outline">' + availRowsHtml + '</tbody>' +
-        '</table>' +
+        '<div class="overflow-x-auto">' +
+          '<table class="min-w-full w-full text-left border-collapse">' +
+            '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">' +
+              '<tr>' +
+                '<th scope="col" class="sticky left-0 z-10 bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-md py-gutter-sm font-label text-label-md border-r border-light-outline dark:border-dark-outline min-w-[190px]">Працівник / Бюро</th>' +
+                '<th scope="col" class="px-gutter-xs py-gutter-sm font-label text-label-sm text-center border-r border-light-outline dark:border-dark-outline whitespace-nowrap">Поза місцем</th>' +
+                weekDates.map(function (dObj) {
+                  return '<th scope="col" class="' + (compactMode ? 'px-1 py-1.5 text-[11px]' : 'px-gutter-sm py-gutter-sm text-label-md') + ' font-label text-center whitespace-nowrap">' + dayLabels[dObj.dowIdx] + (compactMode ? ('<br>' + dObj.dayNum) : (' ' + formatUaDayMonth(dObj.iso))) + '</th>';
+                }).join('') +
+              '</tr>' +
+            '</thead>' +
+            '<tbody class="divide-y divide-light-outline dark:divide-dark-outline">' + availRowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
       '</section>' +
 
       '<section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-start">' +
@@ -3551,16 +3649,8 @@
           '</article>' +
         '</div>' +
 
-        '<!-- Циклічні завдання та хмарний бекенд -->' +
+        '<!-- Telegram та хмарний бекенд -->' +
         '<div class="flex flex-col gap-gutter-md">' +
-          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
-            '<div class="flex items-center justify-between gap-2">' +
-              '<h2 class="font-headline text-title-lg">Шаблони циклічних завдань</h2>' +
-              (isAdmin() ? '<button type="button" id="adm-new-rec" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">+ Додати</button>' : '') +
-            '</div>' +
-            '<div class="flex flex-col gap-gutter-sm">' + recHtml + '</div>' +
-          '</article>' +
-
           '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
             '<h2 class="font-headline text-title-lg">Telegram Chat ID працівників</h2>' +
             '<div class="flex flex-col">' + staffTgHtml + '</div>' +
@@ -3583,22 +3673,65 @@
       '</section>' +
       auditSectionHtml;
 
+    container.querySelectorAll('[data-av-scale]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.filters.availScale = btn.getAttribute('data-av-scale');
+        if (state.filters.availScale === 'custom' && !state.filters.availCustomFrom) {
+          state.filters.availCustomFrom = rangeStart;
+          state.filters.availCustomTo = rangeEnd;
+        }
+        renderCurrentView();
+      });
+    });
+
     document.getElementById('av-toggle-weekend').addEventListener('click', function () {
       state.filters.availShowWeekend = !state.filters.availShowWeekend;
       renderCurrentView();
     });
-    document.getElementById('av-prev-week').addEventListener('click', function () {
-      state.filters.availWeekStart = shiftIsoDate(state.filters.availWeekStart, -7);
-      renderCurrentView();
-    });
-    document.getElementById('av-curr-week').addEventListener('click', function () {
-      state.filters.availWeekStart = getWeekMondayIso(todayIso());
-      renderCurrentView();
-    });
-    document.getElementById('av-next-week').addEventListener('click', function () {
-      state.filters.availWeekStart = shiftIsoDate(state.filters.availWeekStart, 7);
-      renderCurrentView();
-    });
+
+    var avCustomFrom = document.getElementById('av-custom-from');
+    var avCustomTo = document.getElementById('av-custom-to');
+    if (avCustomFrom) {
+      avCustomFrom.addEventListener('change', function () {
+        state.filters.availCustomFrom = avCustomFrom.value;
+        renderCurrentView();
+      });
+    }
+    if (avCustomTo) {
+      avCustomTo.addEventListener('change', function () {
+        state.filters.availCustomTo = avCustomTo.value;
+        renderCurrentView();
+      });
+    }
+
+    var avPrev = document.getElementById('av-prev-period');
+    var avCurr = document.getElementById('av-curr-period');
+    var avNext = document.getElementById('av-next-period');
+    if (avPrev) {
+      avPrev.addEventListener('click', function () {
+        if (scale === 'week') state.filters.availAnchorDate = shiftIsoDate(anchor, -7);
+        else if (scale === 'month') state.filters.availAnchorDate = shiftIsoMonths(anchor, -1);
+        else state.filters.availAnchorDate = shiftIsoMonths(anchor, -3);
+        state.filters.availWeekStart = getWeekMondayIso(state.filters.availAnchorDate);
+        renderCurrentView();
+      });
+    }
+    if (avCurr) {
+      avCurr.addEventListener('click', function () {
+        state.filters.availAnchorDate = todayIso();
+        state.filters.availWeekStart = getWeekMondayIso(todayIso());
+        renderCurrentView();
+      });
+    }
+    if (avNext) {
+      avNext.addEventListener('click', function () {
+        if (scale === 'week') state.filters.availAnchorDate = shiftIsoDate(anchor, 7);
+        else if (scale === 'month') state.filters.availAnchorDate = shiftIsoMonths(anchor, 1);
+        else state.filters.availAnchorDate = shiftIsoMonths(anchor, 3);
+        state.filters.availWeekStart = getWeekMondayIso(state.filters.availAnchorDate);
+        renderCurrentView();
+      });
+    }
 
     container.querySelectorAll('[data-edit-avail]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -3637,16 +3770,6 @@
             showToast('PIN скинуто локально (сервер: ' + ((res && res.error) || 'офлайн') + ')', 'warning');
           }
         });
-      });
-    });
-
-    var newRecBtn = document.getElementById('adm-new-rec');
-    if (newRecBtn) newRecBtn.addEventListener('click', function () { openRecurringModal(null); });
-
-    container.querySelectorAll('[data-edit-rec]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var rt = state.db.RecurringTemplates.find(function (item) { return item.id === btn.getAttribute('data-edit-rec'); });
-        if (rt) openRecurringModal(rt);
       });
     });
 
@@ -4061,78 +4184,6 @@
     });
   }
 
-  function openRecurringModal(existing) {
-    var isEdit = Boolean(existing);
-    var rec = Object.assign({
-      id: '',
-      title: '',
-      description: '',
-      frequency: 'monthly',
-      day_trigger: '28',
-      target_bureau_ids: 'ALL',
-      is_active: true
-    }, existing || {});
-
-    var html =
-      '<form id="rec-modal-form" class="flex flex-col gap-gutter-md">' +
-        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-title">Назва циклічного завдання *</label><input id="m-r-title" type="text" required value="' + esc(rec.title) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md"></div>' +
-        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-desc">Опис</label><textarea id="m-r-desc" rows="2" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' + esc(rec.description) + '</textarea></div>' +
-        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
-          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-freq">Періодичність</label><select id="m-r-freq" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
-            CFG.FREQUENCIES.map(function (fr) { return '<option value="' + fr.value + '"' + (rec.frequency === fr.value ? ' selected' : '') + '>' + fr.label + '</option>'; }).join('') +
-          '</select></div>' +
-          '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-trig">Тригер (1-5 день тижня або число місяця)</label><input id="m-r-trig" type="text" required value="' + esc(rec.day_trigger) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
-        '</div>' +
-        '<div class="flex flex-col gap-gutter-xs"><label class="font-label text-label-md" for="m-r-burs">Цільові бюро (ALL або через кому: B1,B3,B4)</label><input id="m-r-burs" type="text" required value="' + esc(rec.target_bureau_ids) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md"></div>' +
-        '<label class="flex items-center gap-gutter-sm font-body text-body-md"><input id="m-r-active" type="checkbox"' + (rec.is_active ? ' checked' : '') + ' class="rounded"><span>Шаблон активний (автогенерація за 3 робочі дні)</span></label>' +
-        '<div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
-          (isEdit ? '<button type="button" id="m-r-del" class="px-gutter-md py-gutter-xs rounded border border-light-critical text-light-critical font-label text-label-md">Видалити</button>' : '<span></span>') +
-          '<div class="flex gap-gutter-sm">' +
-            '<button type="button" id="m-r-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Скасувати</button>' +
-            '<button type="submit" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Зберегти</button>' +
-          '</div>' +
-        '</div>' +
-      '</form>';
-
-    openModal(isEdit ? 'Редагування шаблону' : 'Новий шаблон циклічного завдання', html);
-    document.getElementById('m-r-cancel').addEventListener('click', closeModal);
-    var delBtn = document.getElementById('m-r-del');
-    if (delBtn) {
-      delBtn.addEventListener('click', function () {
-        state.db.RecurringTemplates = state.db.RecurringTemplates.filter(function (item) { return item.id !== rec.id; });
-        saveDbToCache();
-        syncMutationToCloud('delete', 'RecurringTemplates', { id: rec.id });
-        closeModal();
-        renderCurrentView();
-        showToast('Шаблон видалено', 'safe');
-      });
-    }
-    document.getElementById('rec-modal-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var saved = {
-        id: isEdit ? rec.id : genId('REC'),
-        title: document.getElementById('m-r-title').value.trim(),
-        description: document.getElementById('m-r-desc').value.trim(),
-        frequency: document.getElementById('m-r-freq').value,
-        day_trigger: document.getElementById('m-r-trig').value.trim(),
-        target_bureau_ids: document.getElementById('m-r-burs').value.trim(),
-        is_active: document.getElementById('m-r-active').checked
-      };
-      if (isEdit) {
-        var idx = state.db.RecurringTemplates.findIndex(function (item) { return item.id === rec.id; });
-        if (idx !== -1) state.db.RecurringTemplates[idx] = saved;
-        syncMutationToCloud('update', 'RecurringTemplates', { record: saved });
-      } else {
-        state.db.RecurringTemplates.push(saved);
-        syncMutationToCloud('create', 'RecurringTemplates', { record: saved });
-      }
-      saveDbToCache();
-      closeModal();
-      renderCurrentView();
-      showToast('Шаблон циклічного завдання збережено', 'safe');
-    });
-  }
-
   // ==================== ЕКСПОРТ ЗВІТІВ (.XLSX / .CSV) ТА ЗМІНА PIN ====================
   function openExportModal() {
     var fromDefault = shiftIsoDate(todayIso(), -7);
@@ -4175,7 +4226,7 @@
         'Виконавець': sp ? sp.full_name : '',
         'Завдання': t.title,
         'Пріоритет': t.priority,
-        'Дедлайн': t.deadline,
+        'Дедлайн': t.deadline + (t.deadline_time ? (' ' + t.deadline_time) : ''),
         'Статус': t.status,
         'Звіт': t.report_text || ''
       };
@@ -4191,7 +4242,7 @@
         'Бюро': getBureauDisplayName(d.bureau_id),
         'Відповідальний': sp ? sp.full_name : '',
         'Проміжний контроль': d.intermediate_date || '',
-        'Фінальний строк': d.deadline,
+        'Фінальний строк': d.deadline + (d.deadline_time ? (' ' + d.deadline_time) : ''),
         'Статус': d.status,
         'Результат': d.result_text || ''
       };
@@ -4421,8 +4472,23 @@
       openExportModal();
     });
 
-    document.getElementById('modal-root').addEventListener('click', function (e) {
-      if (e.target.id === 'modal-root') closeModal();
+    var modalRootEl = document.getElementById('modal-root');
+    var modalBackdropDown = null;
+    modalRootEl.addEventListener('mousedown', function (e) {
+      modalBackdropDown = {
+        onBackdrop: e.target === modalRootEl,
+        x: e.clientX,
+        y: e.clientY
+      };
+    });
+    modalRootEl.addEventListener('click', function (e) {
+      var st = modalBackdropDown;
+      modalBackdropDown = null;
+      if (!st || !st.onBackdrop || e.target !== modalRootEl) return;
+      if (Math.abs(e.clientX - st.x) > 5 || Math.abs(e.clientY - st.y) > 5) return;
+      var sel = global.getSelection ? String(global.getSelection() || '').trim() : '';
+      if (sel) return;
+      closeModal();
     });
   }
 

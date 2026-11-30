@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   description TEXT NOT NULL DEFAULT '',
   priority TEXT NOT NULL DEFAULT 'Звичайний',
   deadline TEXT NOT NULL DEFAULT '',
+  deadline_time TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'Нове',
   report_text TEXT NOT NULL DEFAULT '',
   closed_at TEXT NOT NULL DEFAULT ''
@@ -54,7 +55,8 @@ CREATE TABLE IF NOT EXISTS directives (
   assignee_id TEXT NOT NULL DEFAULT '',
   intermediate_date TEXT NOT NULL DEFAULT '',
   deadline TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'В роботі',
+  deadline_time TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Нове',
   result_text TEXT NOT NULL DEFAULT ''
 );
 

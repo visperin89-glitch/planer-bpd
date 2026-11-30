@@ -43,13 +43,15 @@ function kyivNow() {
   const h = map.hour === '24' ? '00' : map.hour;
   const date = `${map.year}-${map.month}-${map.day}`;
   const time = `${h}:${map.minute}`;
+  const dow = new Date(`${date}T12:00:00Z`).getUTCDay(); // 0=Нд, 1=Пн .. 6=Сб
   return {
     date,
     time,
     iso: `${date}T${h}:${map.minute}:${map.second}`,
     hour: Number(h),
     minute: Number(map.minute),
-    minutesTotal: Number(h) * 60 + Number(map.minute)
+    minutesTotal: Number(h) * 60 + Number(map.minute),
+    dow
   };
 }
 
@@ -141,18 +143,25 @@ async function logAudit(env, actorId, actorName, action, entity, entityId, summa
   } catch (ignore) {}
 }
 
-async function recalculateOverdue(env, todayIso) {
+async function recalculateOverdue(env, nowInfo) {
+  const todayIso = typeof nowInfo === 'string' ? nowInfo : nowInfo.date;
+  const nowTime = (typeof nowInfo === 'object' && nowInfo.time) ? nowInfo.time : '00:00';
   await env.DB.batch([
-    env.DB.prepare("UPDATE tasks SET status = 'Прострочено' WHERE deadline <> '' AND deadline < ? AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso),
-    env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND deadline < ? AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso)
+    env.DB.prepare("UPDATE tasks SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso, todayIso, nowTime),
+    env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso, todayIso, nowTime)
   ]);
+}
+
+function fmtDeadlineTg(dDate, dTime) {
+  if (!dDate) return 'без строку';
+  return `${escTg(dDate)}${dTime ? ' до ' + escTg(dTime) : ''}`;
 }
 
 async function sendPersonalDigest(env, staff, nowInfo, withButtons = true) {
   const todayStr = nowInfo.date;
   const [tasksRes, dirsRes, apptsRes] = await env.DB.batch([
-    env.DB.prepare("SELECT * FROM tasks WHERE assignee_id = ? AND status <> 'Виконано' AND (deadline <= ? OR status = 'Прострочено') ORDER BY deadline").bind(staff.id, todayStr),
-    env.DB.prepare("SELECT * FROM directives WHERE assignee_id = ? AND status <> 'Виконано' AND (deadline <= ? OR intermediate_date = ?) ORDER BY deadline").bind(staff.id, todayStr, todayStr),
+    env.DB.prepare("SELECT * FROM tasks WHERE assignee_id = ? AND status <> 'Виконано' AND (deadline <= ? OR status = 'Прострочено') ORDER BY deadline, deadline_time").bind(staff.id, todayStr),
+    env.DB.prepare("SELECT * FROM directives WHERE assignee_id = ? AND status <> 'Виконано' AND (deadline <= ? OR intermediate_date = ?) ORDER BY deadline, deadline_time").bind(staff.id, todayStr, todayStr),
     env.DB.prepare("SELECT * FROM appointments WHERE (staff_id = ? OR (staff_id = '' AND bureau_id = ?)) AND visit_date = ? AND status <> 'Перенесено' ORDER BY visit_time").bind(staff.id, staff.bureau_id, todayStr)
   ]);
 
@@ -168,14 +177,14 @@ async function sendPersonalDigest(env, staff, nowInfo, withButtons = true) {
     `<b>Дедлайни завдань (${tasks.length}):</b>`
   ];
   if (tasks.length) {
-    tasks.forEach((t) => lines.push(`• [${escTg(t.status)}] ${escTg(t.title)} (до ${escTg(t.deadline)})`));
+    tasks.forEach((t) => lines.push(`• [${escTg(t.status)}] ${escTg(t.title)} (${fmtDeadlineTg(t.deadline, t.deadline_time)})`));
   } else {
     lines.push('• Термінових дедлайнів на сьогодні немає');
   }
 
   if (dirs.length) {
     lines.push('', `<b>Доручення на контролі (${dirs.length}):</b>`);
-    dirs.forEach((d) => lines.push(`• ${escTg(d.summary)} (${escTg(d.askod_ref || 'без №')})`));
+    dirs.forEach((d) => lines.push(`• [${escTg(d.status)}] ${escTg(d.summary)} (${escTg(d.askod_ref || 'без №')}, ${fmtDeadlineTg(d.deadline, d.deadline_time)})`));
   }
 
   lines.push('', `<b>Записані клієнти (${appts.length}):</b>`);
@@ -216,8 +225,8 @@ async function sendWeekPlan(env, staff, nowInfo) {
   const todayStr = nowInfo.date;
   const weekEnd = shiftIsoDate(todayStr, 6);
   const [tasksRes, dirsRes, apptsRes] = await env.DB.batch([
-    env.DB.prepare("SELECT * FROM tasks WHERE assignee_id = ? AND status <> 'Виконано' AND deadline >= ? AND deadline <= ? ORDER BY deadline").bind(staff.id, todayStr, weekEnd),
-    env.DB.prepare("SELECT * FROM directives WHERE assignee_id = ? AND status <> 'Виконано' AND deadline >= ? AND deadline <= ? ORDER BY deadline").bind(staff.id, todayStr, weekEnd),
+    env.DB.prepare("SELECT * FROM tasks WHERE assignee_id = ? AND status <> 'Виконано' AND deadline >= ? AND deadline <= ? ORDER BY deadline, deadline_time").bind(staff.id, todayStr, weekEnd),
+    env.DB.prepare("SELECT * FROM directives WHERE assignee_id = ? AND status <> 'Виконано' AND deadline >= ? AND deadline <= ? ORDER BY deadline, deadline_time").bind(staff.id, todayStr, weekEnd),
     env.DB.prepare("SELECT * FROM appointments WHERE (staff_id = ? OR (staff_id = '' AND bureau_id = ?)) AND visit_date >= ? AND visit_date <= ? AND status <> 'Перенесено' ORDER BY visit_date, visit_time").bind(staff.id, staff.bureau_id, todayStr, weekEnd)
   ]);
 
@@ -232,13 +241,13 @@ async function sendWeekPlan(env, staff, nowInfo) {
     `<b>Завдання (${tasks.length}):</b>`
   ];
   if (tasks.length) {
-    tasks.slice(0, 15).forEach((t) => lines.push(`• ${escTg(t.deadline)} — ${escTg(t.title)} [${escTg(t.status)}]`));
+    tasks.slice(0, 15).forEach((t) => lines.push(`• ${fmtDeadlineTg(t.deadline, t.deadline_time)} — ${escTg(t.title)} [${escTg(t.status)}]`));
   } else {
     lines.push('• Запланованих завдань немає');
   }
   if (dirs.length) {
     lines.push('', `<b>Доручення (${dirs.length}):</b>`);
-    dirs.slice(0, 10).forEach((d) => lines.push(`• ${escTg(d.deadline)} — ${escTg(d.summary)}`));
+    dirs.slice(0, 10).forEach((d) => lines.push(`• ${fmtDeadlineTg(d.deadline, d.deadline_time)} — ${escTg(d.summary)} [${escTg(d.status)}]`));
   }
   lines.push('', `<b>Записи клієнтів (${appts.length}):</b>`);
   if (appts.length) {
@@ -322,7 +331,13 @@ async function handleCallbackQuery(env, cq) {
     const closedAt = act === 'done' ? kyivNow().iso : '';
     await env.DB.prepare('UPDATE tasks SET status = ?, closed_at = COALESCE(NULLIF(?, \'\'), closed_at) WHERE id = ?').bind(newStatus, closedAt, entityId).run();
     await logAudit(env, actorId, actorName, 'tg_status', 'Tasks', entityId, `Telegram: статус завдання -> ${newStatus}`);
-    toast = `Завдання: ${newStatus}`;
+    toast = act === 'done' ? 'Завдання: Виконано' : 'Завдання прийнято: В роботі';
+    statusBadge = `\n\n<i>Статус у планері оновлено: ${escTg(newStatus)}</i>`;
+  } else if (kind === 'dir') {
+    const newStatus = act === 'done' ? 'Виконано' : 'В роботі';
+    await env.DB.prepare('UPDATE directives SET status = ? WHERE id = ?').bind(newStatus, entityId).run();
+    await logAudit(env, actorId, actorName, 'tg_status', 'Directives', entityId, `Telegram: статус доручення -> ${newStatus}`);
+    toast = act === 'done' ? 'Доручення: Виконано' : 'Доручення прийнято: В роботі';
     statusBadge = `\n\n<i>Статус у планері оновлено: ${escTg(newStatus)}</i>`;
   } else if (kind === 'apt') {
     const newStatus = act === 'done' ? 'Прийом відбувся' : "Клієнт не з'явився";
@@ -401,7 +416,7 @@ async function handleUpdate(env, update) {
   }
 
   if (cmd === '/today') {
-    await recalculateOverdue(env, nowInfo.date);
+    await recalculateOverdue(env, nowInfo);
     await sendPersonalDigest(env, user, nowInfo, true);
     return;
   }
@@ -433,93 +448,124 @@ async function runCronOnce(env, kvKey, fn) {
   await fn();
 }
 
+async function sendSundayNextWeekBriefings(env, todayStr) {
+  const mon = shiftIsoDate(todayStr, 1);
+  const fri = shiftIsoDate(todayStr, 5);
+  const [staffRes, tasksRes, dirsRes, apptsRes, avRes, burRes] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM staff WHERE is_active = 1'),
+    env.DB.prepare("SELECT * FROM tasks WHERE status <> 'Виконано' AND ((deadline >= ? AND deadline <= ?) OR status = 'Прострочено') ORDER BY deadline, deadline_time").bind(mon, fri),
+    env.DB.prepare("SELECT * FROM directives WHERE status <> 'Виконано' AND ((deadline >= ? AND deadline <= ?) OR (intermediate_date >= ? AND intermediate_date <= ?) OR status = 'Прострочено') ORDER BY deadline, deadline_time").bind(mon, fri, mon, fri),
+    env.DB.prepare("SELECT * FROM appointments WHERE visit_date >= ? AND visit_date <= ? AND status <> 'Перенесено' ORDER BY visit_date, visit_time").bind(mon, fri),
+    env.DB.prepare("SELECT * FROM availability WHERE date >= ? AND date <= ? AND status <> 'На робочому місці' ORDER BY date").bind(mon, fri),
+    env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid')
+  ]);
+
+  const activeStaff = staffRes.results || [];
+  const tasks = tasksRes.results || [];
+  const dirs = dirsRes.results || [];
+  const appts = apptsRes.results || [];
+  const avails = avRes.results || [];
+  const bureaus = burRes.results || [];
+
+  for (const s of activeStaff.filter((x) => x.telegram_chat_id)) {
+    const myT = tasks.filter((t) => t.assignee_id === s.id);
+    const myD = dirs.filter((d) => d.assignee_id === s.id);
+    const myA = appts.filter((a) => a.staff_id === s.id || (a.staff_id === '' && a.bureau_id === s.bureau_id));
+    const myAv = avails.filter((av) => av.staff_id === s.id);
+
+    const lines = [
+      `<b>План на наступний робочий тиждень (${mon} – ${fri})</b>`,
+      `${escTg(s.full_name)}`,
+      '',
+      `<b>Завдання (${myT.length}):</b>`
+    ];
+    if (myT.length) {
+      myT.slice(0, 15).forEach((t) => lines.push(`• [${escTg(t.status)}] ${escTg(t.title)} (${fmtDeadlineTg(t.deadline, t.deadline_time)})`));
+    } else {
+      lines.push('• Запланованих завдань немає');
+    }
+
+    if (myD.length) {
+      lines.push('', `<b>Доручення керівництва (${myD.length}):</b>`);
+      myD.slice(0, 10).forEach((d) => lines.push(`• [${escTg(d.status)}] ${escTg(d.summary)} (${fmtDeadlineTg(d.deadline, d.deadline_time)})`));
+    }
+
+    lines.push('', `<b>Записи клієнтів (${myA.length}):</b>`);
+    if (myA.length) {
+      myA.slice(0, 20).forEach((a) => lines.push(`• ${escTg(a.visit_date)} ${escTg(a.visit_time)} — ${escTg(a.client_name)} [${escTg(a.status)}]`));
+    } else {
+      lines.push('• Попередніх записів на тиждень поки немає');
+    }
+
+    if (myAv.length) {
+      lines.push('', `<b>Табель (особливі статуси):</b>`);
+      myAv.forEach((av) => {
+        const tLbl = (av.time_from && av.time_to) ? ` (${av.time_from}–${av.time_to})` : '';
+        lines.push(`• ${escTg(av.date)} — ${escTg(av.status + tLbl)}`);
+      });
+    }
+
+    await sendTelegram(env, s.telegram_chat_id, lines.join('\n'));
+  }
+
+  const adminLines = [
+    `<b>ЗВЕДЕНИЙ ОГЛЯД НА НАСТУПНИЙ ТИЖДЕНЬ (${mon} – ${fri})</b>`,
+    '',
+    `<b>По підрозділах:</b>`
+  ];
+  bureaus.forEach((b) => {
+    const bTasks = tasks.filter((t) => t.bureau_id === b.id).length;
+    const bDirs = dirs.filter((d) => d.bureau_id === b.id).length;
+    const bAppts = appts.filter((a) => a.bureau_id === b.id).length;
+    adminLines.push(`• ${escTg(b.short_name || b.name)}: завд. <b>${bTasks}</b>, доруч. <b>${bDirs}</b>, клієнтів <b>${bAppts}</b>`);
+  });
+  adminLines.push('', `<b>Всього по відділу:</b> завдань ${tasks.length}, доручень ${dirs.length}, записів клієнтів ${appts.length}.`);
+  const adminSummary = adminLines.join('\n');
+
+  for (const adm of activeStaff.filter((x) => x.role === 'ADMIN' && x.telegram_chat_id)) {
+    await sendTelegram(env, adm.telegram_chat_id, adminSummary);
+  }
+}
+
 async function handleScheduled(env) {
   const nowInfo = kyivNow();
   const todayStr = nowInfo.date;
-  await recalculateOverdue(env, todayStr);
+  await recalculateOverdue(env, nowInfo);
 
-  // 1. Нагадування за 30 хвилин до прийому (перевіряється кожні 15 хв)
-  const apptsRes = await env.DB.prepare("SELECT * FROM appointments WHERE visit_date = ? AND status = 'Записаний' AND reminded_30m = 0").bind(todayStr).all();
+  const isWeekday = nowInfo.dow >= 1 && nowInfo.dow <= 5;
+  const isMonToThu = nowInfo.dow >= 1 && nowInfo.dow <= 4;
   const staffRes = await env.DB.prepare('SELECT * FROM staff WHERE is_active = 1').all();
   const activeStaff = staffRes.results || [];
 
-  for (const a of (apptsRes.results || [])) {
-    const diff = timeToMinutes(a.visit_time) - nowInfo.minutesTotal;
-    if (diff >= 15 && diff <= 38) {
-      const recipients = a.staff_id
-        ? activeStaff.filter((s) => s.id === a.staff_id && s.telegram_chat_id)
-        : activeStaff.filter((s) => s.bureau_id === a.bureau_id && s.telegram_chat_id);
-      for (const rec of recipients) {
-        await sendTelegram(
-          env,
-          rec.telegram_chat_id,
-          `<b>⏰ Нагадування: прийом через ~${diff} хв (${escTg(a.visit_time)})</b>\nКлієнт: <b>${escTg(a.client_name)}</b> (${escTg(a.client_phone || 'без телефону')})`,
-          {
-            inline_keyboard: [[
-              { text: '✅ Прийшов', callback_data: `apt:done:${a.id}` },
-              { text: "❌ Не з'явився", callback_data: `apt:noshow:${a.id}` }
-            ]]
-          }
-        );
+  // 1. Будні дні (Пн–Пт): нагадування за 30 хв до прийому
+  if (isWeekday) {
+    const apptsRes = await env.DB.prepare("SELECT * FROM appointments WHERE visit_date = ? AND status = 'Записаний' AND reminded_30m = 0").bind(todayStr).all();
+    for (const a of (apptsRes.results || [])) {
+      const diff = timeToMinutes(a.visit_time) - nowInfo.minutesTotal;
+      if (diff >= 15 && diff <= 38) {
+        const recipients = a.staff_id
+          ? activeStaff.filter((s) => s.id === a.staff_id && s.telegram_chat_id)
+          : activeStaff.filter((s) => s.bureau_id === a.bureau_id && s.telegram_chat_id);
+        for (const rec of recipients) {
+          await sendTelegram(
+            env,
+            rec.telegram_chat_id,
+            `<b>⏰ Нагадування: прийом через ~${diff} хв (${escTg(a.visit_time)})</b>\nКлієнт: <b>${escTg(a.client_name)}</b> (${escTg(a.client_phone || 'без телефону')})`,
+            {
+              inline_keyboard: [[
+                { text: '✅ Прийшов', callback_data: `apt:done:${a.id}` },
+                { text: "❌ Не з'явився", callback_data: `apt:noshow:${a.id}` }
+              ]]
+            }
+          );
+        }
+        await env.DB.prepare('UPDATE appointments SET reminded_30m = 1 WHERE id = ?').bind(a.id).run();
       }
-      await env.DB.prepare('UPDATE appointments SET reminded_30m = 1 WHERE id = ?').bind(a.id).run();
     }
   }
 
-  // 2. 07:00 — автогенерація циклічних завдань за 3 робочі дні
-  if (nowInfo.hour === 7) {
-    await runCronOnce(env, `cron:recurring:${todayStr}`, async () => {
-      const targetIso = addWorkingDaysIso(todayStr, 3);
-      const tDt = new Date(`${targetIso}T12:00:00Z`);
-      const targetDow = tDt.getUTCDay() === 0 ? 7 : tDt.getUTCDay();
-      const targetDay = tDt.getUTCDate();
-      const targetMonth = tDt.getUTCMonth() + 1;
-      const lastDay = new Date(Date.UTC(tDt.getUTCFullYear(), targetMonth, 0)).getUTCDate();
-
-      const [tplRes, bRes, exRes] = await env.DB.batch([
-        env.DB.prepare('SELECT * FROM recurring_templates WHERE is_active = 1'),
-        env.DB.prepare('SELECT * FROM bureaus WHERE is_active = 1'),
-        env.DB.prepare('SELECT title, deadline, bureau_id FROM tasks WHERE deadline = ?').bind(targetIso)
-      ]);
-      const bureaus = bRes.results || [];
-      const existing = exRes.results || [];
-
-      for (const tpl of (tplRes.results || [])) {
-        const trig = Number(tpl.day_trigger) || 1;
-        let matches = false;
-        if (tpl.frequency === 'weekly') matches = targetDow === trig;
-        else if (tpl.frequency === 'monthly') matches = targetDay === Math.min(trig, lastDay);
-        else if (tpl.frequency === 'quarterly') matches = [3, 6, 9, 12].includes(targetMonth) && targetDay === Math.min(trig, lastDay);
-        if (!matches) continue;
-
-        const targetBureaus = String(tpl.target_bureau_ids || 'ALL').trim().toUpperCase() === 'ALL'
-          ? bureaus.map((b) => b.id)
-          : String(tpl.target_bureau_ids).split(',').map((x) => x.trim()).filter(Boolean);
-
-        for (const bId of targetBureaus) {
-          if (existing.some((t) => t.title === tpl.title && t.bureau_id === bId)) continue;
-          const assignee = activeStaff.find((s) => s.bureau_id === bId && s.role === 'BUREAU_HEAD')
-            || activeStaff.find((s) => s.bureau_id === bId)
-            || activeStaff[0];
-          const newId = `REC-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-          await env.DB.prepare(
-            'INSERT INTO tasks (id, created_at, author_id, bureau_id, assignee_id, title, description, priority, deadline, status, report_text, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(newId, nowInfo.iso, 'S01', bId, assignee?.id || 'S01', tpl.title, tpl.description || '', 'Важливий', targetIso, 'Нове', '', '').run();
-          if (assignee?.telegram_chat_id) {
-            await sendTelegram(
-              env,
-              assignee.telegram_chat_id,
-              `<b>[ПЛАНОВЕ ЦИКЛІЧНЕ ЗАВДАННЯ]</b>\n<b>Назва:</b> ${escTg(tpl.title)}\n<b>Виконати до:</b> ${targetIso}`,
-              { inline_keyboard: [[{ text: '▶️ Взяти в роботу', callback_data: `tsk:work:${newId}` }]] }
-            );
-          }
-        }
-      }
-    });
-  }
-
-  // 3. 09:00 / 12:00 / 15:00 — дайджести та зведений звіт керівництву
-  if (nowInfo.hour === 9 || nowInfo.hour === 12 || nowInfo.hour === 15) {
+  // 2. Будні дні (Пн–Пт) 09:00 / 12:00 / 15:00 — дайджести та зведений звіт керівництву
+  if (isWeekday && (nowInfo.hour === 9 || nowInfo.hour === 12 || nowInfo.hour === 15)) {
     await runCronOnce(env, `cron:digest:${todayStr}:${nowInfo.hour}`, async () => {
       for (const s of activeStaff) {
         if (s.telegram_chat_id) await sendPersonalDigest(env, s, nowInfo, false);
@@ -532,8 +578,8 @@ async function handleScheduled(env) {
     });
   }
 
-  // 4. 17:00 — нагадування про завтрашні дедлайни
-  if (nowInfo.hour === 17) {
+  // 3. Пн–Чт 17:00 — нагадування про завтрашні (робочий день) дедлайни
+  if (isMonToThu && nowInfo.hour === 17) {
     await runCronOnce(env, `cron:tomorrow:${todayStr}`, async () => {
       const tomorrow = shiftIsoDate(todayStr, 1);
       const [tRes, dRes] = await env.DB.batch([
@@ -547,24 +593,30 @@ async function handleScheduled(env) {
         const myD = dRows.filter((d) => d.assignee_id === s.id);
         if (!myT.length && !myD.length) continue;
         const lines = [`<b>Нагадування на завтра (${tomorrow}):</b>`];
-        myT.forEach((t) => lines.push(`• Завдання: ${escTg(t.title)}`));
-        myD.forEach((d) => lines.push(`• Доручення: ${escTg(d.summary)}`));
+        myT.forEach((t) => lines.push(`• Завдання: ${escTg(t.title)}${t.deadline_time ? ' (до ' + escTg(t.deadline_time) + ')' : ''}`));
+        myD.forEach((d) => lines.push(`• Доручення: ${escTg(d.summary)}${d.deadline_time ? ' (до ' + escTg(d.deadline_time) + ')' : ''}`));
         await sendTelegram(env, s.telegram_chat_id, lines.join('\n'));
       }
     });
   }
 
-  // 5. 21:00 — щоденний автобекап D1 у Google Таблиці
+  // 4. Неділя 19:00 — огляд планів на наступний робочий тиждень (Пн–Пт)
+  if (nowInfo.dow === 0 && nowInfo.hour === 19) {
+    await runCronOnce(env, `cron:sunday_week:${todayStr}`, async () => {
+      await sendSundayNextWeekBriefings(env, todayStr);
+    });
+  }
+
+  // 5. 21:00 — тихий щоденний автобекап D1 у Google Таблиці (без сповіщень у Telegram)
   if (nowInfo.hour === 21 && env.GAS_WEB_APP_URL) {
     await runCronOnce(env, `cron:backup:${todayStr}`, async () => {
-      const [bRes, sRes, tRes, dRes, aRes, avRes, rRes, logRes] = await env.DB.batch([
+      const [bRes, sRes, tRes, dRes, aRes, avRes, logRes] = await env.DB.batch([
         env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
         env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active FROM staff ORDER BY id'),
         env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC'),
         env.DB.prepare('SELECT * FROM directives ORDER BY created_at DESC'),
         env.DB.prepare('SELECT * FROM appointments ORDER BY visit_date, visit_time'),
         env.DB.prepare('SELECT * FROM availability ORDER BY date, staff_id'),
-        env.DB.prepare('SELECT * FROM recurring_templates ORDER BY id'),
         env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200')
       ]);
       const data = {
@@ -574,7 +626,7 @@ async function handleScheduled(env) {
         Directives: dRes.results || [],
         Appointments: (aRes.results || []).map((r) => Object.assign({}, r, { is_repeat: Boolean(r.is_repeat) })),
         Availability: avRes.results || [],
-        RecurringTemplates: (rRes.results || []).map((r) => Object.assign({}, r, { is_active: Boolean(r.is_active) })),
+        RecurringTemplates: [],
         AuditLog: logRes.results || []
       };
       const resp = await fetch(env.GAS_WEB_APP_URL, {

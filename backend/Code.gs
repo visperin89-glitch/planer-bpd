@@ -8,8 +8,8 @@
 var SHEET_SCHEMAS = {
   Bureaus: ['id', 'name', 'address', 'phone', 'shelter_address', 'is_active', 'inactive_from_date', 'inactive_to_date', 'inactive_time_from', 'inactive_time_to', 'inactive_reason'],
   Staff: ['id', 'full_name', 'position', 'bureau_id', 'email', 'phone', 'role', 'telegram_chat_id', 'is_active'],
-  Tasks: ['id', 'created_at', 'author_id', 'bureau_id', 'assignee_id', 'title', 'description', 'priority', 'deadline', 'status', 'report_text', 'closed_at'],
-  Directives: ['id', 'created_at', 'initiator', 'askod_ref', 'summary', 'bureau_id', 'assignee_id', 'intermediate_date', 'deadline', 'status', 'result_text'],
+  Tasks: ['id', 'created_at', 'author_id', 'bureau_id', 'assignee_id', 'title', 'description', 'priority', 'deadline', 'deadline_time', 'status', 'report_text', 'closed_at'],
+  Directives: ['id', 'created_at', 'initiator', 'askod_ref', 'summary', 'bureau_id', 'assignee_id', 'intermediate_date', 'deadline', 'deadline_time', 'status', 'result_text'],
   Appointments: ['id', 'ticket_number', 'bureau_id', 'staff_id', 'visit_date', 'visit_time', 'duration_min', 'client_name', 'client_phone', 'internal_note', 'is_repeat', 'status', 'created_by'],
   Availability: ['id', 'staff_id', 'date', 'status', 'note', 'time_from', 'time_to'],
   RecurringTemplates: ['id', 'title', 'description', 'frequency', 'day_trigger', 'target_bureau_ids', 'is_active'],

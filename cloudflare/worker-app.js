@@ -184,22 +184,21 @@ async function logAudit(env, actor, action, entity, entityId, summary) {
 }
 
 async function recalculateOverdueInD1(env) {
-  const today = kyivNow().date;
+  const { date: today, time: nowTime } = kyivNow();
   await env.DB.batch([
-    env.DB.prepare("UPDATE tasks SET status = 'Прострочено' WHERE deadline <> '' AND deadline < ? AND status NOT IN ('Виконано', 'Прострочено')").bind(today),
-    env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND deadline < ? AND status NOT IN ('Виконано', 'Прострочено')").bind(today)
+    env.DB.prepare("UPDATE tasks SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(today, today, nowTime),
+    env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(today, today, nowTime)
   ]);
 }
 
 async function readAllData(env) {
-  const [bRes, sRes, tRes, dRes, aRes, avRes, rRes, logRes] = await env.DB.batch([
+  const [bRes, sRes, tRes, dRes, aRes, avRes, logRes] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
     env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active FROM staff ORDER BY id'),
     env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM directives ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM appointments ORDER BY visit_date, visit_time'),
     env.DB.prepare('SELECT * FROM availability ORDER BY date, staff_id'),
-    env.DB.prepare('SELECT * FROM recurring_templates ORDER BY id'),
     env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 120')
   ]);
 
@@ -210,7 +209,7 @@ async function readAllData(env) {
     Directives: dRes.results || [],
     Appointments: (aRes.results || []).map(mapAppointmentRow),
     Availability: avRes.results || [],
-    RecurringTemplates: (rRes.results || []).map(mapRecurringRow),
+    RecurringTemplates: [],
     AuditLog: logRes.results || []
   };
 }
@@ -337,16 +336,21 @@ async function notifyTelegramOnCreate(env, sheet, record) {
   const st = await env.DB.prepare('SELECT telegram_chat_id FROM staff WHERE id = ?').bind(record.assignee_id).first();
   if (!st || !st.telegram_chat_id) return;
 
-  if (sheet === 'Tasks' && record.priority === 'Терміновий') {
+  const deadlineStr = record.deadline
+    ? `${escTg(record.deadline)}${record.deadline_time ? ' до ' + escTg(record.deadline_time) : ''}`
+    : 'без строку';
+
+  if (sheet === 'Tasks') {
+    const header = record.priority === 'Терміновий' ? '[ТЕРМІНОВЕ ЗАВДАННЯ]' : '[НОВЕ ЗАВДАННЯ]';
     const msg =
-      `<b>[ТЕРМІНОВЕ ЗАВДАННЯ]</b>\n` +
+      `<b>${header}</b>\n` +
       `<b>Назва:</b> ${escTg(record.title)}\n` +
-      `<b>Контрольний строк:</b> ${escTg(record.deadline)}\n` +
+      `<b>Пріоритет:</b> ${escTg(record.priority || 'Звичайний')}\n` +
+      `<b>Контрольний строк:</b> ${deadlineStr}\n` +
       (record.description ? `<b>Опис:</b> ${escTg(record.description)}` : '');
     await sendTelegram(env, st.telegram_chat_id, msg, {
       inline_keyboard: [[
-        { text: '▶️ Взяти в роботу', callback_data: `tsk:work:${record.id}` },
-        { text: '✅ Виконано', callback_data: `tsk:done:${record.id}` }
+        { text: '✅ Прийняти', callback_data: `tsk:work:${record.id}` }
       ]]
     });
   }
@@ -357,8 +361,12 @@ async function notifyTelegramOnCreate(env, sheet, record) {
       `<b>Ініціатор:</b> ${escTg(record.initiator)}\n` +
       (record.askod_ref ? `<b>АСКОД:</b> ${escTg(record.askod_ref)}\n` : '') +
       `<b>Зміст:</b> ${escTg(record.summary)}\n` +
-      `<b>Фінальний строк:</b> ${escTg(record.deadline)}`;
-    await sendTelegram(env, st.telegram_chat_id, msg);
+      `<b>Фінальний строк:</b> ${deadlineStr}`;
+    await sendTelegram(env, st.telegram_chat_id, msg, {
+      inline_keyboard: [[
+        { text: '✅ Прийняти', callback_data: `dir:work:${record.id}` }
+      ]]
+    });
   }
 }
 
@@ -620,16 +628,16 @@ async function handleApiPost(request, env, ctx) {
       if (!record.created_at) record.created_at = now.iso;
       if (record.status === 'Виконано' && !record.closed_at) record.closed_at = now.iso;
       await env.DB.prepare(
-        `INSERT INTO tasks (id, created_at, author_id, bureau_id, assignee_id, title, description, priority, deadline, status, report_text, closed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tasks (id, created_at, author_id, bureau_id, assignee_id, title, description, priority, deadline, deadline_time, status, report_text, closed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            bureau_id=excluded.bureau_id, assignee_id=excluded.assignee_id, title=excluded.title,
            description=excluded.description, priority=excluded.priority, deadline=excluded.deadline,
-           status=excluded.status, report_text=excluded.report_text, closed_at=excluded.closed_at`
+           deadline_time=excluded.deadline_time, status=excluded.status, report_text=excluded.report_text, closed_at=excluded.closed_at`
       ).bind(
         record.id, record.created_at, record.author_id || '', record.bureau_id || '', record.assignee_id || '',
         record.title || '', record.description || '', record.priority || 'Звичайний', record.deadline || '',
-        record.status || 'Нове', record.report_text || '', record.closed_at || ''
+        record.deadline_time || '', record.status || 'Нове', record.report_text || '', record.closed_at || ''
       ).run();
       if (action === 'create') ctx.waitUntil(notifyTelegramOnCreate(env, 'Tasks', record));
       await logAudit(env, actor, action, 'Tasks', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} завдання: ${record.title} (${record.status})`);
@@ -639,16 +647,16 @@ async function handleApiPost(request, env, ctx) {
     if (sheet === 'Directives') {
       if (!record.created_at) record.created_at = now.iso;
       await env.DB.prepare(
-        `INSERT INTO directives (id, created_at, initiator, askod_ref, summary, bureau_id, assignee_id, intermediate_date, deadline, status, result_text)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO directives (id, created_at, initiator, askod_ref, summary, bureau_id, assignee_id, intermediate_date, deadline, deadline_time, status, result_text)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            initiator=excluded.initiator, askod_ref=excluded.askod_ref, summary=excluded.summary,
            bureau_id=excluded.bureau_id, assignee_id=excluded.assignee_id, intermediate_date=excluded.intermediate_date,
-           deadline=excluded.deadline, status=excluded.status, result_text=excluded.result_text`
+           deadline=excluded.deadline, deadline_time=excluded.deadline_time, status=excluded.status, result_text=excluded.result_text`
       ).bind(
         record.id, record.created_at, record.initiator || '', record.askod_ref || '', record.summary || '',
         record.bureau_id || '', record.assignee_id || '', record.intermediate_date || '', record.deadline || '',
-        record.status || 'В роботі', record.result_text || ''
+        record.deadline_time || '', record.status || 'Нове', record.result_text || ''
       ).run();
       if (action === 'create') ctx.waitUntil(notifyTelegramOnCreate(env, 'Directives', record));
       await logAudit(env, actor, action, 'Directives', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} доручення: ${record.askod_ref || record.summary}`);

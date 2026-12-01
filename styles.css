@@ -325,3 +325,29 @@ html.dark .bpd-logo-dark {
   line-height: 1.15 !important;
 }
 
+/* Вбудовані підмодулі екосистеми БПД */
+.module-embed-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: calc(100vh - 118px);
+  min-height: 540px;
+}
+
+.module-embed-frame {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 480px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+
+@media (max-width: 767px) {
+  .module-embed-wrap {
+    height: calc(100vh - 170px);
+    min-height: 420px;
+  }
+}
+

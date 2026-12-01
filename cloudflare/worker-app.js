@@ -724,6 +724,173 @@ async function handleApiPost(request, env, ctx) {
   return jsonResponse({ ok: false, error: `Невідома дія: ${action}` }, 400);
 }
 
+async function handleAnalyticsProxy(request, url, env) {
+  if (!env.ANALYTICS_GAS_URL) {
+    return jsonResponse({ ok: false, error: 'ANALYTICS_GAS_URL не налаштовано' }, 503);
+  }
+  const from = (url.searchParams.get('from') || '').trim();
+  const to = (url.searchParams.get('to') || '').trim();
+  const bureau = (url.searchParams.get('bureau') || '').trim();
+  const refresh = url.searchParams.get('refresh') === '1' || Boolean(url.searchParams.get('t'));
+  const cacheKey = `analytics2026:${from || 'all'}:${to || 'all'}:${bureau || 'all'}`;
+
+  if (!refresh && env.PLANER_CACHE) {
+    const cached = await env.PLANER_CACHE.get(cacheKey);
+    if (cached) {
+      try {
+        return jsonResponse(JSON.parse(cached), 200, { 'X-Cache': 'HIT' });
+      } catch (ignore) {}
+    }
+  }
+
+  const upstreamParams = new URLSearchParams();
+  if (from) upstreamParams.set('from', from);
+  if (to) upstreamParams.set('to', to);
+  if (bureau) upstreamParams.set('bureau', bureau);
+  if (refresh) upstreamParams.set('t', String(Date.now()));
+  const qs = upstreamParams.toString();
+  const upstreamUrl = qs ? `${env.ANALYTICS_GAS_URL}${env.ANALYTICS_GAS_URL.includes('?') ? '&' : '?'}${qs}` : env.ANALYTICS_GAS_URL;
+
+  const resp = await fetch(upstreamUrl, {
+    method: 'GET',
+    redirect: 'follow',
+    signal: AbortSignal.timeout(25000)
+  });
+  if (!resp.ok) {
+    return jsonResponse({ ok: false, error: `Помилка upstream аналітики: HTTP ${resp.status}` }, 502);
+  }
+  const text = await resp.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    return jsonResponse({ ok: false, error: 'Некоректна JSON-відповідь від сервісу аналітики' }, 502);
+  }
+  if (!data || typeof data !== 'object' || !data.bvpd) {
+    return jsonResponse({ ok: false, error: 'Отримано неповну структуру даних аналітики' }, 502);
+  }
+
+  if (env.PLANER_CACHE) {
+    try {
+      await env.PLANER_CACHE.put(cacheKey, JSON.stringify(data), { expirationTtl: 600 });
+    } catch (ignore) {}
+  }
+
+  return jsonResponse(data, 200, { 'X-Cache': 'MISS' });
+}
+
+async function handleNakaz10Cases(request, url, env) {
+  if (request.method === 'GET') {
+    const actor = await resolveAccessActor(request, env);
+    const staffId = (url.searchParams.get('staffId') || actor.staff?.id || '').trim();
+    if (!staffId) {
+      return jsonResponse({ ok: true, storage: 'd1', cases: [] });
+    }
+    const res = await env.DB.prepare(
+      'SELECT id, staff_id, bureau_id, client_pib, kias_number, updated_at, payload_json FROM nakaz10_cases WHERE staff_id = ? ORDER BY updated_at DESC LIMIT 200'
+    ).bind(staffId).all();
+
+    const cases = [];
+    for (const r of (res.results || [])) {
+      try {
+        const parsed = JSON.parse(r.payload_json || '{}');
+        cases.push({
+          id: r.id,
+          updatedAt: r.updated_at || new Date().toISOString(),
+          data: parsed
+        });
+      } catch (ignore) {}
+    }
+    return jsonResponse({ ok: true, storage: 'd1', cases });
+  }
+
+  const contentLength = Number(request.headers.get('content-length') || '0');
+  if (contentLength > MAX_API_BODY) return jsonResponse({ ok: false, error: 'Payload too large' }, 413);
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_API_BODY) {
+    return jsonResponse({ ok: false, error: 'Payload too large' }, 413);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch (e) {
+    return jsonResponse({ ok: false, error: 'Invalid JSON' }, 400);
+  }
+  if (!body || typeof body !== 'object') return jsonResponse({ ok: false, error: 'Invalid payload' }, 400);
+
+  const actor = await resolveAccessActor(request, env, body.actor || null);
+  const effStaffId = String(body.staffId || actor.staff?.id || '').trim();
+  if (!effStaffId) {
+    return jsonResponse({ ok: false, error: 'Не визначено працівника (staffId)' }, 400);
+  }
+  const effBureauId = String(body.bureauId || actor.staff?.bureau_id || '').trim();
+  const action = String(body.action || '');
+
+  const upsertSql = `INSERT INTO nakaz10_cases (id, staff_id, bureau_id, client_pib, kias_number, updated_at, payload_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      staff_id = excluded.staff_id,
+      bureau_id = excluded.bureau_id,
+      client_pib = excluded.client_pib,
+      kias_number = excluded.kias_number,
+      updated_at = excluded.updated_at,
+      payload_json = excluded.payload_json`;
+
+  if (action === 'upsert') {
+    const item = body.caseItem || {};
+    const caseId = String(item.id || '').trim();
+    if (!caseId || !item.data || typeof item.data !== 'object') {
+      return jsonResponse({ ok: false, error: 'Некоректні дані справи' }, 400);
+    }
+    const updatedAt = String(item.updatedAt || new Date().toISOString());
+    const clientPib = String(item.data.clientPib || '').slice(0, 240);
+    const kiasNum = String(item.data.kiasNumber || '').slice(0, 120);
+    await env.DB.prepare(upsertSql).bind(
+      caseId, effStaffId, effBureauId, clientPib, kiasNum, updatedAt, JSON.stringify(item.data)
+    ).run();
+    return jsonResponse({ ok: true, id: caseId, updatedAt });
+  }
+
+  if (action === 'syncBatch') {
+    const list = Array.isArray(body.cases) ? body.cases.slice(0, 50) : [];
+    const batchSql = `INSERT INTO nakaz10_cases (id, staff_id, bureau_id, client_pib, kias_number, updated_at, payload_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        staff_id = excluded.staff_id,
+        bureau_id = excluded.bureau_id,
+        client_pib = excluded.client_pib,
+        kias_number = excluded.kias_number,
+        updated_at = excluded.updated_at,
+        payload_json = excluded.payload_json
+      WHERE excluded.updated_at >= nakaz10_cases.updated_at`;
+    const stmts = [];
+    for (const item of list) {
+      if (!item || !item.id || !item.data || typeof item.data !== 'object') continue;
+      const updatedAt = String(item.updatedAt || new Date().toISOString());
+      const clientPib = String(item.data.clientPib || '').slice(0, 240);
+      const kiasNum = String(item.data.kiasNumber || '').slice(0, 120);
+      stmts.push(
+        env.DB.prepare(batchSql).bind(
+          String(item.id), effStaffId, effBureauId, clientPib, kiasNum, updatedAt, JSON.stringify(item.data)
+        )
+      );
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+    return jsonResponse({ ok: true, synced: stmts.length });
+  }
+
+  if (action === 'delete') {
+    const delId = String(body.id || '').trim();
+    if (!delId) return jsonResponse({ ok: false, error: 'Не вказано id справи' }, 400);
+    await env.DB.prepare('DELETE FROM nakaz10_cases WHERE id = ? AND staff_id = ?').bind(delId, effStaffId).run();
+    await logAudit(env, actor, 'delete', 'Nakaz10Cases', delId, `Видалено справу Наказу № 10 (${delId})`);
+    return jsonResponse({ ok: true, id: delId });
+  }
+
+  return jsonResponse({ ok: false, error: `Невідома дія для nakaz10/cases: ${action}` }, 400);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -731,6 +898,26 @@ export default {
     if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/api/health') {
       const resp = jsonResponse({ ok: true, worker: 'planer-bpd', storage: 'd1' }, 200);
       return request.method === 'HEAD' ? new Response(null, { status: resp.status, headers: resp.headers }) : resp;
+    }
+
+    if (url.pathname === '/api/analytics') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleAnalyticsProxy(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/nakaz10/cases') {
+      try {
+        if (request.method === 'GET' || request.method === 'POST') {
+          return await handleNakaz10Cases(request, url, env);
+        }
+        return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
     }
 
     if (url.pathname === '/api' || url.pathname === '/api/') {

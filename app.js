@@ -313,9 +313,12 @@
         recalculateDeadlines(false);
         saveDbToCache();
         updateSyncBadge();
+        if (state.currentUser && typeof syncActiveContextToStorage === 'function') {
+          syncActiveContextToStorage();
+        }
         if (!silent) {
           showToast('Дані синхронізовано з ' + (state.storageMode === 'd1' ? 'Cloudflare D1' : 'Google Таблицями'), 'safe');
-        } else if (dataChanged && state.currentUser) {
+        } else if (dataChanged && state.currentUser && !EMBEDDED_MODULES[state.activeView]) {
           var mr = document.getElementById('modal-root');
           if (!mr || mr.classList.contains('hidden')) renderCurrentView();
         }
@@ -810,6 +813,7 @@
 
     updateUserProfileChrome();
     populateMobileBureauSelect();
+    syncActiveContextToStorage();
     setActiveView('dashboard');
   }
 
@@ -824,6 +828,136 @@
     document.getElementById('sidebar-user-bureau').textContent = getBureauShortName(state.currentUser.bureau_id);
     document.getElementById('mobile-more-user').textContent = state.currentUser.full_name;
     document.getElementById('mobile-more-role').textContent = (state.currentUser.short_position || state.currentUser.position) + ' · ' + state.currentUser.role;
+    syncActiveContextToStorage();
+  }
+
+  // ==================== ІНТЕГРОВАНІ МОДУЛІ (ПОРТАЛ, АНАЛІТИКА 2026, БВПД, НАКАЗ № 10) ====================
+  var EMBEDDED_MODULES = {
+    portal: {
+      src: './modules/portal/index.html?embedded=1',
+      fullUrl: './modules/portal/index.html',
+      title: 'Портал інструментів БПД',
+      subtitle: 'Єдиний каталог робочих сервісів, реєстрів, документообігу та навчальних ресурсів'
+    },
+    analytics2026: {
+      src: './modules/portal/dashboard.html?embedded=1',
+      fullUrl: './modules/portal/dashboard.html',
+      title: 'Аналітика 2026',
+      subtitle: 'Оперативні показники БВПД, БППД, ДКП та журналів Одеського відділу (через проксі /api/analytics)'
+    },
+    bvpd: {
+      src: './modules/bvpd/index.html?embedded=1',
+      fullUrl: './modules/bvpd/index.html',
+      title: 'Генератор документів БВПД',
+      subtitle: 'Заяви, талони, накази, службові листи, калькулятор доходів № 1445/5 та персональний ШІ'
+    },
+    nakaz10: {
+      src: './modules/nakaz10/index.html?embedded=1',
+      fullUrl: './modules/nakaz10/index.html',
+      title: 'Генератор документів (Наказ № 10)',
+      subtitle: 'Титульний аркуш та Додатки 1–4 · Автозаповнення профілю і хмарне збереження справ у D1'
+    }
+  };
+
+  function postMessageToEmbeddedModule(msg) {
+    var frame = document.getElementById('module-embed-iframe');
+    if (!frame || !frame.contentWindow) return;
+    try {
+      var targetOrigin = window.location.protocol === 'file:' ? '*' : window.location.origin;
+      frame.contentWindow.postMessage(msg, targetOrigin);
+    } catch (e) {}
+  }
+
+  function buildActiveContextPayload() {
+    if (!state.currentUser || !state.db) return null;
+    var staff = state.currentUser;
+    var bureau = (staff.bureau_id && staff.bureau_id !== 'DEPT')
+      ? getBureauById(staff.bureau_id)
+      : {
+          id: 'DEPT',
+          name: CFG.DEPARTMENT_TITLE,
+          short_name: 'Одеський відділ',
+          address: CFG.DEPARTMENT_ADDRESS,
+          phone: CFG.DEPARTMENT_PHONE
+        };
+    var deptHead = (state.db.Staff || []).find(function (s) { return s.id === 'S01'; }) || null;
+    return {
+      staff: {
+        id: staff.id,
+        full_name: staff.full_name,
+        position: staff.position || '',
+        short_position: staff.short_position || staff.position || '',
+        bureau_id: staff.bureau_id || 'DEPT',
+        email: staff.email || '',
+        phone: staff.phone || '',
+        role: staff.role || 'USER'
+      },
+      bureau: bureau ? {
+        id: bureau.id,
+        name: bureau.name,
+        short_name: bureau.short_name || bureau.name,
+        address: bureau.address || '',
+        phone: bureau.phone || ''
+      } : {
+        id: 'DEPT',
+        name: CFG.DEPARTMENT_TITLE,
+        short_name: 'Одеський відділ',
+        address: CFG.DEPARTMENT_ADDRESS,
+        phone: CFG.DEPARTMENT_PHONE
+      },
+      departmentHead: deptHead ? {
+        id: deptHead.id,
+        full_name: deptHead.full_name,
+        position: deptHead.position || ''
+      } : {
+        id: 'S01',
+        full_name: 'Туровський Ігор Сергійович',
+        position: ''
+      },
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function syncActiveContextToStorage() {
+    var payload = buildActiveContextPayload();
+    if (!payload) return;
+    try {
+      localStorage.setItem('bpd_active_context_v1', JSON.stringify(payload));
+    } catch (e) {}
+    postMessageToEmbeddedModule({ type: 'bpd:context', payload: payload });
+  }
+
+  function syncThemeKeys(isDark) {
+    var mode = isDark ? 'dark' : 'light';
+    try {
+      localStorage.setItem(CFG.STORAGE_KEYS.theme, mode);
+      localStorage.setItem('bpd-portal-theme', mode);
+      localStorage.setItem('theme', mode);
+      localStorage.setItem('bpd_nakaz10_theme_v1', mode);
+    } catch (e) {}
+    postMessageToEmbeddedModule({ type: 'bpd:theme', theme: mode });
+  }
+
+  function openModuleWithAppointment(moduleView, apptId) {
+    var a = (state.db && state.db.Appointments || []).find(function (item) { return item.id === apptId; });
+    if (!a) return;
+    var b = getBureauById(a.bureau_id);
+    var handoff = {
+      appointmentId: a.id,
+      clientName: a.client_name || '',
+      clientPhone: a.client_phone || '',
+      visitDate: a.visit_date || todayIso(),
+      visitTime: a.visit_time || '',
+      bureauId: a.bureau_id || '',
+      bureauAddress: b ? (b.address || '') : '',
+      staffId: a.staff_id || (state.currentUser ? state.currentUser.id : ''),
+      ts: Date.now()
+    };
+    try {
+      sessionStorage.setItem('bpd_handoff_client_v1', JSON.stringify(handoff));
+    } catch (e) {}
+    syncActiveContextToStorage();
+    setActiveView(moduleView);
   }
 
   // ==================== ТЕМА, БІЧНА ПАНЕЛЬ, НАВІГАЦІЯ ТА TOASTS ====================
@@ -840,9 +974,7 @@
   function toggleTheme() {
     document.documentElement.classList.toggle('dark');
     var isDark = document.documentElement.classList.contains('dark');
-    try {
-      localStorage.setItem(CFG.STORAGE_KEYS.theme, isDark ? 'dark' : 'light');
-    } catch (e) {}
+    syncThemeKeys(isDark);
     updateThemeUI();
   }
 
@@ -912,7 +1044,11 @@
       directives: ['Доручення керівництва', 'Реєстр доручень начальника Південного управління та начальника відділу'],
       ticket: ['Талон попереднього запису', 'Генерація офіційного талона на 1 аркуші (PDF, Word .docx, QR-код)'],
       analytics: ['Аналітика', 'Статистика прийому громадян, виконання завдань та навантаження по підрозділах'],
-      admin: ['Табель і Адміністрування', 'Матриця присутності, штатний розпис, довідник 6 бюро, укриття, журнал дій та Telegram']
+      admin: ['Табель і Адміністрування', 'Матриця присутності, штатний розпис, довідник 6 бюро, укриття, журнал дій та Telegram'],
+      portal: [EMBEDDED_MODULES.portal.title, EMBEDDED_MODULES.portal.subtitle],
+      analytics2026: [EMBEDDED_MODULES.analytics2026.title, EMBEDDED_MODULES.analytics2026.subtitle],
+      bvpd: [EMBEDDED_MODULES.bvpd.title, EMBEDDED_MODULES.bvpd.subtitle],
+      nakaz10: [EMBEDDED_MODULES.nakaz10.title, EMBEDDED_MODULES.nakaz10.subtitle]
     };
 
     var meta = titles[viewName] || titles.dashboard;
@@ -992,11 +1128,79 @@
   }
 
   // ==================== ГОЛОВНИЙ РЕНДЕРЕР ВКЛАДОК ====================
+  function renderEmbeddedModuleView(container, viewName) {
+    var mod = EMBEDDED_MODULES[viewName];
+    if (!mod) return;
+
+    syncActiveContextToStorage();
+    var isDark = document.documentElement.classList.contains('dark');
+    syncThemeKeys(isDark);
+
+    container.innerHTML =
+      '<div class="module-embed-wrap">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2 px-gutter-md py-gutter-xs rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline">' +
+          '<div class="flex items-center gap-2 min-w-0">' +
+            '<span class="px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Екосистема БПД</span>' +
+            '<span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">' + esc(mod.title) + '</span>' +
+          '</div>' +
+          '<div class="flex items-center gap-gutter-xs shrink-0">' +
+            '<button type="button" id="btn-module-reload" class="inline-flex items-center gap-1 px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">' +
+              '<span class="material-symbols-outlined text-[16px]">refresh</span>' +
+              '<span>Оновити модуль</span>' +
+            '</button>' +
+            '<a href="' + esc(mod.fullUrl) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">' +
+              '<span class="material-symbols-outlined text-[16px]">open_in_new</span>' +
+              '<span>У новій вкладці</span>' +
+            '</a>' +
+          '</div>' +
+        '</div>' +
+        '<iframe id="module-embed-iframe" src="' + esc(mod.src) + '" title="' + esc(mod.title) + '" class="module-embed-frame border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface"></iframe>' +
+      '</div>';
+
+    var frame = document.getElementById('module-embed-iframe');
+    if (frame) {
+      frame.addEventListener('load', function () {
+        var darkNow = document.documentElement.classList.contains('dark');
+        postMessageToEmbeddedModule({ type: 'bpd:theme', theme: darkNow ? 'dark' : 'light' });
+        var ctxPayload = buildActiveContextPayload();
+        if (ctxPayload) {
+          postMessageToEmbeddedModule({ type: 'bpd:context', payload: ctxPayload });
+        }
+        try {
+          var rawHandoff = sessionStorage.getItem('bpd_handoff_client_v1');
+          if (rawHandoff && (viewName === 'bvpd' || viewName === 'nakaz10')) {
+            var parsedHandoff = JSON.parse(rawHandoff);
+            if (parsedHandoff && (!parsedHandoff.ts || (Date.now() - parsedHandoff.ts) < 300000)) {
+              postMessageToEmbeddedModule({ type: 'bpd:prefill-client', payload: parsedHandoff });
+            }
+          }
+        } catch (e) {}
+      });
+    }
+
+    var reloadBtn = document.getElementById('btn-module-reload');
+    if (reloadBtn && frame) {
+      reloadBtn.addEventListener('click', function () {
+        frame.src = mod.src + '&r=' + Date.now();
+      });
+    }
+  }
+
   function renderCurrentView() {
     recalculateDeadlines(false);
     updateNavBadges();
     var container = document.getElementById('main-view-container');
     if (!container) return;
+
+    var isEmbed = Boolean(EMBEDDED_MODULES[state.activeView]);
+    container.className = isEmbed
+      ? 'flex-1 p-gutter-sm md:p-gutter-md max-w-none w-full mx-auto flex flex-col gap-gutter-sm'
+      : 'flex-1 p-gutter-md md:p-gutter-lg max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg';
+
+    if (isEmbed) {
+      renderEmbeddedModuleView(container, state.activeView);
+      return;
+    }
 
     if (state.activeView === 'dashboard') renderDashboardView(container);
     else if (state.activeView === 'appointments') renderAppointmentsView(container);
@@ -1657,7 +1861,11 @@
               (a.internal_note ? '<span class="font-body text-[10px] text-light-primary dark:text-dark-primary truncate" title="' + esc(a.internal_note) + '">📝 ' + esc(a.internal_note) + '</span>' : '') +
               '<div class="flex items-center justify-between gap-1 mt-0.5">' +
                 '<span class="px-1.5 py-0.2 rounded-full text-[10px] font-label ' + getApptStatusBadge(a.status) + '">' + esc(a.status) + '</span>' +
-                '<button type="button" data-open-ticket="' + esc(a.id) + '" class="font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline">Талон</button>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
+                  '<button type="button" data-appt-bvpd="' + esc(a.id) + '" title="Оформити заяву / наказ БВПД" class="font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:underline">БВПД</button>' +
+                  '<button type="button" data-appt-nakaz10="' + esc(a.id) + '" title="Створити справу за Наказом № 10" class="font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:underline">№10</button>' +
+                  '<button type="button" data-open-ticket="' + esc(a.id) + '" class="font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline">Талон</button>' +
+                '</div>' +
               '</div>' +
             '</div>';
           }).join('');
@@ -1735,8 +1943,10 @@
           '<p class="font-title text-title-md">' + esc(a.client_name) + (a.is_repeat ? ' (Повторне)' : '') + '</p>' +
           '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(phoneLbl) + ' · ' + esc(getBureauShortName(a.bureau_id)) + '</p>' +
           (a.internal_note ? '<p class="font-body text-body-sm text-light-primary dark:text-dark-primary">📝 ' + esc(a.internal_note) + '</p>' : '') +
-          '<div class="flex items-center gap-2 pt-1">' +
+          '<div class="flex flex-wrap items-center gap-2 pt-1">' +
             '<button type="button" data-open-ticket="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Талон PDF / Word</button>' +
+            '<button type="button" data-appt-bvpd="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">БВПД</button>' +
+            '<button type="button" data-appt-nakaz10="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Наказ № 10</button>' +
             '<button type="button" data-edit-appt="' + esc(a.id) + '" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Деталі</button>' +
             '<button type="button" data-book-slot="1" data-bureau="' + esc(a.bureau_id) + '" data-date="' + esc(state.filters.apptDate) + '" data-time="' + esc(time) + '" class="px-gutter-sm py-1 rounded border border-dashed border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-sm">+ Ще</button>' +
           '</div>' +
@@ -1823,6 +2033,8 @@
                   return '<option value="' + esc(st) + '"' + (a.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
                 }).join('') +
               '</select>' +
+              '<button type="button" data-appt-bvpd="' + esc(a.id) + '" title="Сформувати заяву / наказ БВПД для клієнта" class="px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm">БВПД</button>' +
+              '<button type="button" data-appt-nakaz10="' + esc(a.id) + '" title="Створити справу за Наказом № 10" class="px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm">№ 10</button>' +
               '<button type="button" data-open-ticket="' + esc(a.id) + '" class="px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Талон PDF / Word</button>' +
               '<button type="button" data-edit-appt="' + esc(a.id) + '" class="px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">Редагувати</button>' +
             '</div>' +
@@ -2123,6 +2335,18 @@
       });
     });
 
+    container.querySelectorAll('[data-appt-bvpd]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openModuleWithAppointment('bvpd', btn.getAttribute('data-appt-bvpd'));
+      });
+    });
+
+    container.querySelectorAll('[data-appt-nakaz10]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openModuleWithAppointment('nakaz10', btn.getAttribute('data-appt-nakaz10'));
+      });
+    });
+
     container.querySelectorAll('[data-appt-status]').forEach(function (sel) {
       sel.addEventListener('change', function () {
         var id = sel.getAttribute('data-appt-status');
@@ -2351,6 +2575,22 @@
           '<span>Одразу відкрити генератор талона (PDF / Word / QR) після збереження</span>' +
         '</label>' +
 
+        (isEdit
+          ? '<div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant flex flex-col gap-gutter-xs">' +
+              '<p class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Швидке оформлення документів для цього клієнта</p>' +
+              '<div class="flex flex-wrap items-center gap-gutter-sm">' +
+                '<button type="button" id="m-appt-to-bvpd" class="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint">' +
+                  '<span class="material-symbols-outlined text-[16px]">description</span>' +
+                  '<span>Заява / Наказ БВПД</span>' +
+                '</button>' +
+                '<button type="button" id="m-appt-to-nakaz10" class="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint">' +
+                  '<span class="material-symbols-outlined text-[16px]">folder_shared</span>' +
+                  '<span>Справа (Наказ № 10)</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>'
+          : '') +
+
         '<div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">' +
           (isEdit && canEditAppointment(rec)
             ? '<button type="button" id="m-appt-delete" class="px-gutter-md py-gutter-xs rounded border border-light-critical dark:border-dark-critical text-light-critical dark:text-dark-critical font-label text-label-md">Видалити</button>'
@@ -2413,6 +2653,21 @@
     runLiveValidation();
 
     document.getElementById('m-appt-cancel').addEventListener('click', closeModal);
+
+    var toBvpdBtn = document.getElementById('m-appt-to-bvpd');
+    if (toBvpdBtn) {
+      toBvpdBtn.addEventListener('click', function () {
+        closeModal();
+        openModuleWithAppointment('bvpd', rec.id);
+      });
+    }
+    var toNakazBtn = document.getElementById('m-appt-to-nakaz10');
+    if (toNakazBtn) {
+      toNakazBtn.addEventListener('click', function () {
+        closeModal();
+        openModuleWithAppointment('nakaz10', rec.id);
+      });
+    }
 
     var delBtn = document.getElementById('m-appt-delete');
     if (delBtn) {
@@ -4490,9 +4745,28 @@
       if (sel) return;
       closeModal();
     });
+
+    global.addEventListener('message', function (event) {
+      var sameOrigin = global.location.protocol === 'file:'
+        ? (event.origin === 'null' || !event.origin)
+        : (event.origin === global.location.origin);
+      if (!sameOrigin || !event.data || typeof event.data !== 'object') return;
+      if (event.data.type === 'bpd:navigate' && event.data.view) {
+        setActiveView(String(event.data.view));
+      } else if (event.data.type === 'bpd:theme-changed') {
+        var wantDark = event.data.theme === 'dark';
+        var curDark = document.documentElement.classList.contains('dark');
+        if (wantDark !== curDark) {
+          document.documentElement.classList.toggle('dark', wantDark);
+          syncThemeKeys(wantDark);
+          updateThemeUI();
+        }
+      }
+    });
   }
 
   function bootstrap() {
+    syncThemeKeys(document.documentElement.classList.contains('dark'));
     updateThemeUI();
     try {
       if (localStorage.getItem(CFG.STORAGE_KEYS.sidebar) === '1') {

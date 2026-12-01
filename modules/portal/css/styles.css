@@ -1,0 +1,137 @@
+.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 1;
+  transition: opacity 250ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.auth-overlay.is-hiding {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html.bpd-authenticated #auth-overlay {
+  display: none;
+}
+
+html:not(.bpd-authenticated) body {
+  overflow: hidden;
+}
+
+@keyframes auth-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-6px);
+  }
+  40%, 80% {
+    transform: translateX(6px);
+  }
+}
+
+.auth-shake {
+  animation: auth-shake 320ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-overlay {
+    transition: none;
+  }
+  .auth-shake {
+    animation: none;
+  }
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    overflow: visible !important;
+  }
+
+  #portal-app,
+  #auth-overlay,
+  #report-modal-actions {
+    display: none !important;
+  }
+
+  #report-modal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #report-modal-panel {
+    max-width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+
+  #report-modal-body {
+    overflow: visible !important;
+    max-height: none !important;
+    padding: 12px 0 !important;
+  }
+
+  #report-modal,
+  #report-modal * {
+    color: #0F172A !important;
+    border-color: #CBD5E1 !important;
+  }
+
+  #report-modal thead,
+  #report-modal tr.report-total-row {
+    background: #F1F5F9 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #report-modal table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  #report-modal tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #report-modal section {
+    break-inside: avoid-page;
+  }
+}

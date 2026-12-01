@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Генератор документів БВПД — Наказ № 10</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('bpd_nakaz10_theme_v1');
+        var preferDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && preferDark)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <!-- Вбудований SVG-спрайт іконок для 100% автономної роботи офлайн -->
+  <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ic-scale" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
+    <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+    <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="ic-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="ic-file-plus" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/></symbol>
+    <symbol id="ic-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
+    <symbol id="ic-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="ic-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+    <symbol id="ic-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+    <symbol id="ic-building" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></symbol>
+    <symbol id="ic-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="ic-user-check" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></symbol>
+    <symbol id="ic-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></symbol>
+    <symbol id="ic-contact" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+    <symbol id="ic-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+    <symbol id="ic-mail" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+    <symbol id="ic-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="ic-message" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+    <symbol id="ic-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
+    <symbol id="ic-file-archive" viewBox="0 0 24 24"><path d="M10 12v-1"/><path d="M10 18v-2"/><path d="M10 7V6"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01"/><circle cx="10" cy="20" r="2"/></symbol>
+    <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="ic-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="ic-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="ic-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="ic-gavel" viewBox="0 0 24 24"><path d="m14.5 12.5-8 8a2.119 2.119 0 1 1-3-3l8-8"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/></symbol>
+    <symbol id="ic-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+    <symbol id="ic-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></symbol>
+    <symbol id="ic-eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
+  </svg>
+
+  <header class="app-header header-mesh">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon-box" aria-hidden="true">
+          <svg class="ic ic-lg"><use href="#ic-scale"/></svg>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <span class="brand-pill">БВПД</span>
+            <h1>Генератор документів БВПД (Наказ № 10)</h1>
+          </div>
+          <p class="brand-subtitle">Титульний аркуш та Додатки 1–4: Протокол, Акт, Анкета, Звіт • Автономна робота офлайн</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="save-pill" title="Дані автоматично зберігаються у браузері">
+          <span class="save-dot-wrap" aria-hidden="true">
+            <span class="save-dot-ping"></span>
+            <span class="save-dot-core"></span>
+          </span>
+          <span id="saveStatus">Збережено</span>
+        </div>
+
+        <button type="button" class="btn btn-secondary btn-sm theme-toggle-btn" id="btnThemeToggle" aria-label="Перемкнути світлу або темну тему" title="Світла / Темна тема">
+          <svg class="ic icon-sun"><use href="#ic-sun"/></svg>
+          <svg class="ic icon-moon"><use href="#ic-moon"/></svg>
+        </button>
+
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCasesModal">
+          <svg class="ic ic-sm"><use href="#ic-folder"/></svg>
+          <span>Мої справи</span>
+          <span id="casesCountBadge" class="btn-count-badge">1</span>
+        </button>
+
+        <button type="button" class="btn btn-secondary btn-sm desktop-only-action" id="btnNewCase">
+          <svg class="ic ic-sm"><use href="#ic-file-plus"/></svg>
+          <span>Нова справа</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm desktop-only-action" id="btnExportJson">
+          <svg class="ic ic-sm"><use href="#ic-download"/></svg>
+          <span>Зберегти .json</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm desktop-only-action" id="btnImportJson">
+          <svg class="ic ic-sm"><use href="#ic-folder-open"/></svg>
+          <span>Відкрити .json</span>
+        </button>
+        <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
+
+        <div class="mobile-menu-wrap">
+          <button type="button" class="btn btn-secondary btn-sm theme-toggle-btn" id="btnMobileMenu" aria-label="Додаткові дії" aria-expanded="false">
+            <svg class="ic"><use href="#ic-more"/></svg>
+          </button>
+          <div id="mobileActionsMenu" class="mobile-dropdown" hidden>
+            <button type="button" class="mobile-dropdown-item" id="btnMobNewCase">
+              <svg class="ic ic-sm"><use href="#ic-file-plus"/></svg> Нова справа
+            </button>
+            <button type="button" class="mobile-dropdown-item" id="btnMobExportJson">
+              <svg class="ic ic-sm"><use href="#ic-download"/></svg> Зберегти справу (.json)
+            </button>
+            <button type="button" class="mobile-dropdown-item" id="btnMobImportJson">
+              <svg class="ic ic-sm"><use href="#ic-folder-open"/></svg> Відкрити справу (.json)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="tabs-bar" aria-label="Розділи документації">
+      <div class="tabs-inner">
+        <button type="button" class="tab-btn active" data-tab="common">1. Спільні дані</button>
+        <button type="button" class="tab-btn" data-tab="titul">
+          <svg class="ic ic-sm"><use href="#ic-file-text"/></svg>
+          2. Титульний аркуш
+        </button>
+        <button type="button" class="tab-btn" data-tab="dodatok1">3. Протокол</button>
+        <button type="button" class="tab-btn" data-tab="dodatok2">4. Акт</button>
+        <button type="button" class="tab-btn" data-tab="dodatok3">5. Анкета</button>
+        <button type="button" class="tab-btn" data-tab="dodatok4">6. Звіт</button>
+        <button type="button" class="tab-btn tab-profile" data-tab="profile">
+          <svg class="ic ic-sm"><use href="#ic-building"/></svg>
+          Профіль юриста та бюро
+        </button>
+        <span id="tabIndicator" class="tab-indicator" aria-hidden="true"></span>
+      </div>
+    </nav>
+  </header>
+
+  <main class="main-content">
+    <!-- TAB 1: СПІЛЬНІ ДАНІ СПРАВИ -->
+    <section id="tab-common" class="tab-panel active">
+      <div class="info-banner">
+        <svg class="ic ic-lg"><use href="#ic-info"/></svg>
+        <div>Заповніть спільні відомості один раз — вони автоматично підставляться у <strong>Титульний аркуш</strong> та <strong>Додатки 1–4</strong>. Порожні поля в готових документах залишаються охайними лініями для заповнення від руки.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <div class="card-icon"><svg class="ic"><use href="#ic-user-check"/></svg></div>
+            <div>
+              <h2 class="card-title">Клієнт та реквізити доручення / справи</h2>
+              <p class="card-sub">Ключові ідентифікатори клієнта та облікові дані в системі КІАС</p>
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="common_clientPib">П.І.Б. клієнта (повністю)</label>
+            <input type="text" id="common_clientPib" data-bind="case.clientPib" placeholder="Наприклад: Коваленко Олена Миколаївна">
+          </div>
+          <div class="field">
+            <label for="common_kiasNumber">Реєстраційний номер справи у КІАС</label>
+            <input type="text" id="common_kiasNumber" data-bind="case.kiasNumber" placeholder="Наприклад: 1234/2026-ОД">
+          </div>
+        </div>
+        <div class="grid-4">
+          <div class="field">
+            <div class="field-header">
+              <label for="common_orderDate">Наказ про уповноваження (дата)</label>
+              <button type="button" class="btn-link btn-today" data-set-today="case.orderDate">Сьогодні</button>
+            </div>
+            <input type="date" id="common_orderDate" data-bind="case.orderDate">
+          </div>
+          <div class="field">
+            <label for="common_orderNumber">Наказ про уповноваження (№)</label>
+            <input type="text" id="common_orderNumber" data-bind="case.orderNumber" placeholder="Наприклад: 145-у">
+          </div>
+          <div class="field">
+            <div class="field-header">
+              <label for="common_poaDate">Довіреність (дата, за наявності)</label>
+              <button type="button" class="btn-link btn-today" data-set-today="case.poaDate">Сьогодні</button>
+            </div>
+            <input type="date" id="common_poaDate" data-bind="case.poaDate">
+          </div>
+          <div class="field">
+            <label for="common_poaNumber">Довіреність (№, за наявності)</label>
+            <input type="text" id="common_poaNumber" data-bind="case.poaNumber" placeholder="Для Додатку 4 (Звіт)">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <div class="card-icon"><svg class="ic"><use href="#ic-briefcase"/></svg></div>
+            <div>
+              <h2 class="card-title">Конфіденційна зустріч та суть питання</h2>
+              <p class="card-sub">Контроль 7-денного строку та фабула правового звернення</p>
+            </div>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <div class="field-header">
+              <label for="common_meetingDate">Дата конфіденційної зустрічі</label>
+              <button type="button" class="btn-link btn-today" data-set-today="case.meetingDate">Сьогодні</button>
+            </div>
+            <input type="date" id="common_meetingDate" data-bind="case.meetingDate">
+          </div>
+          <div class="field">
+            <label for="common_meetingFormat">Формат проведення зустрічі</label>
+            <select id="common_meetingFormat" data-bind="case.meetingFormat">
+              <option value="очний">очний</option>
+              <option value="відеозвʼязок">відеозвʼязок</option>
+              <option value="other">інше (вказати)...</option>
+              <option value="">не заповнювати</option>
+            </select>
+          </div>
+          <div class="field" id="wrap_meetingFormatOther" hidden>
+            <label for="common_meetingFormatOther">Вкажіть формат зустрічі</label>
+            <input type="text" id="common_meetingFormatOther" data-bind="case.meetingFormatOther" placeholder="Наприклад: телефонний звʼязок">
+          </div>
+        </div>
+        <div id="workingDaysHint" class="working-days-hint" hidden></div>
+
+        <div class="field">
+          <div class="field-header">
+            <label for="common_meetingPlace">Місце проведення конфіденційної зустрічі (повна адреса, назва установи/організації)</label>
+            <button type="button" class="btn-link" id="btnUseBureauAddress">
+              <svg class="ic ic-sm"><use href="#ic-map-pin"/></svg> Підставити адресу бюро з профілю
+            </button>
+          </div>
+          <input type="text" id="common_meetingPlace" data-bind="case.meetingPlace" placeholder="Наприклад: м. Одеса, вул. ..., Одеське бюро правничої допомоги">
+        </div>
+
+        <div class="field">
+          <label for="common_issueSummary">Суть правового питання (стислий виклад обставин, що стали підставою для звернення)</label>
+          <div class="snippet-bar" data-snippet-group="issueSummary">
+            <span class="snippet-label">Швидка вставка:</span>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.issueSummary" data-snippet-text="Стягнення аліментів на утримання неповнолітньої дитини у судовому порядку."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Стягнення аліментів</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.issueSummary" data-snippet-text="Розірвання шлюбу та визначення правових наслідків припинення шлюбних відносин."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Розірвання шлюбу</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.issueSummary" data-snippet-text="Оскарження відмови органу Пенсійного фонду України у призначенні/перерахунку пенсії."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Перерахунок пенсії</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.issueSummary" data-snippet-text="Встановлення факту, що має юридичне значення, у порядку окремого провадження."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Встановлення факту</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.issueSummary" data-snippet-text="Захист прав внутрішньо переміщеної особи щодо соціальних виплат, житлових або майнових прав."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Захист прав ВПО</button>
+          </div>
+          <textarea id="common_issueSummary" rows="4" data-bind="case.issueSummary" placeholder="Використовується у Титульному аркуші, п. 2 Протоколу та Анкеті клієнта"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <div class="card-icon"><svg class="ic"><use href="#ic-contact"/></svg></div>
+            <div>
+              <h2 class="card-title">Контактні дані клієнта (п. 8.1 Протоколу та Анкета)</h2>
+              <p class="card-sub">Канали зв’язку для фіксації у Протоколі та Анкеті зворотного зв’язку</p>
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="common_clientPhone">Телефон клієнта</label>
+            <div class="input-icon-wrap">
+              <svg class="ic"><use href="#ic-phone"/></svg>
+              <input type="text" id="common_clientPhone" data-bind="case.clientPhone" placeholder="+38 (0__) ___-__-__">
+            </div>
+          </div>
+          <div class="field">
+            <label for="common_clientEmail">Електронна пошта клієнта</label>
+            <div class="input-icon-wrap">
+              <svg class="ic"><use href="#ic-mail"/></svg>
+              <input type="email" id="common_clientEmail" data-bind="case.clientEmail" placeholder="client@example.com">
+            </div>
+          </div>
+          <div class="field">
+            <label for="common_clientPost">Поштовий зв’язок (адреса для листування)</label>
+            <div class="input-icon-wrap">
+              <svg class="ic"><use href="#ic-map-pin"/></svg>
+              <input type="text" id="common_clientPost" data-bind="case.clientPost" placeholder="Індекс, місто, вулиця, буд., кв.">
+            </div>
+          </div>
+          <div class="field">
+            <label for="common_clientOtherContact">Інший спосіб зв’язку (месенджер тощо)</label>
+            <div class="input-icon-wrap">
+              <svg class="ic"><use href="#ic-message"/></svg>
+              <input type="text" id="common_clientOtherContact" data-bind="case.clientOtherContact" placeholder="Viber / Telegram / контактна особа">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ТИТУЛЬНИЙ АРКУШ СПРАВИ (ДОСЬЄ) -->
+    <section id="tab-titul" class="tab-panel">
+      <div class="info-banner">
+        <svg class="ic ic-lg"><use href="#ic-info"/></svg>
+        <div>П.І.Б. клієнта, номер у КІАС, Наказ про уповноваження та дані працівника з бюро підтягуються автоматично зі спільної картки й профілю. Праворуч — пропорційний макет аркуша А4 у реальному часі.</div>
+      </div>
+
+      <div id="titulMobileSwitch" class="titul-mobile-switch" role="tablist" aria-label="Режим перегляду титульного аркуша">
+        <button type="button" class="titul-switch-btn is-active" data-titul-view="form">Заповнення</button>
+        <button type="button" class="titul-switch-btn" data-titul-view="preview">Макет А4</button>
+      </div>
+
+      <div class="titul-layout" id="titulLayout">
+        <div class="titul-form-col">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-head-left">
+                <div class="card-icon"><svg class="ic"><use href="#ic-file-text"/></svg></div>
+                <div>
+                  <h2 class="card-title">Наказ про надання БВПД та клієнт у наказах</h2>
+                  <p class="card-sub">Реквізити наказу про надання допомоги та відмінюване ім’я клієнта</p>
+                </div>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="titul_orderGrantNumber">Наказ про надання БВПД (№)</label>
+                <input type="text" id="titul_orderGrantNumber" data-bind="case.titul.orderGrantNumber" placeholder="Наприклад: 140-б">
+              </div>
+              <div class="field">
+                <div class="field-header">
+                  <label for="titul_orderGrantDate">Наказ про надання БВПД (дата)</label>
+                  <button type="button" class="btn-link btn-today" data-set-today="case.titul.orderGrantDate">Сьогодні</button>
+                </div>
+                <input type="date" id="titul_orderGrantDate" data-bind="case.titul.orderGrantDate">
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-header">
+                <label for="titul_orderClientName">Клієнт у наказах (ініціали та прізвище в потрібному відмінку)</label>
+                <button type="button" class="btn-link" id="btnDeriveOrderClient">Сформувати з П.І.Б.</button>
+              </div>
+              <input type="text" id="titul_orderClientName" data-bind="case.titul.orderClientName" placeholder="Наприклад: О.М. Коваленко">
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Деталі справи для титульного аркуша</h2>
+            <div class="field">
+              <label for="titul_serviceType">Вид правничої послуги</label>
+              <select id="titul_serviceType" data-bind="case.titul.serviceType">
+                <option value="складення документів процесуального характеру">Складення документів процесуального характеру</option>
+                <option value="здійснення представництва інтересів">Здійснення представництва інтересів</option>
+              </select>
+            </div>
+            <div class="field">
+              <div class="field-header">
+                <label for="titul_disputeSubject">Суть спору <span class="hint-inline">(якщо порожньо — береться зі спільної картки)</span></label>
+                <button type="button" class="btn-link" id="btnCopyIssueToTitul">Скопіювати зі спільної картки</button>
+              </div>
+              <textarea id="titul_disputeSubject" rows="3" data-bind="case.titul.disputeSubject" placeholder="Наприклад: про розірвання шлюбу"></textarea>
+            </div>
+          </div>
+
+          <div class="card card-accent" id="wrap_titul_representation" hidden>
+            <div class="card-head">
+              <div class="card-head-left">
+                <div class="card-icon"><svg class="ic"><use href="#ic-gavel"/></svg></div>
+                <div>
+                  <h2 class="card-title">Представництво інтересів</h2>
+                  <p class="card-sub">Відомості про суд/орган, номер справи та провадження</p>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="titul_courtName">Орган, в якому перебуває провадження</label>
+              <input type="text" id="titul_courtName" data-bind="case.titul.courtName" placeholder="Назва суду або органу">
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="titul_caseNumber">№ справи</label>
+                <input type="text" id="titul_caseNumber" data-bind="case.titul.caseNumber" placeholder="Напр. 420/11842/26">
+              </div>
+              <div class="field">
+                <label for="titul_proceedingNumber">№ провадження</label>
+                <input type="text" id="titul_proceedingNumber" data-bind="case.titul.proceedingNumber" placeholder="Напр. П/815/3490/26">
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header-row">
+              <h2 class="card-title">Терміни досьє</h2>
+              <button type="button" class="btn-link" id="btnTitulGoToProfile">Змінити працівника або бюро у профілі</button>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <div class="field-header">
+                  <label for="titul_startDate">Почато (дата)</label>
+                  <button type="button" class="btn-link btn-today" data-set-today="case.titul.startDate">Сьогодні</button>
+                </div>
+                <input type="date" id="titul_startDate" data-bind="case.titul.startDate">
+              </div>
+              <div class="field">
+                <div class="field-header">
+                  <label for="titul_endDate">Закінчено (дата)</label>
+                  <button type="button" class="btn-link btn-today" data-set-today="case.titul.endDate">Сьогодні</button>
+                </div>
+                <input type="date" id="titul_endDate" data-bind="case.titul.endDate">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="titul-preview-pane">
+          <div class="titul-preview-meta">
+            <span>Попередній перегляд (А4)</span>
+            <span>Times New Roman • 1 арк.</span>
+          </div>
+          <div id="a4Preview" class="a4-sheet">
+            <div>
+              <p class="a4-org-main">ПІВДЕННИЙ МІЖРЕГІОНАЛЬНИЙ ЦЕНТР З НАДАННЯ БЕЗОПЛАТНОЇ ПРАВНИЧОЇ ДОПОМОГИ</p>
+              <p class="a4-org-sub">ПІВДЕННЕ УПРАВЛІННЯ НАДАННЯ БЕЗОПЛАТНОЇ ПРАВНИЧОЇ ДОПОМОГИ</p>
+              <p class="a4-org-sub a4-org-dept">ОДЕСЬКИЙ ВІДДІЛ НАДАННЯ БЕЗОПЛАТНОЇ ПРАВНИЧОЇ ДОПОМОГИ</p>
+              <p class="a4-dossier">ДОСЬЄ</p>
+              <p class="a4-body">
+                <strong>Реєстраційний номер справи КІАС:</strong>&nbsp;<span id="prevTitulKias">___________________</span>&nbsp;.
+              </p>
+              <p class="a4-body a4-justify a4-mt">
+                Наказ Південного міжрегіонального центру з надання безоплатної правничої допомоги від <span id="prevTitulOrder1Date">«___» ___________ 20___</span> року №&nbsp;<span id="prevTitulOrder1Number">________________</span>&nbsp;«Про надання безоплатної вторинної правничої допомоги <span id="prevTitulOrderClient1">___________________</span>».
+              </p>
+              <p class="a4-body a4-justify a4-mt">
+                Наказ Південного міжрегіонального центру з надання безоплатної правничої допомоги від <span id="prevTitulOrder2Date">«___» ___________ 20___</span> року №&nbsp;<span id="prevTitulOrder2Number">________________</span>&nbsp;«Про уповноваження працівника Південного міжрегіонального центру з надання безоплатної правничої допомоги для надання безоплатної вторинної правничої допомоги <span id="prevTitulOrderClient2">___________________</span>».
+              </p>
+              <p class="a4-body a4-justify a4-mt">
+                <strong>Уповноважений працівник:</strong> <span id="prevTitulEmpName">___________________</span>, <span id="prevTitulEmpPos">юрист/начальник</span><span id="prevTitulEmpBureau"></span> Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги.
+              </p>
+            </div>
+
+            <div class="a4-client-wrap">
+              <p id="prevTitulClientLast" class="a4-client">___________________</p>
+              <p id="prevTitulClientFirstMid" class="a4-client"></p>
+            </div>
+
+            <div>
+              <p class="a4-body">
+                <strong>Вид правничої послуги:</strong> <span id="prevTitulServiceType">складення документів процесуального характеру</span>
+              </p>
+              <p class="a4-body a4-justify a4-mt">
+                <strong>Суть спору:</strong> <span id="prevTitulDispute">________________________________________</span>
+              </p>
+              <div id="prevTitulRepBlock" class="a4-rep-block" hidden>
+                <p class="a4-body">
+                  <strong>Орган, в якому перебуває провадження:</strong> <span id="prevTitulCourt">_______________________________</span>
+                </p>
+                <p class="a4-body a4-mt-sm">
+                  <strong>№ справи:</strong> <span id="prevTitulCaseNum">_____________</span>&nbsp;&nbsp;&nbsp;&nbsp;<strong>№ провадження:</strong> <span id="prevTitulProcNum">_____________</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="a4-terms">
+              <p>Почато: <span id="prevTitulStartDate">“____”____________ 20____</span> р.</p>
+              <p>Закінчено: <span id="prevTitulEndDate">“____”____________ 20____</span> р.</p>
+              <p class="a4-terms-retention">Термін зберігання – 3 р.1, ст. 89</p>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary titul-download-btn" data-download-doc="titul">
+            <svg class="ic"><use href="#ic-file-text"/></svg>
+            Завантажити Титульний аркуш (.docx)
+          </button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 3: ДОДАТОК 1 (ПРОТОКОЛ) -->
+    <section id="tab-dodatok1" class="tab-panel">
+      <div class="card">
+        <h2 class="card-title">1. Параметри конфіденційної зустрічі (Протокол)</h2>
+        <div class="grid-2">
+          <div class="field">
+            <label>Номер/тип конфіденційної зустрічі</label>
+            <div class="inline-options">
+              <label class="radio-pill"><input type="radio" name="p1_meetingType" value="first" data-bind="case.dodatok1.meetingType"> перша</label>
+              <label class="radio-pill"><input type="radio" name="p1_meetingType" value="repeat" data-bind="case.dodatok1.meetingType"> повторна</label>
+              <label class="radio-pill"><input type="radio" name="p1_meetingType" value="" data-bind="case.dodatok1.meetingType"> не позначати</label>
+            </div>
+          </div>
+          <div class="field" id="wrap_p1_repeatNumber" hidden>
+            <label for="p1_repeatNumber">Номер повторної зустрічі (№)</label>
+            <input type="text" id="p1_repeatNumber" data-bind="case.dodatok1.repeatNumber" placeholder="Наприклад: 2">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Дата зустрічі погоджена з клієнтом</label>
+          <div class="inline-options">
+            <label class="radio-pill"><input type="radio" name="p1_dateAgreed" value="within7" data-bind="case.dodatok1.dateAgreed"> так, у межах 7 робочих днів</label>
+            <label class="radio-pill"><input type="radio" name="p1_dateAgreed" value="beyond7" data-bind="case.dodatok1.dateAgreed"> так, поза межами 7 робочих днів</label>
+            <label class="radio-pill"><input type="radio" name="p1_dateAgreed" value="" data-bind="case.dodatok1.dateAgreed"> не позначати</label>
+          </div>
+          <div id="workingDaysHintP1" class="working-days-hint" hidden></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">3.1. Надані клієнтом копії документів</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddP1Provided">+ Додати документ</button>
+        </div>
+        <div class="snippet-bar">
+          <span class="snippet-label">Швидке додавання:</span>
+          <button type="button" class="snippet-chip" data-doc-snippet="p1Provided" data-doc-name="Копія паспорта громадянина України" data-doc-issuer="ДМС України"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Паспорт</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p1Provided" data-doc-name="Копія картки платника податків (РНОКПП)" data-doc-issuer="ДПС України"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> РНОКПП</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p1Provided" data-doc-name="Копія довідки про взяття на облік ВПО" data-doc-issuer="Управління соціального захисту"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Довідка ВПО</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p1Provided" data-doc-name="Копія свідоцтва про народження" data-doc-issuer="Відділ ДРАЦС"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Свідоцтво про народження</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p1Provided" data-doc-name="Копія свідоцтва про шлюб" data-doc-issuer="Відділ ДРАЦС"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Свідоцтво про шлюб</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p1Provided" data-doc-name="Копія рішення суду" data-doc-issuer="Суд"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Рішення суду</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p1Provided" data-doc-name="Копія витягу з державного реєстру" data-doc-issuer="Державний реєстратор / ЦНАП"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Витяг з реєстру</button>
+        </div>
+        <div id="list_p1_providedDocs" class="dynamic-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">3.2. Документи, які клієнту потрібно надати</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddP1Needed">+ Додати документ</button>
+        </div>
+        <div id="list_p1_neededDocs" class="dynamic-table"></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">4. Бажаний результат та 5. Роз’яснення</h2>
+        <div class="field">
+          <label for="p1_desiredResult">4. Бажаний результат клієнта (якого саме результату клієнт очікує від надання послуги)</label>
+          <div class="snippet-bar">
+            <span class="snippet-label">Шаблони:</span>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.desiredResult" data-snippet-text="Задоволення позовних вимог у повному обсязі та захист порушених прав у судовому порядку."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Задоволення позову</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.desiredResult" data-snippet-text="Підготовка та подання до суду відповідної процесуальної заяви (клопотання)."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Підготовка документа</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.desiredResult" data-snippet-text="Скасування оскаржуваного рішення (постанови) та зобов’язання вчинити певні дії."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Скасування рішення</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.desiredResult" data-snippet-text="Призначення та стягнення аліментів на утримання дитини."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Стягнення аліментів</button>
+          </div>
+          <textarea id="p1_desiredResult" rows="3" data-bind="case.dodatok1.desiredResult" placeholder="Опишіть очікуваний результат"></textarea>
+        </div>
+        <div class="field">
+          <label>5. Роз’яснення та інформація, надані уповноваженим працівником</label>
+          <div class="checkbox-stack">
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.expl51"> 5.1. Можливі правові наслідки досягнення/недосягнення бажаного результату</label>
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.expl52"> 5.2. Право на медіацію та порядок її реалізації</label>
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.expl53"> 5.3. Судові та процесуальні витрати (судовий збір, експертиза, листування тощо)</label>
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.expl54"> 5.4. Строк підготовки документа процесуального характеру (протягом 30 днів...)</label>
+            <div class="check-with-input">
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.expl55"> 5.5. Інше (зазначити):</label>
+              <input type="text" data-bind="case.dodatok1.expl55Text" placeholder="Додаткове розʼяснення...">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">6. Узгодження правової позиції</h2>
+        <div class="field">
+          <label>6.1. Правова позиція узгоджена</label>
+          <div class="inline-options">
+            <label class="radio-pill"><input type="radio" name="p1_positionAgreed" value="yes" data-bind="case.dodatok1.positionAgreed"> так</label>
+            <label class="radio-pill"><input type="radio" name="p1_positionAgreed" value="no" data-bind="case.dodatok1.positionAgreed"> ні</label>
+            <label class="radio-pill"><input type="radio" name="p1_positionAgreed" value="" data-bind="case.dodatok1.positionAgreed"> не позначати</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="p1_agreedPositionText">6.2. Узгоджена правова позиція (вільний текст)</label>
+          <div class="snippet-bar">
+            <span class="snippet-label">Шаблони:</span>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.agreedPositionText" data-snippet-text="Звернутися до суду з позовною заявою про захист порушеного права та сформувати доказову базу."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Позов до суду</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.agreedPositionText" data-snippet-text="Підготувати заяву в порядку окремого провадження на підставі наявних та додатково зібраних доказів."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Окреме провадження</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.agreedPositionText" data-snippet-text="Оскаржити дії/бездіяльність чи рішення суб’єкта владних повноважень в адміністративному суді."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Адмінпозов</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok1.agreedPositionText" data-snippet-text="Зібрати необхідні докази, направити запити та за результатами узгодити подальші процесуальні кроки."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Збір доказів і запити</button>
+          </div>
+          <textarea id="p1_agreedPositionText" rows="3" data-bind="case.dodatok1.agreedPositionText" placeholder="Суть узгодженої правової позиції"></textarea>
+        </div>
+        <div class="field">
+          <label>6.4. Якщо правова позиція не узгоджена</label>
+          <div class="checkbox-stack">
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.notAgreedDocs"> потрібні додаткові документи</label>
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.notAgreedMeeting"> необхідна повторна зустріч</label>
+            <div class="check-with-input">
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.notAgreedOther"> інше (зазначити):</label>
+              <input type="text" data-bind="case.dodatok1.notAgreedOtherText" placeholder="Інша причина...">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">7. Наступні дії, які погодили клієнт і уповноважений працівник</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddP1Action">+ Додати дію</button>
+        </div>
+        <div class="snippet-bar">
+          <span class="snippet-label">Типові дії:</span>
+          <button type="button" class="snippet-chip" data-action-snippet="Підготувати та подати до суду позовну заяву (заяву)" data-action-worker="true" data-action-client="false"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Подати позов</button>
+          <button type="button" class="snippet-chip" data-action-snippet="Підготувати адвокатський/інформаційний запит для отримання доказів" data-action-worker="true" data-action-client="false"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Направити запит</button>
+          <button type="button" class="snippet-chip" data-action-snippet="Надати відсутні копії документів згідно з п. 3.2 Протоколу" data-action-worker="false" data-action-client="true"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Клієнту: надати документи</button>
+          <button type="button" class="snippet-chip" data-action-snippet="Сплатити судовий збір (або надати документи про звільнення від сплати)" data-action-worker="false" data-action-client="true"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Клієнту: судовий збір</button>
+        </div>
+        <div id="list_p1_nextActions" class="dynamic-table"></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">8.3. Періодичність комунікації та 9. Технічна фіксація</h2>
+        <div class="field">
+          <label>8.3. Періодичність комунікації (контакти бюро п. 8.2 беруться з «Профілю юриста та бюро»)</label>
+          <div class="checkbox-stack">
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.commAfterAction"> після виконання кожної узгодженої дії</label>
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.commAfterDocs"> після отримання документів/відповідей від органів/установ/організацій</label>
+            <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.commNewFacts"> у разі виникнення нових обставин у справі</label>
+            <div class="check-with-input">
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok1.commOther"> інше (за потреби зазначити):</label>
+              <input type="text" data-bind="case.dodatok1.commOtherText" placeholder="Інша періодичність...">
+            </div>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <div class="grid-2">
+          <div class="field">
+            <label>9.1. Фіксація зустрічі здійснювалася</label>
+            <div class="inline-options">
+              <label class="radio-pill"><input type="radio" name="p1_recording" value="yes" data-bind="case.dodatok1.recording"> так</label>
+              <label class="radio-pill"><input type="radio" name="p1_recording" value="no" data-bind="case.dodatok1.recording"> ні</label>
+              <label class="radio-pill"><input type="radio" name="p1_recording" value="" data-bind="case.dodatok1.recording"> не позначати</label>
+            </div>
+          </div>
+          <div class="field" id="wrap_p1_recordingMethod">
+            <label for="p1_recordingMethod">9.2. Якщо так – спосіб фіксації</label>
+            <input type="text" id="p1_recordingMethod" data-bind="case.dodatok1.recordingMethod" placeholder="Наприклад: аудіозапис / відеозапис">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>9.3. Клієнта поінформовано та отримано згоду на запис</label>
+            <div class="inline-options">
+              <label class="radio-pill"><input type="radio" name="p1_recordingConsent" value="yes" data-bind="case.dodatok1.recordingConsent"> так</label>
+              <label class="radio-pill"><input type="radio" name="p1_recordingConsent" value="no" data-bind="case.dodatok1.recordingConsent"> ні</label>
+              <label class="radio-pill"><input type="radio" name="p1_recordingConsent" value="" data-bind="case.dodatok1.recordingConsent"> не позначати</label>
+            </div>
+          </div>
+          <div class="field">
+            <label>Форма згоди (за потреби)</label>
+            <div class="inline-options">
+              <label class="radio-pill"><input type="radio" name="p1_consentForm" value="oral" data-bind="case.dodatok1.consentForm"> усна</label>
+              <label class="radio-pill"><input type="radio" name="p1_consentForm" value="written" data-bind="case.dodatok1.consentForm"> письмова</label>
+              <label class="radio-pill"><input type="radio" name="p1_consentForm" value="other" data-bind="case.dodatok1.consentForm"> інше</label>
+              <label class="radio-pill"><input type="radio" name="p1_consentForm" value="" data-bind="case.dodatok1.consentForm"> не позначати</label>
+            </div>
+            <input type="text" id="p1_consentFormOther" data-bind="case.dodatok1.consentFormOther" placeholder="Вкажіть форму згоди..." hidden style="margin-top:8px;">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">10. Заключні положення та підписи</h2>
+        <div class="grid-2">
+          <div class="field">
+            <label>10.6. Клієнт відмовився від підпису</label>
+            <div class="inline-options">
+              <label class="radio-pill"><input type="radio" name="p1_refusedSign" value="no" data-bind="case.dodatok1.refusedSign"> ні</label>
+              <label class="radio-pill"><input type="radio" name="p1_refusedSign" value="yes" data-bind="case.dodatok1.refusedSign"> так</label>
+              <label class="radio-pill"><input type="radio" name="p1_refusedSign" value="" data-bind="case.dodatok1.refusedSign"> не позначати</label>
+            </div>
+          </div>
+          <div class="field" id="wrap_p1_refusalReason">
+            <label for="p1_refusalReason">10.7. Причини відмови (якщо відмовився)</label>
+            <input type="text" id="p1_refusalReason" data-bind="case.dodatok1.refusalReason" placeholder="Причина відмови від підпису...">
+          </div>
+        </div>
+        <label class="check-row" style="margin-top:12px;">
+          <input type="checkbox" data-bind="case.dodatok1.includeSignInitials">
+          Автоматично підставити прізвище та ініціали клієнта і працівника у блок підписів (залишивши місце для підпису)
+        </label>
+      </div>
+    </section>
+
+    <!-- TAB 4: ДОДАТОК 2 (АКТ) -->
+    <section id="tab-dodatok2" class="tab-panel">
+      <div class="info-banner">
+        <svg class="ic ic-lg"><use href="#ic-info"/></svg>
+        <div>П.І.Б. працівника, Наказ про уповноваження та П.І.Б. клієнта підтягуються автоматично зі спільної картки справи та профілю.</div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Реквізити Акта приймання-передавання</h2>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-header">
+              <label for="p2_actDate">Дата складання Акта <span class="hint-inline">(якщо порожньо — дата зустрічі)</span></label>
+              <button type="button" class="btn-link btn-today" data-set-today="case.dodatok2.actDate">Сьогодні</button>
+            </div>
+            <input type="date" id="p2_actDate" data-bind="case.dodatok2.actDate">
+          </div>
+          <div class="field">
+            <label for="p2_actPlace">Місце складання Акта <span class="hint-inline">(якщо порожньо — місце зустрічі)</span></label>
+            <input type="text" id="p2_actPlace" data-bind="case.dodatok2.actPlace" placeholder="Наприклад: м. Одеса, Одеське бюро правничої допомоги">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">Перелік переданих/отриманих копій документів</h2>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnSyncDocsFromP1">
+              <svg class="ic ic-sm"><use href="#ic-sync"/></svg> Перенести документи з Протоколу (п. 3.1)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAddP2Doc">+ Додати документ</button>
+          </div>
+        </div>
+        <div class="snippet-bar">
+          <span class="snippet-label">Швидке додавання:</span>
+          <button type="button" class="snippet-chip" data-doc-snippet="p2Doc" data-doc-name="Копія паспорта громадянина України" data-doc-pages="2" data-doc-notes="без зауважень"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Паспорт</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p2Doc" data-doc-name="Копія картки платника податків (РНОКПП)" data-doc-pages="1" data-doc-notes="без зауважень"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> РНОКПП</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p2Doc" data-doc-name="Копія довідки про взяття на облік ВПО" data-doc-pages="1" data-doc-notes="без зауважень"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Довідка ВПО</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p2Doc" data-doc-name="Копія свідоцтва про народження" data-doc-pages="1" data-doc-notes="без зауважень"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Свідоцтво про народження</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p2Doc" data-doc-name="Копія свідоцтва про шлюб" data-doc-pages="1" data-doc-notes="без зауважень"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Свідоцтво про шлюб</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p2Doc" data-doc-name="Копія рішення суду" data-doc-pages="" data-doc-notes="без зауважень"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Рішення суду</button>
+          <button type="button" class="snippet-chip" data-doc-snippet="p2Doc" data-doc-name="Копія витягу з державного реєстру" data-doc-pages="1" data-doc-notes="без зауважень"><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Витяг з реєстру</button>
+        </div>
+        <div id="list_p2_docs" class="dynamic-table"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ДОДАТОК 3 (АНКЕТА) -->
+    <section id="tab-dodatok3" class="tab-panel">
+      <div class="info-banner">
+        <svg class="ic ic-lg"><use href="#ic-info"/></svg>
+        <div>Якщо формуєте Анкету для друку і заповнення клієнтом від руки, залиште оцінки необраними — у документі залишаться порожні квадратики ☐.</div>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <div class="field-header">
+            <label for="p3_questionText">З якого саме питання Ви зверталися за отриманням БВПД?</label>
+            <button type="button" class="btn-link" id="btnCopyIssueToAnketa">Скопіювати зі спільної картки</button>
+          </div>
+          <textarea id="p3_questionText" rows="3" data-bind="case.dodatok3.questionText" placeholder="Формулювання питання звернення..."></textarea>
+        </div>
+
+        <div class="card-header-row" style="margin-top: 18px;">
+          <h2 class="card-title">Оцінки клієнта</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnClearAnketaRatings">
+            <svg class="ic ic-sm"><use href="#ic-eraser"/></svg> Очистити оцінки (для друку від руки)
+          </button>
+        </div>
+
+        <div class="grid-3">
+          <div class="field anketa-card" data-anketa-group="satisfaction">
+            <div class="anketa-card-head">
+              <label>Загальна оцінка задоволеності</label>
+              <span class="anketa-card-mark" aria-hidden="true">☐</span>
+            </div>
+            <div class="radio-stack">
+              <label class="radio-row"><input type="radio" name="p3_sat" value="" data-bind="case.dodatok3.satisfaction"> ☐ не позначати</label>
+              <label class="radio-row"><input type="radio" name="p3_sat" value="full" data-bind="case.dodatok3.satisfaction"> повністю задоволений(а)</label>
+              <label class="radio-row"><input type="radio" name="p3_sat" value="mostly" data-bind="case.dodatok3.satisfaction"> скоріше задоволений(а)</label>
+              <label class="radio-row"><input type="radio" name="p3_sat" value="mostly_not" data-bind="case.dodatok3.satisfaction"> скоріше не задоволений(а)</label>
+              <label class="radio-row"><input type="radio" name="p3_sat" value="not" data-bind="case.dodatok3.satisfaction"> не задоволений(а)</label>
+            </div>
+          </div>
+
+          <div class="field anketa-card" data-anketa-group="informing">
+            <div class="anketa-card-head">
+              <label>Інформування про перебіг справи</label>
+              <span class="anketa-card-mark" aria-hidden="true">☐</span>
+            </div>
+            <div class="radio-stack">
+              <label class="radio-row"><input type="radio" name="p3_inf" value="" data-bind="case.dodatok3.informing"> ☐ не позначати</label>
+              <label class="radio-row"><input type="radio" name="p3_inf" value="regular" data-bind="case.dodatok3.informing"> так, регулярно та вчасно</label>
+              <label class="radio-row"><input type="radio" name="p3_inf" value="not_always" data-bind="case.dodatok3.informing"> інформував, але не завжди вчасно</label>
+              <label class="radio-row"><input type="radio" name="p3_inf" value="partial" data-bind="case.dodatok3.informing"> інформував частково</label>
+              <label class="radio-row"><input type="radio" name="p3_inf" value="none" data-bind="case.dodatok3.informing"> не інформував</label>
+            </div>
+          </div>
+
+          <div class="field anketa-card" data-anketa-group="clarity">
+            <div class="anketa-card-head">
+              <label>Зрозумілість та доступність інформації</label>
+              <span class="anketa-card-mark" aria-hidden="true">☐</span>
+            </div>
+            <div class="radio-stack">
+              <label class="radio-row"><input type="radio" name="p3_cla" value="" data-bind="case.dodatok3.clarity"> ☐ не позначати</label>
+              <label class="radio-row"><input type="radio" name="p3_cla" value="full" data-bind="case.dodatok3.clarity"> повністю зрозумілою</label>
+              <label class="radio-row"><input type="radio" name="p3_cla" value="mostly" data-bind="case.dodatok3.clarity"> переважно зрозумілою</label>
+              <label class="radio-row"><input type="radio" name="p3_cla" value="partial_unclear" data-bind="case.dodatok3.clarity"> частково незрозумілою</label>
+              <label class="radio-row"><input type="radio" name="p3_cla" value="unclear" data-bind="case.dodatok3.clarity"> незрозумілою</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="field" style="margin-top: 16px;">
+          <label for="p3_comments">Зауваження, пропозиції або інші коментарі клієнта</label>
+          <textarea id="p3_comments" rows="3" data-bind="case.dodatok3.comments" placeholder="Коментарі клієнта..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: ДОДАТОК 4 (ЗВІТ) -->
+    <section id="tab-dodatok4" class="tab-panel">
+      <div class="card">
+        <h2 class="card-title">1. Загальна інформація та параметри провадження</h2>
+        <div class="grid-3">
+          <div class="field">
+            <label>Вид послуги</label>
+            <div class="checkbox-stack">
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.serviceDrafting"> складання документів процесуального характеру</label>
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.serviceRepresentation"> представництво інтересів клієнта</label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Тип провадження</label>
+            <div class="checkbox-stack">
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.procCivil"> цивільне</label>
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.procAdmin"> адміністративне</label>
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.procCommercial"> господарське</label>
+              <div class="check-with-input">
+                <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.procOther"> інше:</label>
+                <input type="text" data-bind="case.dodatok4.procOtherText" placeholder="Вказати тип...">
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Стадія судового провадження</label>
+            <div class="checkbox-stack">
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.stageNotOpened"> судове провадження не відкривалося</label>
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.stageFirst"> провадження в суді першої інстанції</label>
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.stageAppeal"> апеляційне провадження</label>
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.stageCassation"> касаційне провадження</label>
+              <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.stageNewlyDiscovered"> перегляд за нововиявленими / виключними обставинами</label>
+              <div class="check-with-input">
+                <label class="check-row"><input type="checkbox" data-bind="case.dodatok4.stageOther"> інше:</label>
+                <input type="text" data-bind="case.dodatok4.stageOtherText" placeholder="Вказати стадію...">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <h2 class="card-title">2. Організація і проведення першої конфіденційної зустрічі</h2>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-header">
+              <label for="p4_firstMeetingDate">Дата першої зустрічі <span class="hint-inline">(якщо порожньо — зі спільної картки)</span></label>
+              <button type="button" class="btn-link btn-today" data-set-today="case.dodatok4.firstMeetingDate">Сьогодні</button>
+            </div>
+            <input type="date" id="p4_firstMeetingDate" data-bind="case.dodatok4.firstMeetingDate">
+          </div>
+          <div class="field">
+            <label for="p4_delayReason">Причина відхилення від встановлених строків (якщо проведена пізніше)</label>
+            <input type="text" id="p4_delayReason" data-bind="case.dodatok4.delayReason" placeholder="За наявності відхилення від строків...">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">3.1. Підготовлені документи правового та процесуального характеру</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddP4Prep">+ Додати документ</button>
+        </div>
+        <div id="list_p4_preparedDocs" class="dynamic-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">3.2. Представництво інтересів клієнта</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddP4Rep">+ Додати засідання / дію</button>
+        </div>
+        <div id="list_p4_representation" class="dynamic-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">4. Звернення клієнта відповідно до Закону «Про звернення громадян» (за наявності)</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddP4Appeal">+ Додати звернення</button>
+        </div>
+        <div id="list_p4_appeals" class="dynamic-table"></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">5. Результати надання БВПД</h2>
+        <div class="field">
+          <label for="p4_resultSummary">Короткий опис досягнутого результату</label>
+          <textarea id="p4_resultSummary" rows="2" data-bind="case.dodatok4.resultSummary"></textarea>
+        </div>
+        <div class="field">
+          <label for="p4_decisions">Прийняті рішення (ухвала/рішення; чи повністю/частково задоволено вимоги)</label>
+          <textarea id="p4_decisions" rows="2" data-bind="case.dodatok4.decisions"></textarea>
+        </div>
+        <div class="field">
+          <label for="p4_furtherActions">Необхідність подальших процесуальних дій (оскарження, подання заяв; строки та заплановані дії)</label>
+          <textarea id="p4_furtherActions" rows="2" data-bind="case.dodatok4.furtherActions"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">6. Отримання зворотного зв’язку від клієнта</h2>
+        <div class="grid-3">
+          <div class="field">
+            <label>Пропозиція надати зворотний зв’язок</label>
+            <div class="radio-stack">
+              <label class="radio-row"><input type="radio" name="p4_fbProposed" value="" data-bind="case.dodatok4.fbProposed"> не позначати</label>
+              <label class="radio-row"><input type="radio" name="p4_fbProposed" value="yes" data-bind="case.dodatok4.fbProposed"> клієнту запропоновано</label>
+              <label class="radio-row"><input type="radio" name="p4_fbProposed" value="no" data-bind="case.dodatok4.fbProposed"> не запропоновано (причина):</label>
+              <input type="text" id="p4_fbNotProposedReason" data-bind="case.dodatok4.fbNotProposedReason" placeholder="Причина...">
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Факт надання зворотного зв’язку</label>
+            <div class="radio-stack">
+              <label class="radio-row"><input type="radio" name="p4_fbFact" value="" data-bind="case.dodatok4.fbFact"> не позначати</label>
+              <label class="radio-row"><input type="radio" name="p4_fbFact" value="received" data-bind="case.dodatok4.fbFact"> зворотний зв’язок отримано</label>
+              <label class="radio-row"><input type="radio" name="p4_fbFact" value="refused" data-bind="case.dodatok4.fbFact"> клієнт відмовився надати</label>
+              <label class="radio-row"><input type="radio" name="p4_fbFact" value="other" data-bind="case.dodatok4.fbFact"> не отримано з інших причин:</label>
+              <input type="text" id="p4_fbOtherReason" data-bind="case.dodatok4.fbOtherReason" placeholder="Вказати причину...">
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Наявність у досьє клієнта</label>
+            <div class="radio-stack">
+              <label class="radio-row"><input type="radio" name="p4_fbInDossier" value="" data-bind="case.dodatok4.fbInDossier"> не позначати</label>
+              <label class="radio-row"><input type="radio" name="p4_fbInDossier" value="attached" data-bind="case.dodatok4.fbInDossier"> долучено до досьє клієнта</label>
+              <label class="radio-row"><input type="radio" name="p4_fbInDossier" value="not_attached" data-bind="case.dodatok4.fbInDossier"> не долучено (причина):</label>
+              <input type="text" id="p4_fbNotAttachedReason" data-bind="case.dodatok4.fbNotAttachedReason" placeholder="Вказати причину...">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">7–8. Завершення, примітки та дати Звіту</h2>
+        <div class="field">
+          <label for="p4_completionGrounds">7. Підстава завершення надання БВПД уповноваженим працівником</label>
+          <div class="snippet-bar">
+            <span class="snippet-label">Шаблони:</span>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok4.completionGrounds" data-snippet-text="Надання безоплатної вторинної правничої допомоги завершено у зв’язку з виконанням доручення в повному обсязі."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Виконано в повному обсязі</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok4.completionGrounds" data-snippet-text="Підготовлено та передано клієнту (подано до суду) документ процесуального характеру."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Складено документ</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok4.completionGrounds" data-snippet-text="Ухвалено остаточне судове рішення у справі, яке набрало законної сили."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Рішення набрало чинності</button>
+            <button type="button" class="snippet-chip" data-snippet-bind="case.dodatok4.completionGrounds" data-snippet-text="Подання клієнтом письмової заяви про припинення надання БВПД."><svg class="ic ic-sm"><use href="#ic-sparkles"/></svg> Заява клієнта</button>
+          </div>
+          <textarea id="p4_completionGrounds" rows="3" data-bind="case.dodatok4.completionGrounds"></textarea>
+        </div>
+        <div class="field">
+          <label for="p4_notes">8. Примітки уповноваженого працівника</label>
+          <textarea id="p4_notes" rows="2" data-bind="case.dodatok4.notes"></textarea>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-header">
+              <label for="p4_reportDate">Дата складання Звіту</label>
+              <button type="button" class="btn-link btn-today" data-set-today="case.dodatok4.reportDate">Сьогодні</button>
+            </div>
+            <input type="date" id="p4_reportDate" data-bind="case.dodatok4.reportDate">
+          </div>
+          <div class="field">
+            <div class="field-header">
+              <label for="p4_checkedDate">Дата перевірки («Перевірено ...», за потреби)</label>
+              <button type="button" class="btn-link btn-today" data-set-today="case.dodatok4.checkedDate">Сьогодні</button>
+            </div>
+            <input type="date" id="p4_checkedDate" data-bind="case.dodatok4.checkedDate">
+          </div>
+        </div>
+
+        <div class="signature-preview">
+          <div class="signature-preview-head">
+            <span>Попередній перегляд блоків підписів у Звіті</span>
+            <button type="button" class="btn-link" id="btnGoToProfile">Змінити у профілі юриста та бюро</button>
+          </div>
+          <div id="zvitSignaturePreview" class="signature-preview-body"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: ПРОФІЛЬ ЮРИСТА ТА БЮРО -->
+    <section id="tab-profile" class="tab-panel">
+      <div class="info-banner">
+        <svg class="ic ic-lg"><use href="#ic-info"/></svg>
+        <div>Дані профілю зберігаються в пам’яті цього браузера постійно і не скидаються при натисканні «Нова справа». Можна зберігати кілька профілів для різних юристів або бюро.</div>
+      </div>
+
+      <div class="card profile-switcher-card">
+        <div class="profile-switcher">
+          <div class="profile-switcher-select">
+            <label for="profileSelector">Активний профіль юриста</label>
+            <select id="profileSelector"></select>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnNewProfile">+ Новий профіль</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnDuplicateProfile">Дублювати</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnDeleteProfile">Видалити</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <h2 class="card-title">Уповноважений працівник</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnResetProfile">Скинути профіль до типових</button>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="prof_employeePib">П.І.Б. працівника (повністю)</label>
+            <input type="text" id="prof_employeePib" data-bind="profile.employeePib" placeholder="Пупков Іван Петрович">
+          </div>
+          <div class="field">
+            <label for="prof_employeeInitials">Прізвище та ініціали (для Протоколу)</label>
+            <input type="text" id="prof_employeeInitials" data-bind="profile.employeeInitials" placeholder="Пупков І. П.">
+          </div>
+          <div class="field">
+            <label for="prof_employeeSignatureName">Ім’я та ПРІЗВИЩЕ (підпис у Звіті)</label>
+            <input type="text" id="prof_employeeSignatureName" data-bind="profile.employeeSignatureName" placeholder="Іван ПУПКОВ">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="prof_employeeRole">Посада у першому рядку Звіту та на Титульному аркуші</label>
+            <select id="prof_employeeRole" data-bind="profile.employeeRole">
+              <option value="помічник юриста">помічник юриста</option>
+              <option value="юрист">юрист</option>
+              <option value="начальник">начальник</option>
+              <option value="юрист/начальник">юрист/начальник</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="prof_bureauName">Назва бюро (підставляється у Звіт та Титульний аркуш)</label>
+            <div class="input-with-btn">
+              <input type="text" id="prof_bureauName" list="bureauNameList" data-bind="profile.bureauName" placeholder="Наприклад: Одеського бюро правничої допомоги № 1">
+              <datalist id="bureauNameList">
+                <option value="Одеського бюро правничої допомоги № 1">
+                <option value="Одеського бюро правничої допомоги № 3">
+                <option value="Одеського бюро правничої допомоги № 4">
+                <option value="Біляївського бюро правничої допомоги">
+                <option value="Доброславського бюро правничої допомоги">
+                <option value="Овідіопольського бюро правничої допомоги">
+              </datalist>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnApplyPositionFirstLine">Оновити посаду</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="prof_employeePositionText">Повна посада працівника у Звіті (кожен рядок з нового рядка)</label>
+          <textarea id="prof_employeePositionText" rows="6" data-bind="profile.employeePositionText"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Реквізити бюро для Протоколу (п. 8.2 та місце зустрічі)</h2>
+        <div class="field">
+          <label for="prof_bureauAddress">Типова адреса / назва установи для місця зустрічі</label>
+          <input type="text" id="prof_bureauAddress" data-bind="profile.bureauAddress" placeholder="м. Одеса, вул. ..., назва бюро">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="prof_bureauPhone">Телефон бюро правничої допомоги</label>
+            <input type="text" id="prof_bureauPhone" data-bind="profile.bureauPhone" placeholder="+38 (048) ...">
+          </div>
+          <div class="field">
+            <label for="prof_bureauEmail">Електронна пошта бюро</label>
+            <input type="email" id="prof_bureauEmail" data-bind="profile.bureauEmail" placeholder="odesa@legalaid.od.ua">
+          </div>
+          <div class="field">
+            <label for="prof_bureauPost">Поштова адреса бюро</label>
+            <input type="text" id="prof_bureauPost" data-bind="profile.bureauPost" placeholder="65000, м. Одеса, ...">
+          </div>
+          <div class="field">
+            <label for="prof_bureauOtherContact">Інший засіб зв’язку (за потреби)</label>
+            <input type="text" id="prof_bureauOtherContact" data-bind="profile.bureauOtherContact">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Керівник відділу (блок «Перевірено» у Звіті)</h2>
+        <div class="grid-2">
+          <div class="field">
+            <label for="prof_reviewerSignatureName">Ім’я та ПРІЗВИЩЕ керівника</label>
+            <input type="text" id="prof_reviewerSignatureName" data-bind="profile.reviewerSignatureName">
+          </div>
+          <div></div>
+        </div>
+        <div class="field">
+          <label for="prof_reviewerPositionText">Посада керівника у Звіті (по рядках)</label>
+          <textarea id="prof_reviewerPositionText" rows="5" data-bind="profile.reviewerPositionText"></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="mobileDocsBackdrop" class="mobile-docs-backdrop" hidden></div>
+
+  <footer class="action-bar">
+    <div class="action-bar-inner">
+      <div id="docSelectorDrawer" class="doc-selector-drawer">
+        <div class="drawer-sheet-head">
+          <span>Оберіть документи для пакету</span>
+          <button type="button" class="btn-link" id="btnMobileSelectAll">Обрати всі</button>
+        </div>
+        <div class="doc-selector-list">
+          <div class="doc-chip is-checked">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_titul" checked> Титульний аркуш</label>
+            <button type="button" class="btn-mini" data-download-doc="titul" title="Завантажити лише Титульний аркуш (.docx)">.docx</button>
+          </div>
+          <div class="doc-chip is-checked">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok1" checked> Додаток 1: Протокол</label>
+            <button type="button" class="btn-mini" data-download-doc="dodatok1" title="Завантажити лише Додаток 1 (.docx)">.docx</button>
+          </div>
+          <div class="doc-chip is-checked">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok2" checked> Додаток 2: Акт</label>
+            <button type="button" class="btn-mini" data-download-doc="dodatok2" title="Завантажити лише Додаток 2 (.docx)">.docx</button>
+          </div>
+          <div class="doc-chip">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok3"> Додаток 3: Анкета</label>
+            <button type="button" class="btn-mini" data-download-doc="dodatok3" title="Завантажити лише Додаток 3 (.docx)">.docx</button>
+          </div>
+          <div class="doc-chip">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok4"> Додаток 4: Звіт</label>
+            <button type="button" class="btn-mini" data-download-doc="dodatok4" title="Завантажити лише Додаток 4 (.docx)">.docx</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-bar-buttons">
+        <button type="button" class="btn btn-secondary btn-sm btn-mobile-docs" id="btnMobileDocsToggle" aria-expanded="false">
+          Документи (<span id="mobileDocsCount">3/5</span>) ▲
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnToggleSelectAll">Обрати всі</button>
+        <button type="button" class="btn btn-primary" id="btnGenerateBatch">
+          <svg class="ic"><use href="#ic-file-archive"/></svg>
+          <span id="btnGenerateBatchLabel">Завантажити обрані пакетом (.zip)</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Модальне вікно: Реєстр справ -->
+  <div id="casesModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="casesModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <div class="card-icon"><svg class="ic"><use href="#ic-folder"/></svg></div>
+          <div>
+            <h2 id="casesModalTitle">Реєстр справ у браузері</h2>
+            <p id="casesModalSub" class="modal-header-sub">Локальне сховище</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close" id="btnCasesModalClose" aria-label="Закрити">
+          <svg class="ic"><use href="#ic-x"/></svg>
+        </button>
+      </div>
+      <div class="modal-toolbar">
+        <div class="input-icon-wrap">
+          <svg class="ic"><use href="#ic-search"/></svg>
+          <input type="search" id="casesSearchInput" placeholder="Пошук за П.І.Б. клієнта або № КІАС...">
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnModalNewCase">+ Нова справа</button>
+      </div>
+      <div id="casesList" class="modal-list"></div>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: М’яка валідація перед генерацією -->
+  <div id="validationModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="validationModalTitle">
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <div class="card-icon" style="background:var(--warning-bg);color:var(--warning);"><svg class="ic"><use href="#ic-alert"/></svg></div>
+          <div>
+            <h2 id="validationModalTitle">Перевірте дані перед формуванням</h2>
+            <p id="validationModalSub" class="modal-header-sub">Рекомендації перед генерацією</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close" id="btnValidationClose" aria-label="Закрити">
+          <svg class="ic"><use href="#ic-x"/></svg>
+        </button>
+      </div>
+      <p class="modal-intro">Натисніть на пункт, щоб перейти до потрібного поля, або сформуйте документ як є (порожні поля залишаться лініями).</p>
+      <ul id="validationWarningsList" class="validation-list"></ul>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnValidationCancel">Повернутися до заповнення</button>
+        <button type="button" class="btn btn-primary" id="btnValidationProceed">Згенерувати все одно</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script defer src="assets/templates.js"></script>
+  <script defer src="assets/zip.js"></script>
+  <script defer src="assets/docx-engine.js"></script>
+  <script defer src="assets/app.js"></script>
+</body>
+</html>

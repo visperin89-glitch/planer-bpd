@@ -114,3 +114,15 @@ CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(visit_date, bur
 CREATE INDEX IF NOT EXISTS idx_tasks_deadline ON tasks(deadline, status);
 CREATE INDEX IF NOT EXISTS idx_availability_staff_date ON availability(staff_id, date);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
+
+CREATE TABLE IF NOT EXISTS nakaz10_cases (
+  id TEXT PRIMARY KEY,
+  staff_id TEXT NOT NULL DEFAULT '',
+  bureau_id TEXT NOT NULL DEFAULT '',
+  client_pib TEXT NOT NULL DEFAULT '',
+  kias_number TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_nakaz10_staff ON nakaz10_cases(staff_id, updated_at);

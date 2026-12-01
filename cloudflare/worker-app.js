@@ -192,14 +192,16 @@ async function recalculateOverdueInD1(env) {
 }
 
 async function readAllData(env) {
-  const [bRes, sRes, tRes, dRes, aRes, avRes, logRes] = await env.DB.batch([
+  const [bRes, sRes, tRes, dRes, aRes, avRes, logRes, clRes, ccRes] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
     env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active FROM staff ORDER BY id'),
     env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM directives ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM appointments ORDER BY visit_date, visit_time'),
     env.DB.prepare('SELECT * FROM availability ORDER BY date, staff_id'),
-    env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 120')
+    env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 120'),
+    env.DB.prepare('SELECT * FROM clients ORDER BY updated_at DESC, full_name ASC'),
+    env.DB.prepare('SELECT * FROM client_cases ORDER BY updated_at DESC, created_at DESC')
   ]);
 
   return {
@@ -210,7 +212,9 @@ async function readAllData(env) {
     Appointments: (aRes.results || []).map(mapAppointmentRow),
     Availability: avRes.results || [],
     RecurringTemplates: [],
-    AuditLog: logRes.results || []
+    AuditLog: logRes.results || [],
+    Clients: clRes.results || [],
+    ClientCases: ccRes.results || []
   };
 }
 
@@ -581,7 +585,7 @@ async function handleApiPost(request, env, ctx) {
     }
 
     if (!record.id) {
-      const prefixMap = { Bureaus: 'B', Staff: 'S', Tasks: 'TSK', Directives: 'DIR', Appointments: 'APT', RecurringTemplates: 'REC' };
+      const prefixMap = { Bureaus: 'B', Staff: 'S', Tasks: 'TSK', Directives: 'DIR', Appointments: 'APT', RecurringTemplates: 'REC', Clients: 'CLN', ClientCases: 'CAS' };
       record.id = genServerId(prefixMap[sheet] || 'REC');
     }
 
@@ -700,6 +704,58 @@ async function handleApiPost(request, env, ctx) {
       return jsonResponse({ ok: true, record });
     }
 
+    if (sheet === 'Clients') {
+      if (!record.created_at) record.created_at = now.iso;
+      record.updated_at = now.iso;
+      await env.DB.prepare(
+        `INSERT INTO clients (id, full_name, phone, email, address, passport_info, rnokpp, birth_date, category, bureau_id, staff_id, notes, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           full_name=excluded.full_name, phone=excluded.phone, email=excluded.email, address=excluded.address,
+           passport_info=excluded.passport_info, rnokpp=excluded.rnokpp, birth_date=excluded.birth_date,
+           category=excluded.category, bureau_id=excluded.bureau_id, staff_id=excluded.staff_id,
+           notes=excluded.notes, updated_at=excluded.updated_at`
+      ).bind(
+        record.id, record.full_name || '', record.phone || '', record.email || '', record.address || '',
+        record.passport_info || '', record.rnokpp || '', record.birth_date || '', record.category || '',
+        record.bureau_id || '', record.staff_id || '', record.notes || '', record.created_by || '',
+        record.created_at, record.updated_at
+      ).run();
+      await logAudit(env, actor, action, 'Clients', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} клієнта: ${record.full_name}`);
+      return jsonResponse({ ok: true, record });
+    }
+
+    if (sheet === 'ClientCases') {
+      if (!record.created_at) record.created_at = now.iso;
+      record.updated_at = now.iso;
+      await env.DB.prepare(
+        `INSERT INTO client_cases (
+           id, client_id, kias_number, case_title, bureau_id, staff_id, status,
+           grant_order_num, grant_order_date, auth_order_num, auth_order_date,
+           replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
+           notes, created_by, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           client_id=excluded.client_id, kias_number=excluded.kias_number, case_title=excluded.case_title,
+           bureau_id=excluded.bureau_id, staff_id=excluded.staff_id, status=excluded.status,
+           grant_order_num=excluded.grant_order_num, grant_order_date=excluded.grant_order_date,
+           auth_order_num=excluded.auth_order_num, auth_order_date=excluded.auth_order_date,
+           replace_order_num=excluded.replace_order_num, replace_order_date=excluded.replace_order_date,
+           terminate_order_num=excluded.terminate_order_num, terminate_order_date=excluded.terminate_order_date,
+           notes=excluded.notes, updated_at=excluded.updated_at`
+      ).bind(
+        record.id, record.client_id || '', record.kias_number || '', record.case_title || '',
+        record.bureau_id || '', record.staff_id || '', record.status || 'Активна',
+        record.grant_order_num || '', record.grant_order_date || '',
+        record.auth_order_num || '', record.auth_order_date || '',
+        record.replace_order_num || '', record.replace_order_date || '',
+        record.terminate_order_num || '', record.terminate_order_date || '',
+        record.notes || '', record.created_by || '', record.created_at, record.updated_at
+      ).run();
+      await logAudit(env, actor, action, 'ClientCases', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} справу БВПД: ${record.kias_number || record.case_title || record.id}`);
+      return jsonResponse({ ok: true, record });
+    }
+
     return jsonResponse({ ok: false, error: `Невідомий аркуш БД: ${sheet}` }, 400);
   }
 
@@ -711,12 +767,17 @@ async function handleApiPost(request, env, ctx) {
       Directives: 'directives',
       Appointments: 'appointments',
       Availability: 'availability',
-      RecurringTemplates: 'recurring_templates'
+      RecurringTemplates: 'recurring_templates',
+      Clients: 'clients',
+      ClientCases: 'client_cases'
     };
     const tbl = tableMap[sheet];
     if (!tbl) return jsonResponse({ ok: false, error: `Невідомий аркуш БД: ${sheet}` }, 400);
     const delId = String(body.id || record.id || '');
     await env.DB.prepare(`DELETE FROM ${tbl} WHERE id = ?`).bind(delId).run();
+    if (sheet === 'Clients') {
+      await env.DB.prepare('DELETE FROM client_cases WHERE client_id = ?').bind(delId).run();
+    }
     await logAudit(env, actor, 'delete', sheet, delId, `Видалено запис ${delId} з ${sheet}`);
     return jsonResponse({ ok: true });
   }

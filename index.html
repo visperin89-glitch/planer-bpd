@@ -239,6 +239,14 @@
             <span class="sidebar-label truncate">Запис на прийом</span>
           </button>
 
+          <button type="button" data-nav-view="clients" class="sidebar-nav-item w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">contacts</span>
+              <span class="sidebar-label truncate">База клієнтів</span>
+            </span>
+            <span id="nav-clients-badge" class="hidden sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm tabular-nums">0</span>
+          </button>
+
           <button type="button" data-nav-view="tasks" class="sidebar-nav-item w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
             <span class="flex items-center gap-gutter-sm min-w-0">
               <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">task_alt</span>
@@ -417,6 +425,10 @@
           <span class="material-symbols-outlined text-[18px]">close</span>
         </button>
       </div>
+      <button type="button" data-nav-view="clients" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">contacts</span>
+        <span>База клієнтів</span>
+      </button>
       <button type="button" data-nav-view="ticket" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
         <span class="material-symbols-outlined text-[20px]">confirmation_number</span>
         <span>Талон запису (PDF / Word / QR)</span>

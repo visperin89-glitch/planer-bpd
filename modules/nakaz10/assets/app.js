@@ -1962,13 +1962,25 @@
       saveStateNow(true);
     }
 
+    function uaDateToIso(str) {
+      var s = String(str || '').trim();
+      var m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s);
+      if (m) return m[3] + '-' + m[2] + '-' + m[1];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      return '';
+    }
+
     function applyPlanerClientHandoff(handoff) {
       if (!handoff || !handoff.clientName) return;
       var targetName = String(handoff.clientName).trim().toLowerCase();
       var targetDate = String(handoff.visitDate || '').trim();
+      var targetKias = String(handoff.kiasNumber || '').trim().toLowerCase();
       var existing = state.casesStore.items.find(function (it) {
         var d = it && it.data;
         if (!d) return false;
+        if (targetKias && String(d.kiasNumber || '').trim().toLowerCase() === targetKias) {
+          return true;
+        }
         return String(d.clientPib || '').trim().toLowerCase() === targetName &&
           String(d.meetingDate || '').trim() === targetDate;
       });
@@ -1984,6 +1996,19 @@
 
       state.caseData.clientPib = handoff.clientName;
       if (handoff.clientPhone) state.caseData.clientPhone = handoff.clientPhone;
+      if (handoff.clientEmail) state.caseData.clientEmail = handoff.clientEmail;
+      if (handoff.clientAddress) state.caseData.clientPost = handoff.clientAddress;
+      if (handoff.kiasNumber) state.caseData.kiasNumber = handoff.kiasNumber;
+      if (handoff.issueSummary) state.caseData.issueSummary = handoff.issueSummary;
+
+      if (handoff.grantOrderNum) state.caseData.titul.orderGrantNumber = handoff.grantOrderNum;
+      var gIso = uaDateToIso(handoff.grantOrderDate);
+      if (gIso) state.caseData.titul.orderGrantDate = gIso;
+
+      if (handoff.authOrderNum) state.caseData.orderNumber = handoff.authOrderNum;
+      var aIso = uaDateToIso(handoff.authOrderDate);
+      if (aIso) state.caseData.orderDate = aIso;
+
       if (handoff.visitDate) {
         state.caseData.meetingDate = handoff.visitDate;
         state.caseData.dodatok2.actDate = handoff.visitDate;
@@ -1999,9 +2024,11 @@
 
       recomputeCaseFlags();
       syncBindingsToDom();
+      if (typeof updateTitulPreview === 'function') updateTitulPreview();
       renderAllDynamicTables();
       saveStateNow();
-      showToast('Дані клієнта «' + handoff.clientName + '» перенесено з Планера', 'success');
+      var sourceLabel = handoff.source === 'clients_db' ? 'Бази клієнтів' : 'Планера';
+      showToast('Дані клієнта «' + handoff.clientName + '» перенесено з ' + sourceLabel, 'success');
     }
 
     function isNonBlankCaseItem(item) {

@@ -1526,6 +1526,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!handoff || !handoff.clientName) return;
         const appNameEl = document.getElementById('applicantName');
         const appPhoneEl = document.getElementById('applicantPhone');
+        const appEmailEl = document.getElementById('applicantEmail');
+        const appAddressEl = document.getElementById('applicantAddress');
+        const appPassportEl = document.getElementById('applicantPassport');
+        const receiverEl = document.getElementById('helpReceiverName');
+        const caseDetailsEl = document.getElementById('caseDetails');
         const docDateEl = document.getElementById('docDate');
         const regDateEl = document.getElementById('regDate');
 
@@ -1540,9 +1545,42 @@ document.addEventListener('DOMContentLoaded', function () {
             triggerInflectionWhenReady(appNameEl);
         }
 
+        if (receiverEl) {
+            receiverEl.value = handoff.clientName;
+            const recDatEl = document.getElementById('helpReceiverNameDative');
+            const recGenEl = document.getElementById('helpReceiverNameGenitive');
+            if (recDatEl) { recDatEl.value = ''; delete recDatEl.dataset.sourceNom; }
+            if (recGenEl) { recGenEl.value = ''; delete recGenEl.dataset.sourceNom; }
+            receiverEl.dispatchEvent(new Event('input', { bubbles: true }));
+            triggerInflectionWhenReady(receiverEl);
+        }
+
         if (appPhoneEl && handoff.clientPhone) {
             appPhoneEl.value = handoff.clientPhone;
             appPhoneEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        if (appEmailEl && handoff.clientEmail) {
+            appEmailEl.value = handoff.clientEmail;
+            appEmailEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        if (appAddressEl && handoff.clientAddress) {
+            appAddressEl.value = handoff.clientAddress;
+            appAddressEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        if (appPassportEl && (handoff.clientPassport || handoff.clientRnokpp)) {
+            const parts = [];
+            if (handoff.clientPassport) parts.push(handoff.clientPassport);
+            if (handoff.clientRnokpp) parts.push('РНОКПП ' + handoff.clientRnokpp);
+            appPassportEl.value = parts.join(', ');
+            appPassportEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        if (caseDetailsEl && handoff.issueSummary && !caseDetailsEl.value.trim()) {
+            caseDetailsEl.value = handoff.issueSummary;
+            caseDetailsEl.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
         if (handoff.visitDate) {
@@ -1561,7 +1599,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         isFormDirty = false;
         updateNavStatus();
-        showToast('Дані клієнта «' + handoff.clientName + '» підставлено з Планера', true);
+        const sourceLabel = handoff.source === 'clients_db' ? 'Бази клієнтів' : 'Планера';
+        showToast('Дані клієнта «' + handoff.clientName + '» підставлено з ' + sourceLabel, true);
     }
 
     try {

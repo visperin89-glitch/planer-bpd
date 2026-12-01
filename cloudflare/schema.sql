@@ -126,3 +126,49 @@ CREATE TABLE IF NOT EXISTS nakaz10_cases (
 );
 
 CREATE INDEX IF NOT EXISTS idx_nakaz10_staff ON nakaz10_cases(staff_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS clients (
+  id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  passport_info TEXT NOT NULL DEFAULT '',
+  rnokpp TEXT NOT NULL DEFAULT '',
+  birth_date TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  bureau_id TEXT NOT NULL DEFAULT '',
+  staff_id TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(full_name);
+CREATE INDEX IF NOT EXISTS idx_clients_bureau ON clients(bureau_id, staff_id);
+
+CREATE TABLE IF NOT EXISTS client_cases (
+  id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  kias_number TEXT NOT NULL DEFAULT '',
+  case_title TEXT NOT NULL DEFAULT '',
+  bureau_id TEXT NOT NULL DEFAULT '',
+  staff_id TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Активна',
+  grant_order_num TEXT NOT NULL DEFAULT '',
+  grant_order_date TEXT NOT NULL DEFAULT '',
+  auth_order_num TEXT NOT NULL DEFAULT '',
+  auth_order_date TEXT NOT NULL DEFAULT '',
+  replace_order_num TEXT NOT NULL DEFAULT '',
+  replace_order_date TEXT NOT NULL DEFAULT '',
+  terminate_order_num TEXT NOT NULL DEFAULT '',
+  terminate_order_date TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_client_cases_client ON client_cases(client_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_client_cases_kias ON client_cases(kias_number);

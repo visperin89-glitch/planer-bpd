@@ -30,36 +30,35 @@
   <div id="portal-app" class="min-h-screen flex flex-col">
 
     <!-- Top App Bar (Shared Portal Shell) -->
-    <header class="relative overflow-hidden w-full bg-header text-on-header border-b border-dark-outline-variant/40">
-      <img src="./assets/header-pattern.png" alt="" aria-hidden="true" class="hidden md:block pointer-events-none select-none absolute right-0 top-0 h-full w-44 object-cover opacity-25">
-      <div class="relative max-w-7xl mx-auto px-gutter-md md:px-gutter-lg lg:px-gutter-xl py-4 flex flex-wrap items-center justify-between gap-gutter-md">
-        <div class="flex flex-wrap items-center gap-gutter-md min-w-0">
-          <a href="./index.html" data-planer-view="portal" class="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header rounded">
-            <img src="./assets/logo-bpd.svg" alt="Безоплатна правнича допомога" class="h-8 w-auto">
+    <header class="w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-lg lg:px-gutter-xl py-4 flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-3 min-w-0">
+          <a href="./index.html" data-planer-view="portal" class="w-10 h-10 rounded-md bg-light-primary-container dark:bg-dark-primary-container border border-light-primary/20 dark:border-dark-primary/30 text-light-primary dark:text-dark-primary flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bar_chart</span>
           </a>
-          <div class="flex flex-col gap-0.5 min-w-0 md:border-l md:border-on-header/25 md:pl-gutter-md">
-            <span class="font-headline text-headline-lg text-on-header text-balance" data-design-text-token="headline-lg">Робочий простір системи БПД</span>
-            <span class="font-body text-body-md text-header-muted text-pretty" data-design-text-token="body-md">Єдиний портал автоматизації документообігу та тестування працівників</span>
+          <div class="flex flex-col gap-0.5 min-w-0">
+            <span class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">Робочий простір системи БПД</span>
+            <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">Єдиний портал автоматизації документообігу та тестування працівників</span>
           </div>
         </div>
 
         <nav aria-label="Навігація порталу" class="flex flex-wrap items-center gap-gutter-sm shrink-0">
-          <a href="./index.html" data-planer-view="portal" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-on-header/10 hover:bg-on-header/20 text-on-header font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header">
+          <a href="./index.html" data-planer-view="portal" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
             <span data-design-text-token="label-md">Інструменти</span>
           </a>
 
-          <a href="./dashboard.html" aria-current="page" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-clover-counsel text-dark-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header">
+          <a href="./dashboard.html" aria-current="page" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bar_chart</span>
             <span data-design-text-token="label-md">Аналітика 2026</span>
           </a>
 
-          <button id="theme-toggle" type="button" data-component-id="button-theme-toggle" data-component-type="button" data-component-variant="with-icon" aria-pressed="false" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-on-header/10 hover:bg-on-header/20 border border-on-header/20 text-on-header font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header shrink-0">
+          <button id="theme-toggle" type="button" data-component-id="button-theme-toggle" data-component-type="button" data-component-variant="with-icon" aria-pressed="false" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
             <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
             <span id="theme-label" data-design-text-token="label-md">Темна тема</span>
           </button>
 
-          <button id="logout-btn" type="button" data-component-id="button-logout" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-on-header/10 hover:bg-on-header/20 border border-on-header/20 text-on-header font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header shrink-0">
+          <button id="logout-btn" type="button" data-component-id="button-logout" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
             <span data-design-text-token="label-md">Вийти</span>
           </button>
@@ -109,12 +108,12 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
-          <button id="open-report-btn" type="button" disabled data-component-id="button-report" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-success hover:bg-success-hover text-on-success font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed">
+          <button id="open-report-btn" type="button" disabled data-component-id="button-report" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-primary hover:bg-light-primary-hover dark:bg-dark-primary dark:hover:bg-dark-primary-hover text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">description</span>
             <span data-design-text-token="label-lg">Повний звіт</span>
           </button>
 
-          <button id="refresh-data-btn" type="button" data-component-id="button-refresh" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-info hover:bg-info-hover text-on-info font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed">
+          <button id="refresh-data-btn" type="button" data-component-id="button-refresh" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed">
             <span id="refresh-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
             <span data-design-text-token="label-lg">Оновити дані</span>
           </button>
@@ -122,12 +121,12 @@
       </section>
 
       <!-- Block B: Period & Bureau Filter Bar -->
-      <section aria-label="Фільтри періоду та бюро" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+      <section aria-label="Фільтри періоду та бюро" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md">
         <!-- Row 1: Period -->
         <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
           <div class="flex flex-wrap items-center gap-gutter-sm">
             <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mr-1" data-design-text-token="label-md">Період:</span>
-            <button type="button" data-preset="year" aria-pressed="true" class="preset-btn px-3 py-1.5 rounded bg-info text-on-info font-label text-label-md transition-colors duration-state-change">Весь 2026</button>
+            <button type="button" data-preset="year" aria-pressed="true" class="preset-btn px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md transition-colors duration-state-change">Весь 2026</button>
             <button type="button" data-preset="current-month" aria-pressed="false" class="preset-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors duration-state-change">Поточний місяць</button>
             <button type="button" data-preset="prev-month" aria-pressed="false" class="preset-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors duration-state-change">Минулий місяць</button>
             <button type="button" data-preset="q1" aria-pressed="false" class="preset-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors duration-state-change">I кв.</button>
@@ -168,7 +167,7 @@
       <!-- Block V: 8 Working Journals Navigation (4x2 Desktop/Tablet, 2x4 Mobile) -->
       <section aria-label="Навігація по робочих журналах">
         <div role="tablist" aria-label="Робочі журнали" class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
-          <button type="button" role="tab" data-tab="bvpd" aria-selected="true" class="journal-tab px-3 py-2.5 rounded bg-info text-on-info font-label text-label-md text-center transition-colors duration-state-change">БВПД 2026</button>
+          <button type="button" role="tab" data-tab="bvpd" aria-selected="true" class="journal-tab px-3 py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md text-center transition-colors duration-state-change">БВПД 2026</button>
           <button type="button" role="tab" data-tab="bppd" aria-selected="false" class="journal-tab px-3 py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-md text-center transition-colors duration-state-change">БППД 2026</button>
           <button type="button" role="tab" data-tab="dkp" aria-selected="false" class="journal-tab px-3 py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-md text-center transition-colors duration-state-change">ДКП</button>
           <button type="button" role="tab" data-tab="journal2026" aria-selected="false" class="journal-tab px-3 py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-md text-center transition-colors duration-state-change">Журнал 2026</button>
@@ -191,22 +190,22 @@
       <!-- Block D: 4 KPI Cards Grid -->
       <section aria-label="Ключові показники ефективності">
         <div id="kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
-          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm animate-pulse">
+          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col justify-between gap-gutter-sm animate-pulse">
             <div class="h-3.5 w-28 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-8 w-20 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-4 w-36 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
           </article>
-          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm animate-pulse">
+          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col justify-between gap-gutter-sm animate-pulse">
             <div class="h-3.5 w-28 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-8 w-20 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-4 w-36 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
           </article>
-          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm animate-pulse">
+          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col justify-between gap-gutter-sm animate-pulse">
             <div class="h-3.5 w-28 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-8 w-20 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-4 w-36 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
           </article>
-          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm animate-pulse">
+          <article class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col justify-between gap-gutter-sm animate-pulse">
             <div class="h-3.5 w-28 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-8 w-20 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
             <div class="h-4 w-36 rounded bg-light-surface-container dark:bg-dark-surface-container"></div>
@@ -221,7 +220,7 @@
       <section aria-label="Візуалізації та графіки" class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
 
         <!-- Widget 1 (7 cols): Horizontal Bar Chart — Workload by Employee -->
-        <article class="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+        <article class="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md">
           <div class="flex flex-col gap-0.5">
             <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Навантаження за працівниками</h3>
             <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Розподіл кількості записів за юристами (за спаданням)</p>
@@ -240,7 +239,7 @@
         </article>
 
         <!-- Widget 2 (5 cols): Doughnut Chart — Indicator Structure -->
-        <article class="lg:col-span-5 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+        <article class="lg:col-span-5 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md">
           <div class="flex flex-col gap-gutter-sm">
             <div>
               <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Структура показників</h3>
@@ -271,7 +270,7 @@
         </article>
 
         <!-- Widget 3 (12 cols): Monthly Dynamics Area Line Chart -->
-        <article id="line-chart-card" class="lg:col-span-12 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+        <article id="line-chart-card" class="lg:col-span-12 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-sm">
             <div>
               <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Динаміка по місяцях (2026)</h3>
@@ -288,7 +287,7 @@
       </section>
 
       <!-- Block Zh: Employee Workload Rating Table -->
-      <section aria-label="Зведена таблиця рейтингу працівників" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-sm overflow-hidden flex flex-col">
+      <section aria-label="Зведена таблиця рейтингу працівників" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden flex flex-col">
         <div class="p-gutter-md md:p-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col md:flex-row md:items-center md:justify-between gap-gutter-md">
           <div>
             <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Рейтинг навантаження працівників</h3>

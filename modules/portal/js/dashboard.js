@@ -16,12 +16,12 @@
     'Грудень'
   ];
   const CHART_COLORS = [
-    '#2563EB',
-    '#059669',
+    '#1F7A3E',
+    '#1D4ED8',
     '#D97706',
-    '#7C3AED',
-    '#E11D48',
     '#0891B2',
+    '#7C3AED',
+    '#DC2626',
     '#65A30D',
     '#EA580C',
     '#4F46E5',
@@ -406,14 +406,14 @@
     const isDark = root.classList.contains('dark');
     return {
       isDark: isDark,
-      textColor: isDark ? '#BDD0BD' : '#354735',
-      titleColor: isDark ? '#F4FAF4' : '#111611',
-      gridColor: isDark ? 'rgba(189, 208, 189, 0.12)' : 'rgba(53, 71, 53, 0.10)',
-      surfaceBg: isDark ? '#172017' : '#FFFFFF',
-      tooltipBg: isDark ? '#212E21' : '#111611',
-      barColor: isDark ? '#60A5FA' : '#2563EB',
-      lineColor: isDark ? '#60A5FA' : '#2563EB',
-      lineFill: isDark ? 'rgba(96, 165, 250, 0.18)' : 'rgba(37, 99, 235, 0.14)'
+      textColor: isDark ? '#94A3B8' : '#475569',
+      titleColor: isDark ? '#F1F5F9' : '#0F172A',
+      gridColor: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.08)',
+      surfaceBg: isDark ? '#131C24' : '#FFFFFF',
+      tooltipBg: isDark ? '#1A2631' : '#0F172A',
+      barColor: isDark ? '#2EA055' : '#1F7A3E',
+      lineColor: isDark ? '#2EA055' : '#1F7A3E',
+      lineFill: isDark ? 'rgba(46, 160, 85, 0.18)' : 'rgba(31, 122, 62, 0.14)'
     };
   }
 
@@ -1046,7 +1046,7 @@
       .map(function (slice) {
         const on = slice.id === activeSlice;
         const cls = on
-          ? 'slice-btn px-2.5 py-1 rounded bg-info text-on-info font-label text-label-sm transition-colors duration-state-change'
+          ? 'slice-btn px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm transition-colors duration-state-change'
           : 'slice-btn px-2.5 py-1 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-sm transition-colors duration-state-change';
         return (
           '<button type="button" data-slice="' +
@@ -1336,7 +1336,7 @@
             '<td class="px-3 py-2.5 text-right">' +
             pctStr +
             '</td>' +
-            '<td class="px-3 py-2.5 hidden md:table-cell"><div class="h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"><div class="h-full bg-info rounded-full" style="width:' +
+            '<td class="px-3 py-2.5 hidden md:table-cell"><div class="h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"><div class="h-full bg-light-primary dark:bg-dark-primary rounded-full" style="width:' +
             barW +
             '%"></div></div></td>' +
             '</tr>'
@@ -1357,7 +1357,7 @@
           '<td class="px-3 py-2.5 text-right">' +
           pctStr +
           '</td>' +
-          '<td class="px-3 py-2.5 hidden md:table-cell"><div class="h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"><div class="h-full bg-info rounded-full" style="width:' +
+          '<td class="px-3 py-2.5 hidden md:table-cell"><div class="h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"><div class="h-full bg-light-primary dark:bg-dark-primary rounded-full" style="width:' +
           barW +
           '%"></div></div></td>' +
           '</tr>'
@@ -1791,7 +1791,7 @@
         const on = t === btn;
         t.setAttribute('aria-selected', on ? 'true' : 'false');
         t.className = on
-          ? 'journal-tab px-3 py-2.5 rounded bg-info text-on-info font-label text-label-md text-center transition-colors duration-state-change'
+          ? 'journal-tab px-3 py-2.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md text-center transition-colors duration-state-change'
           : 'journal-tab px-3 py-2.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-md text-center transition-colors duration-state-change';
       });
       if (currentData) {
@@ -1817,7 +1817,7 @@
       const on = p === activeBtn;
       p.setAttribute('aria-pressed', on ? 'true' : 'false');
       p.className = on
-        ? 'preset-btn px-3 py-1.5 rounded bg-info text-on-info font-label text-label-md transition-colors duration-state-change'
+        ? 'preset-btn px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md transition-colors duration-state-change'
         : 'preset-btn px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors duration-state-change';
     });
   }

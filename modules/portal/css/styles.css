@@ -1,3 +1,31 @@
+@font-face {
+  font-family: 'Geologica';
+  src: url('../../../brnadbook-bpd/fonts/Geologica/Geologica-VariableFont_CRSV,SHRP,slnt,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../../../brnadbook-bpd/fonts/Inter/Inter-VariableFont_slnt,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.tool-card {
+  box-shadow: none !important;
+}
+
+.tool-card:hover {
+  border-color: rgba(31, 122, 62, 0.55) !important;
+}
+
+html.dark .tool-card:hover {
+  border-color: rgba(46, 160, 85, 0.55) !important;
+}
+
 .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
   display: inline-block;
   width: 1em;

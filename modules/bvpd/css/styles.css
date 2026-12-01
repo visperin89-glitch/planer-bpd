@@ -1,13 +1,29 @@
 /* ==========================================================================
-   Генератор документів на БВПД — Dual-Theme LegalTech Design System (Light & Dark)
-   Токени та компоненти відповідають Google Stitch design_system.md
+   Генератор документів на БВПД — Planer Emerald/Slate Dual-Theme Design System
+   Токени та типографіка уніфіковані з «Робочим планером Одеського відділу БПД»
    ========================================================================== */
+
+@font-face {
+    font-family: 'Geologica';
+    src: url('../../../brnadbook-bpd/fonts/Geologica/Geologica-VariableFont_CRSV,SHRP,slnt,wght.ttf') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Inter';
+    src: url('../../../brnadbook-bpd/fonts/Inter/Inter-VariableFont_slnt,wght.ttf') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
 
 :root {
     color-scheme: light;
 
     /* Поверхні та фон */
-    --bg-canvas: #F4F6F9;
+    --bg-canvas: #F4F6F8;
     --surface: #FFFFFF;
     --surface-subtle: #F8FAFC;
     --surface-raised: #FFFFFF;
@@ -17,44 +33,44 @@
     --border: #E2E8F0;
     --border-input: #CBD5E1;
 
-    /* Основні акценти */
-    --primary: #1E3A5F;
-    --primary-fill: #1E3A5F;
-    --primary-hover: #152C4A;
+    /* Основні акценти (Planer Emerald) */
+    --primary: #1F7A3E;
+    --primary-fill: #1F7A3E;
+    --primary-hover: #14542A;
     --on-primary: #FFFFFF;
     --on-primary-fill: #FFFFFF;
-    --primary-tint: #EBF2FA;
-    --primary-border-tint: #BFDBFE;
-    --primary-ring: rgba(30, 58, 95, 0.14);
+    --primary-tint: #EEF7F1;
+    --primary-border-tint: #BBF7D0;
+    --primary-ring: rgba(31, 122, 62, 0.16);
     --secondary: #334155;
 
     /* Типографіка */
     --text-primary: #0F172A;
     --text-secondary: #475569;
-    --text-muted: #94A3B8;
-    --text-readonly: #627188;
+    --text-muted: #64748B;
+    --text-readonly: #64748B;
 
     /* Поля вводу */
-    --input-bg: #FFFFFF;
+    --input-bg: #F8FAFC;
     --input-text: #0F172A;
 
     /* Семантичні статуси */
-    --success: #166534;
-    --success-bg: #ECFDF5;
-    --success-border: #86EFAC;
+    --success: #14542A;
+    --success-bg: #EEF7F1;
+    --success-border: #BBF7D0;
 
     --neutral: #475569;
     --neutral-bg: #F1F5F9;
     --neutral-border: #CBD5E1;
 
-    --error: #B91C1C;
+    --error: #991B1B;
     --error-bright: #DC2626;
     --error-bg: #FEF2F2;
-    --error-border: #FCA5A5;
+    --error-border: #FECACA;
     --error-ring: rgba(220, 38, 38, 0.14);
 
-    --warning: #B45309;
-    --warning-bg: #FFFBEB;
+    --warning: #92400E;
+    --warning-bg: #FEF3C7;
     --warning-border: #FCD34D;
 
     --ai: #1D4ED8;
@@ -67,11 +83,11 @@
     --paper-ink: #000000;
     --paper-border: #CBD5E1;
 
-    /* Тіні та радіуси */
-    --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
-    --shadow-lg: 0 -4px 16px rgba(15, 23, 42, 0.08);
-    --shadow-modal: 0 20px 44px rgba(15, 23, 42, 0.22);
+    /* Тіні та радіуси (пласкі 1px рамки) */
+    --shadow-xs: none;
+    --shadow-sm: none;
+    --shadow-lg: 0 -2px 10px rgba(15, 23, 42, 0.06);
+    --shadow-modal: 0 16px 36px rgba(15, 23, 42, 0.18);
 
     --radius-sm: 6px;
     --radius-md: 8px;
@@ -94,71 +110,71 @@
     color-scheme: dark;
 
     /* Поверхні та фон (без чисто чорного #000000) */
-    --bg-canvas: #0F172A;
-    --surface: #1E293B;
-    --surface-subtle: #162032;
-    --surface-raised: #253349;
-    --surface-readonly: #172234;
+    --bg-canvas: #0B1116;
+    --surface: #131C24;
+    --surface-subtle: #1A2631;
+    --surface-raised: #1F2D3A;
+    --surface-readonly: #16202A;
 
     /* Рамки та розділювачі */
-    --border: #334155;
-    --border-input: #475569;
+    --border: #263442;
+    --border-input: #334155;
 
-    /* Основні акценти */
-    --primary: #60A5FA;
-    --primary-fill: #3B82F6;
-    --primary-hover: #60A5FA;
-    --on-primary: #0F172A;
-    --on-primary-fill: #0F172A;
-    --primary-tint: rgba(59, 130, 246, 0.16);
-    --primary-border-tint: #3B82F6;
-    --primary-ring: rgba(96, 165, 250, 0.22);
+    /* Основні акценти (Planer Dark Emerald) */
+    --primary: #2EA055;
+    --primary-fill: #2EA055;
+    --primary-hover: #3BB866;
+    --on-primary: #041F0D;
+    --on-primary-fill: #041F0D;
+    --primary-tint: #132D1E;
+    --primary-border-tint: #245A39;
+    --primary-ring: rgba(46, 160, 85, 0.24);
     --secondary: #CBD5E1;
 
     /* Типографіка */
     --text-primary: #F1F5F9;
-    --text-secondary: #CBD5E1;
-    --text-muted: #94A3B8;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
     --text-readonly: #94A3B8;
 
     /* Поля вводу */
-    --input-bg: #0F172A;
+    --input-bg: #1A2631;
     --input-text: #F1F5F9;
 
     /* Семантичні статуси */
-    --success: #86EFAC;
-    --success-bg: #122B23;
-    --success-border: #22C55E;
+    --success: #9DF6AD;
+    --success-bg: #132D1E;
+    --success-border: #245A39;
 
     --neutral: #CBD5E1;
-    --neutral-bg: #263244;
-    --neutral-border: #475569;
+    --neutral-bg: #1A2631;
+    --neutral-border: #334155;
 
     --error: #FCA5A5;
-    --error-bright: #F87171;
-    --error-bg: #311820;
-    --error-border: #EF4444;
-    --error-ring: rgba(248, 113, 113, 0.22);
+    --error-bright: #EF4444;
+    --error-bg: #2D1215;
+    --error-border: #7F1D1D;
+    --error-ring: rgba(239, 68, 68, 0.22);
 
     --warning: #FCD34D;
-    --warning-bg: #2C2314;
-    --warning-border: #B45309;
+    --warning-bg: #2D1F07;
+    --warning-border: #78350F;
 
     --ai: #93C5FD;
     --ai-bg: #172554;
-    --ai-border: #3B82F6;
+    --ai-border: #1D4ED8;
 
     /* Попередній перегляд (адаптований комфортний аркуш) */
-    --paper-stage: #0B1120;
+    --paper-stage: #0B1116;
     --paper-bg: #F1F5F9;
     --paper-ink: #111827;
-    --paper-border: #475569;
+    --paper-border: #334155;
 
     /* Тіні */
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.30);
-    --shadow-lg: 0 -4px 18px rgba(0, 0, 0, 0.45);
-    --shadow-modal: 0 24px 48px rgba(0, 0, 0, 0.55);
+    --shadow-xs: none;
+    --shadow-sm: none;
+    --shadow-lg: 0 -2px 12px rgba(0, 0, 0, 0.35);
+    --shadow-modal: 0 20px 44px rgba(0, 0, 0, 0.55);
 }
 
 /* ==========================================================================
@@ -267,6 +283,7 @@ button, input, select, textarea {
 
 .app-title {
     margin: 0;
+    font-family: 'Geologica', 'Inter', sans-serif;
     font-size: 20px;
     font-weight: 600;
     line-height: 28px;
@@ -351,11 +368,11 @@ button, input, select, textarea {
 }
 
 .ai-status-dot.is-active {
-    background-color: #16A34A;
+    background-color: #1F7A3E;
 }
 
 [data-theme="dark"] .ai-status-dot.is-active {
-    background-color: #4ADE80;
+    background-color: #2EA055;
 }
 
 .header-divider {
@@ -695,6 +712,7 @@ button, input, select, textarea {
 
 .section-title {
     margin: 0;
+    font-family: 'Geologica', 'Inter', sans-serif;
     font-size: 14px;
     font-weight: 700;
     line-height: 20px;
@@ -1568,7 +1586,7 @@ select {
 }
 
 [data-theme="dark"] .ai-loading-overlay {
-    background: rgba(15, 23, 42, 0.78);
+    background: rgba(11, 17, 22, 0.78);
 }
 
 .spinner-ai {
@@ -1673,6 +1691,7 @@ select {
 
 .drawer-title {
     margin: 0;
+    font-family: 'Geologica', 'Inter', sans-serif;
     font-size: 16px;
     font-weight: 600;
     color: var(--text-primary);
@@ -1846,10 +1865,22 @@ select {
 
 .modal-title-group h2 {
     margin: 0;
+    font-family: 'Geologica', 'Inter', sans-serif;
     font-size: 16px;
     font-weight: 600;
     color: var(--text-primary);
     white-space: nowrap;
+}
+
+[data-theme="dark"] .brand-badge,
+[data-theme="dark"] .section-badge,
+[data-theme="dark"] .nav-link.active,
+[data-theme="dark"] .nav-link.is-income-active .nav-pill,
+[data-theme="dark"] .income-status-pill:not(.is-ok):not(.is-over),
+[data-theme="dark"] .doc-badge,
+[data-theme="dark"] .radio-label.is-selected,
+[data-theme="dark"] .radio-label:has(input[type="radio"]:checked) {
+    color: #9DF6AD;
 }
 
 .doc-badge {

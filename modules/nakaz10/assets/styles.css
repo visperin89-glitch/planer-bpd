@@ -1,13 +1,33 @@
+/* ==========================================================================
+   Генератор документів (Наказ № 10) — Planer Emerald/Slate Dual-Theme System
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Geologica';
+  src: url('../../../brnadbook-bpd/fonts/Geologica/Geologica-VariableFont_CRSV,SHRP,slnt,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../../../brnadbook-bpd/fonts/Inter/Inter-VariableFont_slnt,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
-  --brand-sapphire: #1b365d;
-  --brand-cobalt: #2563eb;
-  --primary: #1b365d;
-  --primary-hover: #142847;
-  --primary-light: #eff6ff;
-  --on-primary-container: #1b365d;
-  --accent: #2563eb;
-  --bg: #f5f7fb;
+  --brand-sapphire: #1f7a3e;
+  --brand-cobalt: #14542a;
+  --primary: #1f7a3e;
+  --primary-hover: #14542a;
+  --primary-light: #eef7f1;
+  --on-primary-container: #14542a;
+  --accent: #1f7a3e;
+  --bg: #f4f6f8;
   --surface: #ffffff;
   --surface-low: #f8fafc;
   --surface-container: #f1f5f9;
@@ -17,62 +37,64 @@
   --text: #0f172a;
   --text-muted: #475569;
   --text-subtle: #64748b;
-  --success: #16a34a;
-  --success-bg: #f0fdf4;
-  --success-text: #166534;
-  --success-border: rgba(22, 163, 74, 0.25);
+  --success: #1f7a3e;
+  --success-bg: #eef7f1;
+  --success-text: #14542a;
+  --success-border: #bbf7d0;
   --warning: #d97706;
-  --warning-bg: #fffbeb;
+  --warning-bg: #fef3c7;
   --warning-text: #92400e;
-  --warning-border: rgba(217, 119, 6, 0.35);
+  --warning-border: #fcd34d;
   --danger: #dc2626;
   --danger-bg: #fef2f2;
   --danger-text: #991b1b;
-  --danger-border: rgba(220, 38, 38, 0.3);
-  --glass-bg: rgba(255, 255, 255, 0.86);
-  --glass-bar: rgba(255, 255, 255, 0.92);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -4px rgba(27, 54, 93, 0.06);
-  --shadow-bar: 0 -8px 24px -4px rgba(15, 23, 42, 0.07);
-  --shadow-modal: 0 24px 56px rgba(15, 23, 42, 0.25);
+  --danger-border: #fecaca;
+  --glass-bg: #ffffff;
+  --glass-bar: #ffffff;
+  --shadow-card: none;
+  --shadow-bar: 0 -2px 10px rgba(15, 23, 42, 0.05);
+  --shadow-modal: 0 18px 40px rgba(15, 23, 42, 0.18);
   --radius-sm: 6px;
   --radius: 12px;
-  --radius-lg: 16px;
-  --radius-btn: 10px;
+  --radius-lg: 12px;
+  --radius-btn: 8px;
 }
 
 html.dark {
   color-scheme: dark;
-  --primary: #93c5fd;
-  --primary-hover: #60a5fa;
-  --primary-light: #1e3a5f;
-  --on-primary-container: #dbeafe;
-  --accent: #60a5fa;
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-low: #161f33;
-  --surface-container: #1e293b;
-  --surface-high: #334155;
-  --border: #1e293b;
-  --outline: #475569;
+  --brand-sapphire: #2ea055;
+  --brand-cobalt: #3bb866;
+  --primary: #2ea055;
+  --primary-hover: #3bb866;
+  --primary-light: #132d1e;
+  --on-primary-container: #9df6ad;
+  --accent: #2ea055;
+  --bg: #0b1116;
+  --surface: #131c24;
+  --surface-low: #1a2631;
+  --surface-container: #1a2631;
+  --surface-high: #263442;
+  --border: #263442;
+  --outline: #334155;
   --text: #f1f5f9;
   --text-muted: #94a3b8;
   --text-subtle: #64748b;
-  --success: #22c55e;
-  --success-bg: rgba(22, 163, 74, 0.16);
-  --success-text: #bbf7d0;
-  --success-border: rgba(34, 197, 94, 0.3);
+  --success: #2ea055;
+  --success-bg: #132d1e;
+  --success-text: #9df6ad;
+  --success-border: #245a39;
   --warning: #f59e0b;
-  --warning-bg: rgba(217, 119, 6, 0.16);
-  --warning-text: #fde68a;
-  --warning-border: rgba(245, 158, 11, 0.35);
+  --warning-bg: #2d1f07;
+  --warning-text: #fcd34d;
+  --warning-border: #78350f;
   --danger: #ef4444;
-  --danger-bg: rgba(220, 38, 38, 0.16);
-  --danger-text: #fecaca;
-  --danger-border: rgba(239, 68, 68, 0.35);
-  --glass-bg: rgba(17, 24, 39, 0.86);
-  --glass-bar: rgba(15, 23, 42, 0.92);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px -6px rgba(0, 0, 0, 0.4);
-  --shadow-bar: 0 -8px 28px -4px rgba(0, 0, 0, 0.45);
+  --danger-bg: #2d1215;
+  --danger-text: #fca5a5;
+  --danger-border: #7f1d1d;
+  --glass-bg: #131c24;
+  --glass-bar: #131c24;
+  --shadow-card: none;
+  --shadow-bar: 0 -2px 12px rgba(0, 0, 0, 0.35);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
@@ -139,29 +161,23 @@ body {
 }
 
 /* ==========================================================================
-   HEADER & GLASSMORPHISM NAVIGATION
+   HEADER & CLEAN UTILITARIAN NAVIGATION
    ========================================================================== */
 .app-header {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  box-shadow: none;
 }
 
 .header-mesh {
-  background-image:
-    radial-gradient(at 12% 0%, rgba(37, 99, 235, 0.09) 0px, transparent 50%),
-    radial-gradient(at 88% 0%, rgba(27, 54, 93, 0.08) 0px, transparent 45%);
+  background-image: none;
 }
 
 html.dark .header-mesh {
-  background-image:
-    radial-gradient(at 12% 0%, rgba(96, 165, 250, 0.14) 0px, transparent 50%),
-    radial-gradient(at 88% 0%, rgba(37, 99, 235, 0.10) 0px, transparent 45%);
+  background-image: none;
 }
 
 .header-inner {
@@ -186,12 +202,13 @@ html.dark .header-mesh {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--brand-sapphire), var(--brand-cobalt));
-  color: #ffffff;
+  background: var(--primary-light);
+  border: 1px solid var(--success-border);
+  color: var(--on-primary-container);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(27, 54, 93, 0.24);
+  box-shadow: none;
   flex-shrink: 0;
 }
 
@@ -216,6 +233,7 @@ html.dark .header-mesh {
 
 .brand h1 {
   margin: 0;
+  font-family: "Geologica", "Inter", sans-serif;
   font-size: 16.5px;
   font-weight: 700;
   letter-spacing: -0.2px;
@@ -398,13 +416,13 @@ html.dark .icon-sun {
   left: 0;
   height: 2.5px;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--brand-sapphire), var(--brand-cobalt));
+  background: var(--primary);
   transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), width 220ms cubic-bezier(0.2, 0, 0, 1);
   pointer-events: none;
 }
 
 html.dark .tab-indicator {
-  background: linear-gradient(90deg, #60a5fa, #93c5fd);
+  background: var(--primary);
 }
 
 /* ==========================================================================
@@ -441,7 +459,7 @@ html.dark .tab-indicator {
   align-items: flex-start;
   gap: 12px;
   background: var(--primary-light);
-  border: 1px solid rgba(37, 99, 235, 0.2);
+  border: 1px solid var(--success-border);
   color: var(--on-primary-container);
   padding: 13px 16px;
   border-radius: var(--radius);
@@ -450,7 +468,7 @@ html.dark .tab-indicator {
 }
 
 html.dark .info-banner {
-  border-color: rgba(96, 165, 250, 0.25);
+  border-color: var(--success-border);
 }
 
 .info-banner .ic {
@@ -470,7 +488,7 @@ html.dark .info-banner {
 
 .card-accent {
   background: var(--primary-light);
-  border-color: rgba(37, 99, 235, 0.3);
+  border-color: var(--success-border);
 }
 
 .card-head {
@@ -504,6 +522,7 @@ html.dark .info-banner {
 
 .card-title {
   margin: 0 0 14px;
+  font-family: "Geologica", "Inter", sans-serif;
   font-size: 16px;
   font-weight: 650;
   letter-spacing: -0.15px;
@@ -635,7 +654,13 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
+  box-shadow: 0 0 0 3px rgba(31, 122, 62, 0.16);
+}
+
+html.dark input:focus,
+html.dark select:focus,
+html.dark textarea:focus {
+  box-shadow: 0 0 0 3px rgba(46, 160, 85, 0.24);
 }
 
 textarea {
@@ -711,13 +736,18 @@ textarea {
 }
 
 .btn-primary {
-  background: linear-gradient(90deg, var(--brand-sapphire), var(--brand-cobalt));
+  background: var(--primary);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(27, 54, 93, 0.22);
+  box-shadow: none;
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.32);
+  background: var(--primary-hover);
+  box-shadow: none;
+}
+
+html.dark .btn-primary {
+  color: #041f0d;
 }
 
 .btn-primary.is-loading::after,
@@ -839,7 +869,7 @@ textarea {
 .radio-row input {
   margin-top: 3px;
   flex-shrink: 0;
-  accent-color: var(--brand-cobalt);
+  accent-color: var(--primary);
 }
 
 .check-with-input {
@@ -865,7 +895,7 @@ textarea {
 
 .anketa-card.is-selected {
   background: var(--primary-light);
-  border-color: rgba(37, 99, 235, 0.45);
+  border-color: var(--primary);
 }
 
 .anketa-card-head {
@@ -1232,9 +1262,7 @@ html.dark .a4-sheet {
   bottom: 0;
   left: 0;
   right: 0;
-  background: var(--glass-bar);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface);
   border-top: 1px solid var(--border);
   box-shadow: var(--shadow-bar);
   z-index: 40;
@@ -1282,7 +1310,7 @@ html.dark .a4-sheet {
 
 .doc-chip.is-checked {
   background: var(--primary-light);
-  border-color: rgba(37, 99, 235, 0.45);
+  border-color: var(--primary);
 }
 
 .doc-chip-label {
@@ -1295,7 +1323,7 @@ html.dark .a4-sheet {
 }
 
 .doc-chip-label input {
-  accent-color: var(--brand-cobalt);
+  accent-color: var(--primary);
 }
 
 .btn-mini {
@@ -1317,9 +1345,13 @@ html.dark .a4-sheet {
 }
 
 .btn-mini:hover {
-  background: var(--brand-cobalt);
-  border-color: var(--brand-cobalt);
+  background: var(--primary);
+  border-color: var(--primary);
   color: #ffffff;
+}
+
+html.dark .btn-mini:hover {
+  color: #041f0d;
 }
 
 .action-bar-buttons {
@@ -1404,6 +1436,7 @@ html.dark .a4-sheet {
 
 .modal-header h2 {
   margin: 0;
+  font-family: "Geologica", "Inter", sans-serif;
   font-size: 16px;
   color: var(--text);
 }
@@ -1471,7 +1504,7 @@ html.dark .a4-sheet {
 
 .case-item.is-active {
   padding-left: 18px;
-  border-color: rgba(37, 99, 235, 0.45);
+  border-color: var(--primary);
   background: var(--primary-light);
 }
 
@@ -1482,7 +1515,7 @@ html.dark .a4-sheet {
   top: 0;
   bottom: 0;
   width: 5px;
-  background: var(--brand-cobalt);
+  background: var(--primary);
 }
 
 .case-item-title-row {
@@ -1602,8 +1635,8 @@ html.dark .a4-sheet {
   animation: toastIn 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.toast.toast-success { background: #15803d; }
-.toast.toast-error { background: #b91c1c; }
+.toast.toast-success { background: #1f7a3e; }
+.toast.toast-error { background: #dc2626; }
 
 .toast-progress {
   position: absolute;
@@ -1772,8 +1805,11 @@ html.dark .a4-sheet {
     font-size: 12.5px;
   }
   .tab-btn.active {
-    background: var(--brand-cobalt);
+    background: var(--primary);
     color: #ffffff;
+  }
+  html.dark .tab-btn.active {
+    color: #041f0d;
   }
   .tab-btn.tab-profile {
     margin-left: 0;

@@ -29,29 +29,30 @@
   <div id="portal-app" class="min-h-screen flex flex-col">
 
     <!-- Top App Bar -->
-    <header class="relative overflow-hidden w-full bg-header text-on-header border-b border-dark-outline-variant/40">
-      <img src="./assets/header-pattern.png" alt="" aria-hidden="true" class="hidden md:block pointer-events-none select-none absolute right-0 top-0 h-full w-44 object-cover opacity-25">
-      <div class="relative max-w-[1140px] mx-auto px-gutter-lg py-5 flex flex-wrap items-center justify-between gap-gutter-md">
-        <div class="flex flex-wrap items-center gap-gutter-md min-w-0">
-          <img src="./assets/logo-bpd.svg" alt="Безоплатна правнича допомога" class="h-8 w-auto shrink-0">
-          <div class="flex flex-col gap-0.5 min-w-0 md:border-l md:border-on-header/25 md:pl-gutter-md">
-            <h1 class="font-headline text-headline-lg text-on-header text-balance" data-design-text-token="headline-lg">Робочий простір системи БПД</h1>
-            <p class="font-body text-body-md text-header-muted text-pretty" data-design-text-token="body-md">Єдиний портал автоматизації документообігу та тестування працівників</p>
+    <header class="w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="max-w-[1140px] mx-auto px-gutter-lg py-4 flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-md bg-light-primary-container dark:bg-dark-primary-container border border-light-primary/20 dark:border-dark-primary/30 text-light-primary dark:text-dark-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">balance</span>
+          </div>
+          <div class="flex flex-col gap-0.5 min-w-0">
+            <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">Робочий простір системи БПД</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">Єдиний портал автоматизації документообігу та тестування працівників</p>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
-          <a href="./dashboard.html" data-planer-view="analytics2026" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-clover-counsel hover:bg-dark-primary-hover text-dark-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header shrink-0">
+          <a href="./dashboard.html" data-planer-view="analytics2026" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-primary hover:bg-light-primary-hover dark:bg-dark-primary dark:hover:bg-dark-primary-hover text-light-on-primary dark:text-dark-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bar_chart</span>
             <span data-design-text-token="label-md">Аналітика 2026</span>
           </a>
 
-          <button id="theme-toggle" type="button" data-component-id="button-theme-toggle" data-component-type="button" data-component-variant="with-icon" aria-pressed="false" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-on-header/10 hover:bg-on-header/20 border border-on-header/20 text-on-header font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header shrink-0">
+          <button id="theme-toggle" type="button" data-component-id="button-theme-toggle" data-component-type="button" data-component-variant="with-icon" aria-pressed="false" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
             <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
             <span id="theme-label" data-design-text-token="label-md">Темна тема</span>
           </button>
 
-          <button id="logout-btn" type="button" data-component-id="button-logout" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-on-header/10 hover:bg-on-header/20 border border-on-header/20 text-on-header font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-header shrink-0">
+          <button id="logout-btn" type="button" data-component-id="button-logout" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
             <span data-design-text-token="label-md">Вийти</span>
           </button>
@@ -104,7 +105,7 @@
         <div id="tools-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg items-stretch">
 
           <!-- Accent Card: Analytics Dashboard 2026 -->
-          <article data-category="Оцінювання" data-search="Аналітичний дашборд 2026 Статистика БВПД БППД ДКП контроль КІАС формування звітів Оцінювання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border-2 border-light-primary/40 dark:border-dark-primary/40 rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Оцінювання" data-search="Аналітичний дашборд 2026 Статистика БВПД БППД ДКП контроль КІАС формування звітів Оцінювання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border-2 border-light-primary/40 dark:border-dark-primary/40 rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center shrink-0">
@@ -129,7 +130,7 @@
           </article>
 
           <!-- Native Ecosystem Card: Наказ № 10 -->
-          <article data-category="Документообіг" data-search="Генератор документів Наказ № 10 титульний аркуш протокол акт приймання передавання анкета зворотного зв'язку звіт досьє БВПД Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-primary/30 dark:border-dark-primary/30 rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Документообіг" data-search="Генератор документів Наказ № 10 титульний аркуш протокол акт приймання передавання анкета зворотного зв'язку звіт досьє БВПД Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-primary/30 dark:border-dark-primary/30 rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center shrink-0">
@@ -151,7 +152,7 @@
           </article>
 
           <!-- Native Ecosystem Card: Робочий планер -->
-          <article data-category="Діловодство" data-search="Робочий планер відділу запис клієнтів завдання доручення табель присутності адміністрування Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Діловодство" data-search="Робочий планер відділу запис клієнтів завдання доручення табель присутності адміністрування Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -173,7 +174,7 @@
           </article>
 
           <!-- Card 1 -->
-          <article data-category="Документообіг" data-search="Генератор документів на БВПД Генератор документів для прийняття заяви на БВПД Формування комплекту документів під час приймання звернення про надання безоплатної вторинної правничої допомоги Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Документообіг" data-search="Генератор документів на БВПД Генератор документів для прийняття заяви на БВПД Формування комплекту документів під час приймання звернення про надання безоплатної вторинної правничої допомоги Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center shrink-0">
@@ -195,7 +196,7 @@
           </article>
 
           <!-- Card 2 -->
-          <article data-category="Діловодство" data-search="Генератор титульного листа досьє Швидке створення та оформлення титульного аркуша ДОСЬЄ за встановленими вимогами до оформлення справ Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Діловодство" data-search="Генератор титульного листа досьє Швидке створення та оформлення титульного аркуша ДОСЬЄ за встановленими вимогами до оформлення справ Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center shrink-0">
@@ -217,7 +218,7 @@
           </article>
 
           <!-- Card 3 -->
-          <article data-category="Оцінювання" data-search="Портал тестування юристів БПД Тестування працівників системи БПД Інтерактивний портал перевірки знань працівників бюро правничої допомоги з формуванням результатів Оцінювання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Оцінювання" data-search="Портал тестування юристів БПД Тестування працівників системи БПД Інтерактивний портал перевірки знань працівників бюро правничої допомоги з формуванням результатів Оцінювання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center shrink-0">
@@ -239,7 +240,7 @@
           </article>
 
           <!-- Card 4 -->
-          <article data-category="Діловодство" data-search="Зразки кадрових заяв та службових листів шаблони заяв подання кореспонденція Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Діловодство" data-search="Зразки кадрових заяв та службових листів шаблони заяв подання кореспонденція Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -261,7 +262,7 @@
           </article>
 
           <!-- Card 5 -->
-          <article data-category="Діловодство" data-search="Журнал реєстрації звернень про отримання БПД Одеського відділу 2026 облік реєстрація звернень Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Діловодство" data-search="Журнал реєстрації звернень про отримання БПД Одеського відділу 2026 облік реєстрація звернень Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -283,7 +284,7 @@
           </article>
 
           <!-- Card 6 -->
-          <article data-category="Оцінювання" data-search="Щомісячне обґрунтування юриста Одеського відділу KPI показники ефективності звітність Оцінювання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Оцінювання" data-search="Щомісячне обґрунтування юриста Одеського відділу KPI показники ефективності звітність Оцінювання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -305,7 +306,7 @@
           </article>
 
           <!-- Card 7 -->
-          <article data-category="Сервіси" data-search="GLPI вирішення проблем з КІАС веб сторінка електрона пошта технічні проблеми підтримка Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Сервіси" data-search="GLPI вирішення проблем з КІАС веб сторінка електрона пошта технічні проблеми підтримка Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -327,7 +328,7 @@
           </article>
 
           <!-- Card 8 -->
-          <article data-category="Документообіг" data-search="АСКОД електронний документообіг погодження підписання Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Документообіг" data-search="АСКОД електронний документообіг погодження підписання Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -349,7 +350,7 @@
           </article>
 
           <!-- Card 9 -->
-          <article data-category="Діловодство" data-search="Журнал обліку УПП на виконанні юристів Одеського відділу угоди контроль Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Діловодство" data-search="Журнал обліку УПП на виконанні юристів Одеського відділу угоди контроль Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -371,7 +372,7 @@
           </article>
 
           <!-- Card 10 -->
-          <article data-category="Діловодство" data-search="Журнал прийому за попереднім записом Одеський відділ графік запис громадян Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Діловодство" data-search="Журнал прийому за попереднім записом Одеський відділ графік запис громадян Діловодство" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -393,7 +394,7 @@
           </article>
 
           <!-- Card 11 -->
-          <article data-category="Сервіси" data-search="КІАС комплексна інформаційно аналітична система облік справ доручення Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Сервіси" data-search="КІАС комплексна інформаційно аналітична система облік справ доручення Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -415,7 +416,7 @@
           </article>
 
           <!-- Card 12 -->
-          <article data-category="Сервіси" data-search="Електронна пошта корпоративна пошта листування Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Сервіси" data-search="Електронна пошта корпоративна пошта листування Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -437,7 +438,7 @@
           </article>
 
           <!-- Card 13 -->
-          <article data-category="Сервіси" data-search="Google Drive одеського відділу хмарне сховище файли документи Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Сервіси" data-search="Google Drive одеського відділу хмарне сховище файли документи Сервіси" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -459,7 +460,7 @@
           </article>
 
           <!-- Card 14 -->
-          <article data-category="Документообіг" data-search="Сервіс перевірки електронного підпису КЕП ЕЦП підпис Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Документообіг" data-search="Сервіс перевірки електронного підпису КЕП ЕЦП підпис Документообіг" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -481,7 +482,7 @@
           </article>
 
           <!-- Card 15 -->
-          <article data-category="Навчання" data-search="Платформа правових консультацій WikiLegalAid довідник консультації Навчання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Навчання" data-search="Платформа правових консультацій WikiLegalAid довідник консультації Навчання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">
@@ -503,7 +504,7 @@
           </article>
 
           <!-- Card 16 -->
-          <article data-category="Навчання" data-search="Платформа дистанційного навчання системи безоплатної правничої допомоги курси вебінари Навчання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow,background-color,border-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
+          <article data-category="Навчання" data-search="Платформа дистанційного навчання системи безоплатної правничої допомоги курси вебінари Навчання" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="tool-card h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg transition-[border-color,background-color] duration-state-change ease-state-change flex flex-col justify-between gap-gutter-lg">
             <div class="flex flex-col gap-gutter-md">
               <header class="flex items-center justify-between gap-gutter-sm">
                 <div class="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0">

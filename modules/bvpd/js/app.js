@@ -1583,6 +1583,14 @@ document.addEventListener('DOMContentLoaded', function () {
             caseDetailsEl.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
+        if (handoff.clientCategory) {
+            const catEl = document.getElementById('lawPointSearch');
+            if (catEl) {
+                catEl.value = handoff.clientCategory;
+                catEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
         if (handoff.visitDate) {
             if (docDateEl) docDateEl.value = handoff.visitDate;
             if (regDateEl) regDateEl.value = handoff.visitDate;

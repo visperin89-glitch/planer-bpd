@@ -164,6 +164,7 @@ CREATE TABLE IF NOT EXISTS client_cases (
   replace_order_date TEXT NOT NULL DEFAULT '',
   terminate_order_num TEXT NOT NULL DEFAULT '',
   terminate_order_date TEXT NOT NULL DEFAULT '',
+  extra_orders_json TEXT NOT NULL DEFAULT '[]',
   notes TEXT NOT NULL DEFAULT '',
   created_by TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT '',

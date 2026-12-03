@@ -728,13 +728,17 @@ async function handleApiPost(request, env, ctx) {
     if (sheet === 'ClientCases') {
       if (!record.created_at) record.created_at = now.iso;
       record.updated_at = now.iso;
+      const extraOrdersJson = typeof record.extra_orders_json === 'string'
+        ? record.extra_orders_json
+        : (Array.isArray(record.extra_orders) ? JSON.stringify(record.extra_orders) : '[]');
+      record.extra_orders_json = extraOrdersJson;
       await env.DB.prepare(
         `INSERT INTO client_cases (
            id, client_id, kias_number, case_title, bureau_id, staff_id, status,
            grant_order_num, grant_order_date, auth_order_num, auth_order_date,
            replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
-           notes, created_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           extra_orders_json, notes, created_by, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            client_id=excluded.client_id, kias_number=excluded.kias_number, case_title=excluded.case_title,
            bureau_id=excluded.bureau_id, staff_id=excluded.staff_id, status=excluded.status,
@@ -742,7 +746,7 @@ async function handleApiPost(request, env, ctx) {
            auth_order_num=excluded.auth_order_num, auth_order_date=excluded.auth_order_date,
            replace_order_num=excluded.replace_order_num, replace_order_date=excluded.replace_order_date,
            terminate_order_num=excluded.terminate_order_num, terminate_order_date=excluded.terminate_order_date,
-           notes=excluded.notes, updated_at=excluded.updated_at`
+           extra_orders_json=excluded.extra_orders_json, notes=excluded.notes, updated_at=excluded.updated_at`
       ).bind(
         record.id, record.client_id || '', record.kias_number || '', record.case_title || '',
         record.bureau_id || '', record.staff_id || '', record.status || 'Активна',
@@ -750,7 +754,7 @@ async function handleApiPost(request, env, ctx) {
         record.auth_order_num || '', record.auth_order_date || '',
         record.replace_order_num || '', record.replace_order_date || '',
         record.terminate_order_num || '', record.terminate_order_date || '',
-        record.notes || '', record.created_by || '', record.created_at, record.updated_at
+        extraOrdersJson, record.notes || '', record.created_by || '', record.created_at, record.updated_at
       ).run();
       await logAudit(env, actor, action, 'ClientCases', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} справу БВПД: ${record.kias_number || record.case_title || record.id}`);
       return jsonResponse({ ok: true, record });

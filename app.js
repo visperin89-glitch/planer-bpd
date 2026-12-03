@@ -284,6 +284,7 @@
     });
 
     var clientCasesList = (Array.isArray(data.ClientCases) ? data.ClientCases : []).map(function (cc) {
+      var parsedExtra = parseCaseExtraOrders(cc);
       return {
         id: String(cc.id || ''),
         client_id: String(cc.client_id || ''),
@@ -300,6 +301,8 @@
         replace_order_date: String(cc.replace_order_date || ''),
         terminate_order_num: String(cc.terminate_order_num || ''),
         terminate_order_date: String(cc.terminate_order_date || ''),
+        extra_orders_json: String(cc.extra_orders_json || ''),
+        extra_orders: parsedExtra,
         notes: String(cc.notes || ''),
         created_by: String(cc.created_by || ''),
         created_at: String(cc.created_at || ''),
@@ -1404,6 +1407,60 @@
       '</span>';
   }
 
+  function getExtraDocTypeLabel(docType) {
+    if (docType === 'replace') return 'Наказ про заміну';
+    if (docType === 'poa') return 'Довіреність';
+    if (docType === 'terminate') return 'Наказ про припинення';
+    return String(docType || 'Документ');
+  }
+
+  function parseCaseExtraOrders(cc) {
+    if (!cc) return [];
+    var rawList = null;
+    if (Array.isArray(cc.extra_orders)) {
+      rawList = cc.extra_orders;
+    } else if (typeof cc.extra_orders_json === 'string' && cc.extra_orders_json.trim()) {
+      try {
+        var parsed = JSON.parse(cc.extra_orders_json);
+        if (Array.isArray(parsed)) rawList = parsed;
+      } catch (e) {}
+    }
+
+    var result = [];
+    if (Array.isArray(rawList)) {
+      rawList.forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        var t = (item.type === 'poa' || item.type === 'terminate') ? item.type : 'replace';
+        result.push({
+          id: String(item.id || genId('ORD')),
+          type: t,
+          num: String(item.num || ''),
+          date: String(item.date || '')
+        });
+      });
+    }
+
+    if (!result.length) {
+      if (String(cc.replace_order_num || '').trim() || String(cc.replace_order_date || '').trim()) {
+        result.push({
+          id: genId('ORD'),
+          type: 'replace',
+          num: String(cc.replace_order_num || ''),
+          date: String(cc.replace_order_date || '')
+        });
+      }
+      if (String(cc.terminate_order_num || '').trim() || String(cc.terminate_order_date || '').trim()) {
+        result.push({
+          id: genId('ORD'),
+          type: 'terminate',
+          num: String(cc.terminate_order_num || ''),
+          date: String(cc.terminate_order_date || '')
+        });
+      }
+    }
+    return result;
+  }
+
   function getClientAppointments(client) {
     if (!client) return [];
     var targetName = String(client.full_name || '').trim().toLowerCase();
@@ -1460,12 +1517,16 @@
       var hay = [
         c.full_name, c.phone, c.email, c.address, c.passport_info, c.rnokpp, c.category, c.notes
       ].concat(clientCases.map(function (cc) {
+        var extraText = parseCaseExtraOrders(cc).map(function (d) {
+          return [getExtraDocTypeLabel(d.type), d.num, d.date].join(' ');
+        }).join(' ');
         return [
           cc.kias_number, cc.case_title, cc.notes,
           cc.grant_order_num, cc.grant_order_date,
           cc.auth_order_num, cc.auth_order_date,
           cc.replace_order_num, cc.replace_order_date,
-          cc.terminate_order_num, cc.terminate_order_date
+          cc.terminate_order_num, cc.terminate_order_date,
+          extraText
         ].join(' ');
       })).join(' ').toLowerCase();
       return hay.indexOf(q) !== -1;
@@ -1567,21 +1628,21 @@
 
               '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
                 '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
-                  '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Наказ про надання БВПД</span>' +
+                  '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1. Наказ про надання БВПД</span>' +
                   '<div class="text-body-sm">' + formatOrderMeta(cc.grant_order_num, cc.grant_order_date) + '</div>' +
                 '</div>' +
                 '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
-                  '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Наказ про уповноваження працівника</span>' +
+                  '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2. Наказ про уповноваження працівника</span>' +
                   '<div class="text-body-sm">' + formatOrderMeta(cc.auth_order_num, cc.auth_order_date) + '</div>' +
                 '</div>' +
-                '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
-                  '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Наказ про заміну</span>' +
-                  '<div class="text-body-sm">' + formatOrderMeta(cc.replace_order_num, cc.replace_order_date) + '</div>' +
-                '</div>' +
-                '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
-                  '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Наказ про припинення</span>' +
-                  '<div class="text-body-sm">' + formatOrderMeta(cc.terminate_order_num, cc.terminate_order_date) + '</div>' +
-                '</div>' +
+                parseCaseExtraOrders(cc).map(function (doc, docIdx) {
+                  return (
+                    '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
+                      '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + (docIdx + 3) + '. ' + esc(getExtraDocTypeLabel(doc.type)) + '</span>' +
+                      '<div class="text-body-sm">' + formatOrderMeta(doc.num, doc.date) + '</div>' +
+                    '</div>'
+                  );
+                }).join('') +
               '</div>' +
 
               (cc.notes ? '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(cc.notes) + '</p>' : '') +
@@ -1663,7 +1724,7 @@
             '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">' +
               '<div>' +
                 '<h3 class="font-headline text-title-lg">Окремі справи БВПД та реквізити наказів (' + clCases.length + ')</h3>' +
-                '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Накази про надання БВПД, уповноваження працівника, заміну та припинення (формат дати дд.мм.рррр)</p>' +
+                '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">За замовчуванням: наказ про надання БВПД та наказ про уповноваження; додаткові документи додаються у хронологічному порядку (формат дати дд.мм.рррр)</p>' +
               '</div>' +
               '<button type="button" id="btn-add-case" class="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">' +
                 '<span class="material-symbols-outlined text-[17px]">create_new_folder</span><span>Додати справу</span>' +
@@ -1849,12 +1910,15 @@
       updated_at: ''
     }, existingClient || {});
 
-    var categoriesDatalist =
-      '<datalist id="client-cat-options">' +
-        (CFG.CLIENT_CATEGORIES || []).map(function (cat) {
-          return '<option value="' + esc(cat) + '"></option>';
-        }).join('') +
-      '</datalist>';
+    var baseCategories = Array.isArray(CFG.CLIENT_CATEGORIES) ? CFG.CLIENT_CATEGORIES : [];
+    var currentCategory = String(rec.category || '').trim();
+    var categoryOptionsHtml = '<option value="">— Не вказано —</option>';
+    if (currentCategory && baseCategories.indexOf(currentCategory) === -1) {
+      categoryOptionsHtml += '<option value="' + esc(currentCategory) + '" selected>' + esc(currentCategory) + '</option>';
+    }
+    categoryOptionsHtml += baseCategories.map(function (cat) {
+      return '<option value="' + esc(cat) + '"' + (currentCategory === cat ? ' selected' : '') + '>' + esc(cat) + '</option>';
+    }).join('');
 
     var html =
       '<form id="client-modal-form" class="flex flex-col gap-gutter-md">' +
@@ -1891,15 +1955,21 @@
           '</div>' +
         '</div>' +
 
-        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="m-cl-birth">Дата народження (дд.мм.рррр)</label>' +
             '<input id="m-cl-birth" type="text" inputmode="numeric" maxlength="10" value="' + esc(rec.birth_date) + '" placeholder="дд.мм.рррр" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
           '</div>' +
-          '<div class="flex flex-col gap-gutter-xs">' +
-            '<label class="font-label text-label-md" for="m-cl-category">Категорія права на БВПД</label>' +
-            '<input id="m-cl-category" type="text" list="client-cat-options" value="' + esc(rec.category) + '" placeholder="Оберіть або впишіть категорію" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
-            categoriesDatalist +
+          '<div class="flex flex-col gap-gutter-xs sm:col-span-2">' +
+            '<label class="font-label text-label-md" for="m-cl-category">Категорія права на БВПД (Пункт ч. 1 ст. 14 Закону)</label>' +
+            '<div class="flex items-center gap-1.5">' +
+              '<select id="m-cl-category" class="flex-1 min-w-0 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                categoryOptionsHtml +
+              '</select>' +
+              '<button type="button" id="m-cl-category-clear" title="Очистити категорію" aria-label="Очистити категорію" class="' + (currentCategory ? '' : 'hidden ') + 'shrink-0 inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:border-light-critical dark:hover:border-dark-critical text-light-on-surface-variant hover:text-light-critical dark:text-dark-on-surface-variant dark:hover:text-dark-critical">' +
+                '<span class="material-symbols-outlined text-[18px]">close</span>' +
+              '</button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
 
@@ -1935,8 +2005,24 @@
     openModal(isEdit ? ('Редагування клієнта: ' + rec.full_name) : 'Новий клієнт у Базі клієнтів', html, 'max-w-2xl');
 
     var birthIn = document.getElementById('m-cl-birth');
+    var catSel = document.getElementById('m-cl-category');
+    var catClearBtn = document.getElementById('m-cl-category-clear');
     var errEl = document.getElementById('client-form-err');
     attachUaDateMask(birthIn);
+
+    function syncCatClearBtn() {
+      if (!catSel || !catClearBtn) return;
+      catClearBtn.classList.toggle('hidden', !String(catSel.value || '').trim());
+    }
+    if (catSel) catSel.addEventListener('change', syncCatClearBtn);
+    if (catClearBtn) {
+      catClearBtn.addEventListener('click', function () {
+        if (!catSel) return;
+        catSel.value = '';
+        syncCatClearBtn();
+        catSel.focus();
+      });
+    }
 
     document.getElementById('m-cl-cancel').addEventListener('click', closeModal);
     document.getElementById('client-modal-form').addEventListener('submit', function (e) {
@@ -2014,11 +2100,17 @@
       replace_order_date: '',
       terminate_order_num: '',
       terminate_order_date: '',
+      extra_orders_json: '[]',
+      extra_orders: [],
       notes: '',
       created_by: state.currentUser ? state.currentUser.id : '',
       created_at: '',
       updated_at: ''
     }, existingCase || {});
+
+    var extraDocs = parseCaseExtraOrders(rec).map(function (d) {
+      return Object.assign({}, d);
+    });
 
     function orderRowHtml(prefix, label, numVal, dateVal) {
       return (
@@ -2037,6 +2129,12 @@
         '</div>'
       );
     }
+
+    var docTypes = Array.isArray(CFG.CLIENT_CASE_EXTRA_DOC_TYPES) ? CFG.CLIENT_CASE_EXTRA_DOC_TYPES : [
+      { value: 'replace', label: 'Наказ про заміну' },
+      { value: 'poa', label: 'Довіреність' },
+      { value: 'terminate', label: 'Наказ про припинення' }
+    ];
 
     var html =
       '<form id="case-modal-form" class="flex flex-col gap-gutter-md">' +
@@ -2087,8 +2185,20 @@
           '<p class="font-headline text-title-md">Реквізити наказів у справі (формат дати: дд.мм.рррр)</p>' +
           orderRowHtml('grant', '1. Наказ про надання БВПД', rec.grant_order_num, rec.grant_order_date) +
           orderRowHtml('auth', '2. Наказ про уповноваження працівника', rec.auth_order_num, rec.auth_order_date) +
-          orderRowHtml('replace', '3. Наказ про заміну', rec.replace_order_num, rec.replace_order_date) +
-          orderRowHtml('term', '4. Наказ про припинення', rec.terminate_order_num, rec.terminate_order_date) +
+          '<div id="m-cc-extra-orders-list" class="flex flex-col gap-gutter-sm"></div>' +
+          '<div class="p-gutter-sm rounded border border-dashed border-light-outline dark:border-dark-outline bg-light-surface-variant/25 dark:bg-dark-surface-variant/25 flex flex-col gap-gutter-xs">' +
+            '<p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Додати документ у справу (хронологічно):</p>' +
+            '<div class="flex flex-wrap gap-gutter-xs">' +
+              docTypes.map(function (dt) {
+                return (
+                  '<button type="button" data-add-extra-doc="' + esc(dt.value) + '" class="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary bg-light-surface dark:bg-dark-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm transition-colors duration-state-change">' +
+                    '<span class="material-symbols-outlined text-[15px]">add</span>' +
+                    '<span>' + esc(dt.label) + '</span>' +
+                  '</button>'
+                );
+              }).join('') +
+            '</div>' +
+          '</div>' +
         '</div>' +
 
         '<div class="flex flex-col gap-gutter-xs">' +
@@ -2106,9 +2216,85 @@
 
     var grantDateEl = document.getElementById('m-cc-grant-date');
     var authDateEl = document.getElementById('m-cc-auth-date');
-    var repDateEl = document.getElementById('m-cc-replace-date');
-    var termDateEl = document.getElementById('m-cc-term-date');
-    [grantDateEl, authDateEl, repDateEl, termDateEl].forEach(attachUaDateMask);
+    [grantDateEl, authDateEl].forEach(attachUaDateMask);
+
+    var extraListEl = document.getElementById('m-cc-extra-orders-list');
+
+    function renderExtraDocsList(focusLast) {
+      if (!extraListEl) return;
+      if (!extraDocs.length) {
+        extraListEl.innerHTML = '';
+        return;
+      }
+      extraListEl.innerHTML = extraDocs.map(function (doc, idx) {
+        var title = (idx + 3) + '. ' + getExtraDocTypeLabel(doc.type);
+        var numId = 'm-cc-extra-num-' + idx;
+        var dateId = 'm-cc-extra-date-' + idx;
+        return (
+          '<div class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant/40 dark:bg-dark-surface-variant/40 flex flex-col gap-gutter-xs">' +
+            '<div class="flex items-center justify-between gap-gutter-xs">' +
+              '<p class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">' + esc(title) + '</p>' +
+              '<button type="button" data-remove-extra-doc="' + idx + '" title="Видалити документ" aria-label="Видалити документ" class="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical bg-light-surface dark:bg-dark-surface">' +
+                '<span class="material-symbols-outlined text-[16px]">delete</span>' +
+              '</button>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+              '<div class="flex flex-col gap-1">' +
+                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + numId + '">№ наказу</label>' +
+                '<input id="' + numId + '" data-extra-num="' + idx + '" type="text" value="' + esc(doc.num) + '" placeholder="Напр. 140-б" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+              '</div>' +
+              '<div class="flex flex-col gap-1">' +
+                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + dateId + '">Дата (дд.мм.рррр)</label>' +
+                '<input id="' + dateId + '" data-extra-date="' + idx + '" type="text" inputmode="numeric" maxlength="10" value="' + esc(doc.date) + '" placeholder="дд.мм.рррр" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      extraListEl.querySelectorAll('[data-extra-num]').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          var i = Number(inp.getAttribute('data-extra-num'));
+          if (extraDocs[i]) extraDocs[i].num = inp.value;
+        });
+      });
+
+      extraListEl.querySelectorAll('[data-extra-date]').forEach(function (inp) {
+        attachUaDateMask(inp);
+        inp.addEventListener('input', function () {
+          var i = Number(inp.getAttribute('data-extra-date'));
+          if (extraDocs[i]) extraDocs[i].date = inp.value;
+        });
+      });
+
+      extraListEl.querySelectorAll('[data-remove-extra-doc]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-remove-extra-doc'));
+          extraDocs.splice(i, 1);
+          renderExtraDocsList(false);
+        });
+      });
+
+      if (focusLast && extraDocs.length) {
+        var lastNum = extraListEl.querySelector('[data-extra-num="' + (extraDocs.length - 1) + '"]');
+        if (lastNum) lastNum.focus();
+      }
+    }
+
+    renderExtraDocsList(false);
+
+    document.querySelectorAll('#case-modal-form [data-add-extra-doc]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var docType = btn.getAttribute('data-add-extra-doc') || 'replace';
+        extraDocs.push({
+          id: genId('ORD'),
+          type: docType,
+          num: '',
+          date: ''
+        });
+        renderExtraDocsList(true);
+      });
+    });
 
     var errEl = document.getElementById('case-form-err');
     document.getElementById('m-cc-cancel').addEventListener('click', closeModal);
@@ -2122,10 +2308,8 @@
       }
 
       var dateChecks = [
-        [grantDateEl, 'Наказ про надання БВПД'],
-        [authDateEl, 'Наказ про уповноваження працівника'],
-        [repDateEl, 'Наказ про заміну'],
-        [termDateEl, 'Наказ про припинення']
+        [grantDateEl, '1. Наказ про надання БВПД'],
+        [authDateEl, '2. Наказ про уповноваження працівника']
       ];
       for (var i = 0; i < dateChecks.length; i++) {
         if (!isValidUaDateStr(dateChecks[i][0].value.trim())) {
@@ -2135,6 +2319,32 @@
           return;
         }
       }
+
+      for (var j = 0; j < extraDocs.length; j++) {
+        var dVal = String(extraDocs[j].date || '').trim();
+        if (!isValidUaDateStr(dVal)) {
+          errEl.textContent = 'Некоректна дата у полі «' + (j + 3) + '. ' + getExtraDocTypeLabel(extraDocs[j].type) + '». Введіть у форматі дд.мм.рррр.';
+          errEl.classList.remove('hidden');
+          var badDateInput = extraListEl ? extraListEl.querySelector('[data-extra-date="' + j + '"]') : null;
+          if (badDateInput) badDateInput.focus();
+          return;
+        }
+      }
+
+      var cleanedExtra = extraDocs.map(function (d) {
+        return {
+          id: String(d.id || genId('ORD')),
+          type: (d.type === 'poa' || d.type === 'terminate') ? d.type : 'replace',
+          num: String(d.num || '').trim(),
+          date: String(d.date || '').trim()
+        };
+      });
+      var lastReplace = null;
+      var lastTerminate = null;
+      cleanedExtra.forEach(function (d) {
+        if (d.type === 'replace') lastReplace = d;
+        if (d.type === 'terminate') lastTerminate = d;
+      });
 
       var nowIso = new Date().toISOString().slice(0, 19);
       var saved = {
@@ -2149,10 +2359,12 @@
         grant_order_date: grantDateEl.value.trim(),
         auth_order_num: document.getElementById('m-cc-auth-num').value.trim(),
         auth_order_date: authDateEl.value.trim(),
-        replace_order_num: document.getElementById('m-cc-replace-num').value.trim(),
-        replace_order_date: repDateEl.value.trim(),
-        terminate_order_num: document.getElementById('m-cc-term-num').value.trim(),
-        terminate_order_date: termDateEl.value.trim(),
+        replace_order_num: lastReplace ? lastReplace.num : '',
+        replace_order_date: lastReplace ? lastReplace.date : '',
+        terminate_order_num: lastTerminate ? lastTerminate.num : '',
+        terminate_order_date: lastTerminate ? lastTerminate.date : '',
+        extra_orders: cleanedExtra,
+        extra_orders_json: JSON.stringify(cleanedExtra),
         notes: document.getElementById('m-cc-notes').value.trim(),
         created_by: isEdit ? rec.created_by : (state.currentUser ? state.currentUser.id : ''),
         created_at: isEdit ? (rec.created_at || nowIso) : nowIso,

@@ -86,6 +86,7 @@
     APPOINTMENT_STATUSES: ['Записаний', 'Прийом відбувся', 'Перенесено', "Клієнт не з'явився"],
     CLIENT_CASE_STATUSES: ['Активна', 'Замінено', 'Припинено', 'Завершено'],
     CLIENT_CASE_EXTRA_DOC_TYPES: [
+      { value: 'auth', label: 'Наказ про уповноваження' },
       { value: 'replace', label: 'Наказ про заміну' },
       { value: 'poa', label: 'Довіреність' },
       { value: 'terminate', label: 'Наказ про припинення' }

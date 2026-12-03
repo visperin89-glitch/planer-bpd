@@ -135,6 +135,7 @@
       apptSearch: '',
       clientSearch: '',
       clientBureau: 'ALL',
+      clientCategory: 'ALL',
       clientOnlyMine: false,
       selectedClientId: '',
       taskBureau: 'ALL',
@@ -273,7 +274,7 @@
         passport_info: String(c.passport_info || ''),
         rnokpp: String(c.rnokpp || ''),
         birth_date: String(c.birth_date || ''),
-        category: String(c.category || ''),
+        category: normalizeClientCategory(c.category),
         bureau_id: String(c.bureau_id || ''),
         staff_id: String(c.staff_id || ''),
         notes: String(c.notes || ''),
@@ -1407,7 +1408,23 @@
       '</span>';
   }
 
+  function normalizeClientCategory(val) {
+    var s = String(val || '').trim();
+    if (!s) return '';
+    var legacyMap = {
+      'Малозабезпечена особа': 'п. 1 - Малозабезпечені особи',
+      'Особа з інвалідністю': 'п. 1 - Особи з інвалідністю',
+      'Внутрішньо переміщена особа (ВПО)': 'п. 14 – Внутрішньо переміщені особи (ВПО)',
+      'Ветеран війни / УБД': "п. 17 – Ветерани війни та сім'ї загиблих",
+      "Член сім'ї загиблого (померлого) Захисника/Захисниці": "п. 17 – Ветерани війни та сім'ї загиблих",
+      'Дитина / законний представник дитини': 'п. 2 – Діти',
+      'Постраждала особа від домашнього насильства': 'п. 22 – Постраждалі від домашнього насильства'
+    };
+    return Object.prototype.hasOwnProperty.call(legacyMap, s) ? legacyMap[s] : s;
+  }
+
   function getExtraDocTypeLabel(docType) {
+    if (docType === 'auth') return 'Наказ про уповноваження';
     if (docType === 'replace') return 'Наказ про заміну';
     if (docType === 'poa') return 'Довіреність';
     if (docType === 'terminate') return 'Наказ про припинення';
@@ -1430,7 +1447,7 @@
     if (Array.isArray(rawList)) {
       rawList.forEach(function (item) {
         if (!item || typeof item !== 'object') return;
-        var t = (item.type === 'poa' || item.type === 'terminate') ? item.type : 'replace';
+        var t = (item.type === 'auth' || item.type === 'poa' || item.type === 'terminate') ? item.type : 'replace';
         result.push({
           id: String(item.id || genId('ORD')),
           type: t,
@@ -1499,13 +1516,33 @@
     });
     var q = String(state.filters.clientSearch || '').trim().toLowerCase();
     var bFilter = state.filters.clientBureau || 'ALL';
+    var catFilter = state.filters.clientCategory || 'ALL';
     var onlyMine = Boolean(state.filters.clientOnlyMine);
     var curUserId = state.currentUser ? state.currentUser.id : '';
+
+    var categoryCounts = {};
+    var emptyCatCount = 0;
+    allClients.forEach(function (c) {
+      var nc = normalizeClientCategory(c.category);
+      if (!nc) {
+        emptyCatCount++;
+      } else {
+        categoryCounts[nc] = (categoryCounts[nc] || 0) + 1;
+      }
+    });
 
     var filteredClients = allClients.filter(function (c) {
       if (bFilter !== 'ALL' && c.bureau_id !== bFilter) {
         var casesBurMatch = getClientCasesList(c.id).some(function (cc) { return cc.bureau_id === bFilter; });
         if (!casesBurMatch) return false;
+      }
+      if (catFilter !== 'ALL') {
+        var normCat = normalizeClientCategory(c.category);
+        if (catFilter === '__EMPTY__') {
+          if (normCat) return false;
+        } else if (normCat !== catFilter) {
+          return false;
+        }
       }
       if (onlyMine && curUserId) {
         var isOwner = c.staff_id === curUserId || c.created_by === curUserId;
@@ -1683,7 +1720,7 @@
                 '<h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">' + esc(selectedClient.full_name) + '</h2>' +
                 '<div class="flex flex-wrap items-center gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
                   (selectedClient.bureau_id ? '<span class="px-2 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">' + esc(getBureauShortName(selectedClient.bureau_id)) + '</span>' : '') +
-                  (clStaff ? '<span>Відповідальний: <strong>' + esc(clStaff.full_name) + '</strong></span>' : '') +
+                  (clStaff ? '<span>Прийняв: <strong>' + esc(clStaff.full_name) + '</strong></span>' : '') +
                   (selectedClient.category ? '<span>· ' + esc(selectedClient.category) + '</span>' : '') +
                 '</div>' +
               '</div>' +
@@ -1753,6 +1790,14 @@
               return '<option value="' + esc(b.id) + '"' + (bFilter === b.id ? ' selected' : '') + '>' + esc(b.short_name || b.name) + '</option>';
             }).join('') +
           '</select>' +
+          '<select id="client-category-filter" aria-label="Фільтр за категорією права" class="max-w-[260px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+            '<option value="ALL"' + (catFilter === 'ALL' ? ' selected' : '') + '>Усі категорії (' + allClients.length + ')</option>' +
+            '<option value="__EMPTY__"' + (catFilter === '__EMPTY__' ? ' selected' : '') + '>Без категорії' + (emptyCatCount ? ' (' + emptyCatCount + ')' : '') + '</option>' +
+            (CFG.CLIENT_CATEGORIES || []).map(function (cat) {
+              var cnt = categoryCounts[cat] || 0;
+              return '<option value="' + esc(cat) + '"' + (catFilter === cat ? ' selected' : '') + '>' + esc(cat) + (cnt ? ' (' + cnt + ')' : '') + '</option>';
+            }).join('') +
+          '</select>' +
           '<button type="button" id="client-only-mine-btn" aria-pressed="' + (onlyMine ? 'true' : 'false') + '" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border font-label text-label-md ' +
             (onlyMine
               ? 'bg-light-primary-tint dark:bg-dark-primary-tint border-light-primary dark:border-dark-primary text-light-on-primary-tint dark:text-dark-on-primary-tint'
@@ -1787,6 +1832,13 @@
     if (burSel) {
       burSel.addEventListener('change', function () {
         state.filters.clientBureau = burSel.value;
+        renderClientsView(container);
+      });
+    }
+    var catFilterSel = document.getElementById('client-category-filter');
+    if (catFilterSel) {
+      catFilterSel.addEventListener('change', function () {
+        state.filters.clientCategory = catFilterSel.value;
         renderClientsView(container);
       });
     }
@@ -1911,14 +1963,12 @@
     }, existingClient || {});
 
     var baseCategories = Array.isArray(CFG.CLIENT_CATEGORIES) ? CFG.CLIENT_CATEGORIES : [];
-    var currentCategory = String(rec.category || '').trim();
-    var categoryOptionsHtml = '<option value="">— Не вказано —</option>';
-    if (currentCategory && baseCategories.indexOf(currentCategory) === -1) {
-      categoryOptionsHtml += '<option value="' + esc(currentCategory) + '" selected>' + esc(currentCategory) + '</option>';
-    }
-    categoryOptionsHtml += baseCategories.map(function (cat) {
-      return '<option value="' + esc(cat) + '"' + (currentCategory === cat ? ' selected' : '') + '>' + esc(cat) + '</option>';
-    }).join('');
+    var currentCategory = normalizeClientCategory(rec.category);
+    if (baseCategories.indexOf(currentCategory) === -1) currentCategory = '';
+    var categoryOptionsHtml = '<option value="">— Не вказано —</option>' +
+      baseCategories.map(function (cat) {
+        return '<option value="' + esc(cat) + '"' + (currentCategory === cat ? ' selected' : '') + '>' + esc(cat) + '</option>';
+      }).join('');
 
     var html =
       '<form id="client-modal-form" class="flex flex-col gap-gutter-md">' +
@@ -1984,7 +2034,7 @@
             '</select>' +
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs">' +
-            '<label class="font-label text-label-md" for="m-cl-staff">Відповідальний працівник</label>' +
+            '<label class="font-label text-label-md" for="m-cl-staff">Прийняв</label>' +
             '<select id="m-cl-staff" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
               buildStaffSelectOptions(rec.staff_id, '') +
             '</select>' +
@@ -2131,6 +2181,7 @@
     }
 
     var docTypes = Array.isArray(CFG.CLIENT_CASE_EXTRA_DOC_TYPES) ? CFG.CLIENT_CASE_EXTRA_DOC_TYPES : [
+      { value: 'auth', label: 'Наказ про уповноваження' },
       { value: 'replace', label: 'Наказ про заміну' },
       { value: 'poa', label: 'Довіреність' },
       { value: 'terminate', label: 'Наказ про припинення' }
@@ -2187,7 +2238,7 @@
           orderRowHtml('auth', '2. Наказ про уповноваження працівника', rec.auth_order_num, rec.auth_order_date) +
           '<div id="m-cc-extra-orders-list" class="flex flex-col gap-gutter-sm"></div>' +
           '<div class="p-gutter-sm rounded border border-dashed border-light-outline dark:border-dark-outline bg-light-surface-variant/25 dark:bg-dark-surface-variant/25 flex flex-col gap-gutter-xs">' +
-            '<p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Додати документ у справу (хронологічно):</p>' +
+            '<p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Додати документ у справу:</p>' +
             '<div class="flex flex-wrap gap-gutter-xs">' +
               docTypes.map(function (dt) {
                 return (
@@ -2334,7 +2385,7 @@
       var cleanedExtra = extraDocs.map(function (d) {
         return {
           id: String(d.id || genId('ORD')),
-          type: (d.type === 'poa' || d.type === 'terminate') ? d.type : 'replace',
+          type: (d.type === 'auth' || d.type === 'poa' || d.type === 'terminate') ? d.type : 'replace',
           num: String(d.num || '').trim(),
           date: String(d.date || '').trim()
         };

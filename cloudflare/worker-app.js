@@ -80,6 +80,7 @@ function mapBureauRow(r) {
     name: r.name,
     short_name: r.short_name || r.name,
     address: r.address || '',
+    mail_address: r.mail_address || '',
     phone: r.phone || '',
     shelter_address: r.shelter_address || '',
     is_active: Boolean(r.is_active),
@@ -183,12 +184,26 @@ async function logAudit(env, actor, action, entity, entityId, summary) {
   }
 }
 
-async function recalculateOverdueInD1(env) {
+async function recalculateOverdueInD1(env, ctx) {
   const { date: today, time: nowTime } = kyivNow();
+  const newlyOverdueRes = await env.DB.prepare(
+    "SELECT * FROM tasks WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
+  ).bind(today, today, nowTime).all();
+  const newlyOverdue = newlyOverdueRes.results || [];
+
   await env.DB.batch([
-    env.DB.prepare("UPDATE tasks SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(today, today, nowTime),
+    env.DB.prepare("UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(today, today, nowTime),
     env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(today, today, nowTime)
   ]);
+
+  if (newlyOverdue.length) {
+    const notifyWork = Promise.all(newlyOverdue.map((t) => notifyTelegramTaskOverdue(env, t)));
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(notifyWork);
+    } else {
+      await notifyWork;
+    }
+  }
 }
 
 async function readAllData(env) {
@@ -335,6 +350,31 @@ async function sendTelegram(env, chatId, text, replyMarkup = null) {
   }
 }
 
+async function notifyTelegramTaskOverdue(env, task) {
+  if (!task || !task.assignee_id) return;
+  const st = await env.DB.prepare('SELECT telegram_chat_id FROM staff WHERE id = ?').bind(task.assignee_id).first();
+  if (!st || !st.telegram_chat_id) return;
+
+  const deadlineStr = task.deadline
+    ? `${escTg(task.deadline)}${task.deadline_time ? ' до ' + escTg(task.deadline_time) : ''}`
+    : 'без строку';
+
+  const msg =
+    `<b>🔴 [ЗАВДАННЯ ПРОСТРОЧЕНО]</b>\n` +
+    `<b>Назва:</b> ${escTg(task.title)}\n` +
+    `<b>Пріоритет:</b> ${escTg(task.priority || 'Звичайний')}\n` +
+    `<b>Контрольний строк:</b> ${deadlineStr}\n` +
+    (task.description ? `<b>Опис:</b> ${escTg(task.description)}\n` : '') +
+    `\n<i>Терміново оновіть статус або подайте звіт у планері.</i>`;
+
+  await sendTelegram(env, st.telegram_chat_id, msg, {
+    inline_keyboard: [[
+      { text: '✅ Виконано', callback_data: `tsk:done:${task.id}` },
+      { text: '🔄 В роботі', callback_data: `tsk:work:${task.id}` }
+    ]]
+  });
+}
+
 async function notifyTelegramOnCreate(env, sheet, record) {
   if (!record.assignee_id) return;
   const st = await env.DB.prepare('SELECT telegram_chat_id FROM staff WHERE id = ?').bind(record.assignee_id).first();
@@ -401,7 +441,7 @@ async function pushBackupToSheets(env) {
   return parsed;
 }
 
-async function handleApiGet(request, url, env) {
+async function handleApiGet(request, url, env, ctx) {
   const action = url.searchParams.get('action') || 'getAll';
   if (action === 'ping') {
     return jsonResponse({ ok: true, service: 'planer-bpd', storage: 'd1', timestamp: new Date().toISOString() });
@@ -411,7 +451,7 @@ async function handleApiGet(request, url, env) {
     return jsonResponse({ ok: false, error: 'Invalid action' }, 400);
   }
 
-  await recalculateOverdueInD1(env);
+  await recalculateOverdueInD1(env, ctx);
   const data = await readAllData(env);
 
   if (action === 'getSheet') {
@@ -591,16 +631,16 @@ async function handleApiPost(request, env, ctx) {
 
     if (sheet === 'Bureaus') {
       await env.DB.prepare(
-        `INSERT INTO bureaus (id, name, short_name, address, phone, shelter_address, is_active, inactive_from_date, inactive_to_date, inactive_time_from, inactive_time_to, inactive_reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO bureaus (id, name, short_name, address, mail_address, phone, shelter_address, is_active, inactive_from_date, inactive_to_date, inactive_time_from, inactive_time_to, inactive_reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
-           name=excluded.name, short_name=excluded.short_name, address=excluded.address, phone=excluded.phone,
+           name=excluded.name, short_name=excluded.short_name, address=excluded.address, mail_address=excluded.mail_address, phone=excluded.phone,
            shelter_address=excluded.shelter_address, is_active=excluded.is_active,
            inactive_from_date=excluded.inactive_from_date, inactive_to_date=excluded.inactive_to_date,
            inactive_time_from=excluded.inactive_time_from, inactive_time_to=excluded.inactive_time_to,
            inactive_reason=excluded.inactive_reason`
       ).bind(
-        record.id, record.name || '', record.short_name || record.name || '', record.address || '', record.phone || '',
+        record.id, record.name || '', record.short_name || record.name || '', record.address || '', record.mail_address || '', record.phone || '',
         record.shelter_address || '', toBoolInt(record.is_active, 1),
         record.inactive_from_date || '', record.inactive_to_date || '', record.inactive_time_from || '',
         record.inactive_time_to || '', record.inactive_reason || ''
@@ -631,19 +671,24 @@ async function handleApiPost(request, env, ctx) {
     if (sheet === 'Tasks') {
       if (!record.created_at) record.created_at = now.iso;
       if (record.status === 'Виконано' && !record.closed_at) record.closed_at = now.iso;
+      const prevTask = await env.DB.prepare('SELECT status, overdue_notified FROM tasks WHERE id = ?').bind(record.id).first();
+      const becameOverdue = record.status === 'Прострочено' && (!prevTask || prevTask.status !== 'Прострочено' || !prevTask.overdue_notified);
+      const nextOverdueNotified = record.status === 'Прострочено' ? 1 : 0;
       await env.DB.prepare(
-        `INSERT INTO tasks (id, created_at, author_id, bureau_id, assignee_id, title, description, priority, deadline, deadline_time, status, report_text, closed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tasks (id, created_at, author_id, bureau_id, assignee_id, title, description, priority, deadline, deadline_time, status, report_text, closed_at, overdue_notified)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            bureau_id=excluded.bureau_id, assignee_id=excluded.assignee_id, title=excluded.title,
            description=excluded.description, priority=excluded.priority, deadline=excluded.deadline,
-           deadline_time=excluded.deadline_time, status=excluded.status, report_text=excluded.report_text, closed_at=excluded.closed_at`
+           deadline_time=excluded.deadline_time, status=excluded.status, report_text=excluded.report_text, closed_at=excluded.closed_at,
+           overdue_notified=excluded.overdue_notified`
       ).bind(
         record.id, record.created_at, record.author_id || '', record.bureau_id || '', record.assignee_id || '',
         record.title || '', record.description || '', record.priority || 'Звичайний', record.deadline || '',
-        record.deadline_time || '', record.status || 'Нове', record.report_text || '', record.closed_at || ''
+        record.deadline_time || '', record.status || 'Нове', record.report_text || '', record.closed_at || '', nextOverdueNotified
       ).run();
-      if (action === 'create') ctx.waitUntil(notifyTelegramOnCreate(env, 'Tasks', record));
+      if (becameOverdue) ctx.waitUntil(notifyTelegramTaskOverdue(env, record));
+      if (action === 'create' && !becameOverdue) ctx.waitUntil(notifyTelegramOnCreate(env, 'Tasks', record));
       await logAudit(env, actor, action, 'Tasks', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} завдання: ${record.title} (${record.status})`);
       return jsonResponse({ ok: true, record });
     }
@@ -736,14 +781,16 @@ async function handleApiPost(request, env, ctx) {
         `INSERT INTO client_cases (
            id, client_id, kias_number, case_title, bureau_id, staff_id, status,
            grant_order_num, grant_order_date, auth_order_num, auth_order_date,
+           auth_bureau_id, auth_staff_id,
            replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
            extra_orders_json, notes, created_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            client_id=excluded.client_id, kias_number=excluded.kias_number, case_title=excluded.case_title,
            bureau_id=excluded.bureau_id, staff_id=excluded.staff_id, status=excluded.status,
            grant_order_num=excluded.grant_order_num, grant_order_date=excluded.grant_order_date,
            auth_order_num=excluded.auth_order_num, auth_order_date=excluded.auth_order_date,
+           auth_bureau_id=excluded.auth_bureau_id, auth_staff_id=excluded.auth_staff_id,
            replace_order_num=excluded.replace_order_num, replace_order_date=excluded.replace_order_date,
            terminate_order_num=excluded.terminate_order_num, terminate_order_date=excluded.terminate_order_date,
            extra_orders_json=excluded.extra_orders_json, notes=excluded.notes, updated_at=excluded.updated_at`
@@ -752,6 +799,7 @@ async function handleApiPost(request, env, ctx) {
         record.bureau_id || '', record.staff_id || '', record.status || 'Активна',
         record.grant_order_num || '', record.grant_order_date || '',
         record.auth_order_num || '', record.auth_order_date || '',
+        record.auth_bureau_id || '', record.auth_staff_id || '',
         record.replace_order_num || '', record.replace_order_date || '',
         record.terminate_order_num || '', record.terminate_order_date || '',
         extraOrdersJson, record.notes || '', record.created_by || '', record.created_at, record.updated_at
@@ -949,7 +997,7 @@ async function handleNakaz10Cases(request, url, env) {
     const delId = String(body.id || '').trim();
     if (!delId) return jsonResponse({ ok: false, error: 'Не вказано id справи' }, 400);
     await env.DB.prepare('DELETE FROM nakaz10_cases WHERE id = ? AND staff_id = ?').bind(delId, effStaffId).run();
-    await logAudit(env, actor, 'delete', 'Nakaz10Cases', delId, `Видалено справу Наказу № 10 (${delId})`);
+    await logAudit(env, actor, 'delete', 'Nakaz10Cases', delId, `Видалено справу Досьє (${delId})`);
     return jsonResponse({ ok: true, id: delId });
   }
 
@@ -988,7 +1036,7 @@ export default {
     if (url.pathname === '/api' || url.pathname === '/api/') {
       try {
         if (request.method === 'GET') {
-          return await handleApiGet(request, url, env);
+          return await handleApiGet(request, url, env, ctx);
         }
         if (request.method === 'POST') {
           return await handleApiPost(request, env, ctx);

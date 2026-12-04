@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS bureaus (
   name TEXT NOT NULL,
   short_name TEXT NOT NULL DEFAULT '',
   address TEXT NOT NULL DEFAULT '',
+  mail_address TEXT NOT NULL DEFAULT '',
   phone TEXT NOT NULL DEFAULT '',
   shelter_address TEXT NOT NULL DEFAULT '',
   is_active INTEGER NOT NULL DEFAULT 1,
@@ -42,7 +43,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   deadline_time TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'Нове',
   report_text TEXT NOT NULL DEFAULT '',
-  closed_at TEXT NOT NULL DEFAULT ''
+  closed_at TEXT NOT NULL DEFAULT '',
+  overdue_notified INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS directives (
@@ -160,6 +162,8 @@ CREATE TABLE IF NOT EXISTS client_cases (
   grant_order_date TEXT NOT NULL DEFAULT '',
   auth_order_num TEXT NOT NULL DEFAULT '',
   auth_order_date TEXT NOT NULL DEFAULT '',
+  auth_bureau_id TEXT NOT NULL DEFAULT '',
+  auth_staff_id TEXT NOT NULL DEFAULT '',
   replace_order_num TEXT NOT NULL DEFAULT '',
   replace_order_date TEXT NOT NULL DEFAULT '',
   terminate_order_num TEXT NOT NULL DEFAULT '',

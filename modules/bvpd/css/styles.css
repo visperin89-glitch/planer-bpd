@@ -2546,3 +2546,29 @@ select {
         display: block !important;
     }
 }
+
+html.is-embedded .app-header {
+    display: none !important;
+}
+
+html.is-embedded .workspace-grid {
+    padding-top: 16px;
+}
+
+html.is-embedded .nav-rail,
+html.is-embedded .actions-drawer {
+    top: 16px;
+}
+
+html.is-embedded .form-section {
+    scroll-margin-top: 24px;
+}
+
+@media (max-width: 1023px) {
+    html.is-embedded .mobile-section-nav {
+        top: 0;
+    }
+    html.is-embedded .form-section {
+        scroll-margin-top: 64px;
+    }
+}

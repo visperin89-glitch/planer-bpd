@@ -3,10 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Генератор документів БВПД — Наказ № 10</title>
+  <title>Генератор документів досьє</title>
   <script>
     (function () {
       try {
+        if (location.search.indexOf('embedded=1') !== -1 || window.self !== window.top) {
+          document.documentElement.classList.add('is-embedded');
+        }
         var saved = localStorage.getItem('bpd_nakaz10_theme_v1');
         var preferDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         if (saved === 'dark' || (!saved && preferDark)) {
@@ -18,6 +21,7 @@
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
+  <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
   <!-- Вбудований SVG-спрайт іконок для 100% автономної роботи офлайн -->
   <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="ic-scale" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
@@ -59,7 +63,7 @@
         <div>
           <div class="brand-title-row">
             <span class="brand-pill">БВПД</span>
-            <h1>Генератор документів БВПД (Наказ № 10)</h1>
+            <h1>Генератор документів досьє</h1>
           </div>
           <p class="brand-subtitle">Титульний аркуш та Додатки 1–4: Протокол, Акт, Анкета, Звіт • Автономна робота офлайн</p>
         </div>
@@ -97,7 +101,6 @@
           <svg class="ic ic-sm"><use href="#ic-folder-open"/></svg>
           <span>Відкрити .json</span>
         </button>
-        <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
 
         <div class="mobile-menu-wrap">
           <button type="button" class="btn btn-secondary btn-sm theme-toggle-btn" id="btnMobileMenu" aria-label="Додаткові дії" aria-expanded="false">
@@ -1108,24 +1111,24 @@
           <button type="button" class="btn-link" id="btnMobileSelectAll">Обрати всі</button>
         </div>
         <div class="doc-selector-list">
-          <div class="doc-chip is-checked">
-            <label class="doc-chip-label"><input type="checkbox" id="sel_titul" checked> Титульний аркуш</label>
+          <div class="doc-chip is-checked" title="Титульний аркуш">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_titul" checked> Титульний</label>
             <button type="button" class="btn-mini" data-download-doc="titul" title="Завантажити лише Титульний аркуш (.docx)">.docx</button>
           </div>
-          <div class="doc-chip is-checked">
-            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok1" checked> Додаток 1: Протокол</label>
+          <div class="doc-chip is-checked" title="Додаток 1: Протокол">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok1" checked> Дод. 1: Протокол</label>
             <button type="button" class="btn-mini" data-download-doc="dodatok1" title="Завантажити лише Додаток 1 (.docx)">.docx</button>
           </div>
-          <div class="doc-chip is-checked">
-            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok2" checked> Додаток 2: Акт</label>
+          <div class="doc-chip is-checked" title="Додаток 2: Акт">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok2" checked> Дод. 2: Акт</label>
             <button type="button" class="btn-mini" data-download-doc="dodatok2" title="Завантажити лише Додаток 2 (.docx)">.docx</button>
           </div>
-          <div class="doc-chip">
-            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok3"> Додаток 3: Анкета</label>
+          <div class="doc-chip" title="Додаток 3: Анкета">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok3"> Дод. 3: Анкета</label>
             <button type="button" class="btn-mini" data-download-doc="dodatok3" title="Завантажити лише Додаток 3 (.docx)">.docx</button>
           </div>
-          <div class="doc-chip">
-            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok4"> Додаток 4: Звіт</label>
+          <div class="doc-chip" title="Додаток 4: Звіт">
+            <label class="doc-chip-label"><input type="checkbox" id="sel_dodatok4"> Дод. 4: Звіт</label>
             <button type="button" class="btn-mini" data-download-doc="dodatok4" title="Завантажити лише Додаток 4 (.docx)">.docx</button>
           </div>
         </div>
@@ -1151,8 +1154,7 @@
         <div class="modal-header-left">
           <div class="card-icon"><svg class="ic"><use href="#ic-folder"/></svg></div>
           <div>
-            <h2 id="casesModalTitle">Реєстр справ у браузері</h2>
-            <p id="casesModalSub" class="modal-header-sub">Локальне сховище</p>
+            <h2 id="casesModalTitle">Реєстр справ</h2>
           </div>
         </div>
         <button type="button" class="modal-close" id="btnCasesModalClose" aria-label="Закрити">

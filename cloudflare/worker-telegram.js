@@ -143,13 +143,43 @@ async function logAudit(env, actorId, actorName, action, entity, entityId, summa
   } catch (ignore) {}
 }
 
+async function notifyTelegramTaskOverdue(env, task) {
+  if (!task || !task.assignee_id) return;
+  const st = await env.DB.prepare('SELECT telegram_chat_id FROM staff WHERE id = ?').bind(task.assignee_id).first();
+  if (!st || !st.telegram_chat_id) return;
+
+  const msg =
+    `<b>🔴 [ЗАВДАННЯ ПРОСТРОЧЕНО]</b>\n` +
+    `<b>Назва:</b> ${escTg(task.title)}\n` +
+    `<b>Пріоритет:</b> ${escTg(task.priority || 'Звичайний')}\n` +
+    `<b>Контрольний строк:</b> ${fmtDeadlineTg(task.deadline, task.deadline_time)}\n` +
+    (task.description ? `<b>Опис:</b> ${escTg(task.description)}\n` : '') +
+    `\n<i>Терміново оновіть статус або подайте звіт у планері.</i>`;
+
+  await sendTelegram(env, st.telegram_chat_id, msg, {
+    inline_keyboard: [[
+      { text: '✅ Виконано', callback_data: `tsk:done:${task.id}` },
+      { text: '🔄 В роботі', callback_data: `tsk:work:${task.id}` }
+    ]]
+  });
+}
+
 async function recalculateOverdue(env, nowInfo) {
   const todayIso = typeof nowInfo === 'string' ? nowInfo : nowInfo.date;
   const nowTime = (typeof nowInfo === 'object' && nowInfo.time) ? nowInfo.time : '00:00';
+  const newlyOverdueRes = await env.DB.prepare(
+    "SELECT * FROM tasks WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
+  ).bind(todayIso, todayIso, nowTime).all();
+  const newlyOverdue = newlyOverdueRes.results || [];
+
   await env.DB.batch([
-    env.DB.prepare("UPDATE tasks SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso, todayIso, nowTime),
+    env.DB.prepare("UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso, todayIso, nowTime),
     env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso, todayIso, nowTime)
   ]);
+
+  for (const t of newlyOverdue) {
+    await notifyTelegramTaskOverdue(env, t);
+  }
 }
 
 function fmtDeadlineTg(dDate, dTime) {

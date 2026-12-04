@@ -8,6 +8,9 @@
     <script>
         (function () {
             try {
+                if (location.search.indexOf('embedded=1') !== -1 || window.self !== window.top) {
+                    document.documentElement.classList.add('is-embedded');
+                }
                 if (localStorage.getItem('theme') === 'dark') {
                     document.documentElement.setAttribute('data-theme', 'dark');
                     document.documentElement.classList.add('dark');
@@ -40,6 +43,7 @@
 <body>
 
 <div id="toastMessage" role="alert" aria-live="polite"></div>
+<input type="file" id="importProfileInput" accept=".json" style="display:none">
 
 <!-- Модальне вікно попереднього перегляду документа -->
 <div class="modal-overlay" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
@@ -141,9 +145,6 @@
             </div>
         </div>
 
-        <input type="file" id="importProfileInput" accept=".json" style="display:none">
-
-        <!-- Десктопні кнопки утиліт і перемикач тем -->
         <div class="header-actions-desktop">
             <button type="button" class="btn-header" id="btnImportProfile" title="Завантажити дані клієнта з файлу">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -250,8 +251,7 @@
 
 <!-- Горизонтальна панель швидкого переходу між секціями (Mobile) -->
 <nav class="mobile-section-nav" id="mobileSectionNav" aria-label="Секції форми">
-    <a href="#sec-0" class="mobile-nav-chip active" data-section="sec-0">Центр</a>
-    <a href="#sec-1" class="mobile-nav-chip" data-section="sec-1">1. Заявник</a>
+    <a href="#sec-1" class="mobile-nav-chip active" data-section="sec-1">1. Заявник</a>
     <a href="#sec-2" class="mobile-nav-chip" data-section="sec-2">2. Звернення</a>
     <a href="#incomeSection" class="mobile-nav-chip" data-section="incomeSection">3. Доходи</a>
     <a href="#sec-4" class="mobile-nav-chip" data-section="sec-4">4. Додатки</a>
@@ -259,7 +259,6 @@
     <a href="#sec-6" class="mobile-nav-chip" data-section="sec-6">6. Службові</a>
     <a href="#sec-7" class="mobile-nav-chip" data-section="sec-7">7. Накази</a>
     <a href="#sec-8" class="mobile-nav-chip" data-section="sec-8">8. Лист</a>
-    <a href="#sec-9" class="mobile-nav-chip" data-section="sec-9">9. Герб</a>
 </nav>
 
 <!-- 3-зональний робочий простір -->
@@ -267,12 +266,7 @@
     <!-- Ліва закріплена навігація (Desktop) -->
     <aside class="nav-rail" id="desktopNavRail">
         <nav class="nav-rail-list" aria-label="Навігація по секціях">
-            <a href="#sec-0" class="nav-link active" data-section="sec-0">
-                <span class="nav-link-text">Регіональний центр</span>
-                <span class="nav-status-icon done-icon" aria-hidden="true">✓</span>
-                <span class="nav-status-icon error-icon" aria-hidden="true">!</span>
-            </a>
-            <a href="#sec-1" class="nav-link" data-section="sec-1">
+            <a href="#sec-1" class="nav-link active" data-section="sec-1">
                 <span class="nav-link-text">1. Дані заявника</span>
                 <span class="nav-status-icon done-icon" aria-hidden="true">✓</span>
                 <span class="nav-status-icon error-icon" aria-hidden="true">!</span>
@@ -307,34 +301,13 @@
                 <span class="nav-link-text">8. Службовий лист</span>
                 <span class="nav-status-icon done-icon" aria-hidden="true">✓</span>
             </a>
-            <a href="#sec-9" class="nav-link" data-section="sec-9">
-                <span class="nav-link-text">9. Налаштування (Герб)</span>
-            </a>
         </nav>
     </aside>
 
     <!-- Центральна колонка з формою -->
     <main class="form-column">
         <form id="legalForm">
-            <!-- Секція 0 -->
-            <section class="form-section" id="sec-0">
-                <div class="section-header">
-                    <div class="section-header-left">
-                        <span class="section-badge">00</span>
-                        <h3 class="section-title">Оберіть центр</h3>
-                    </div>
-                </div>
-                <div class="input-group">
-                    <label for="centerSelect">Регіональний центр</label>
-                    <select id="centerSelect">
-                        <option value="Південному міжрегіональному центру з надання безоплатної правничої допомоги">Південний міжрегіональний центр</option>
-                        <option value="Північному міжрегіональному центру з надання безоплатної правничої допомоги">Північний міжрегіональний центр</option>
-                        <option value="Західному міжрегіональному центру з надання безоплатної правничої допомоги">Західний міжрегіональний центр</option>
-                        <option value="Південно-Східному міжрегіональному центру з надання безоплатної правничої допомоги">Південно-Східний міжрегіональний центр</option>
-                        <option value="Східному міжрегіональному центру з надання безоплатної правничої допомоги">Східний міжрегіональний центр</option>
-                    </select>
-                </div>
-            </section>
+            <input type="hidden" id="centerSelect" value="Південному міжрегіональному центру з надання безоплатної правничої допомоги">
 
             <!-- Секція 1 -->
             <section class="form-section" id="sec-1">
@@ -888,25 +861,6 @@
                 </div>
             </section>
 
-            <!-- Секція 9 -->
-            <section class="form-section form-section-emblem" id="sec-9">
-                <div class="section-header">
-                    <div class="section-header-left">
-                        <span class="section-badge">09</span>
-                        <h3 class="section-title">9. Налаштування (Герб)</h3>
-                    </div>
-                </div>
-                <div class="emblem-layout">
-                    <div id="dropZone" class="drop-zone">
-                        <span id="dropZoneText">Перетягніть файл герба сюди (png, jpg)</span>
-                        <input type="file" id="logoUpload" accept="image/png, image/jpeg" style="display: none;">
-                    </div>
-                    <div id="logoPreview" class="logo-preview-card">
-                        <img id="logoPreviewImg" class="logo-preview-img" alt="Герб">
-                        <button type="button" id="btnClearLogo" class="btn-reset-logo" title="Скинути герб до стандартного">Скинути</button>
-                    </div>
-                </div>
-            </section>
         </form>
     </main>
 
@@ -1002,8 +956,6 @@
                 </div>
             </div>
         </div>
-
-        <div class="drawer-footer">Формат експорту: .DOCX (ДСТУ / Times New Roman)</div>
     </aside>
 </div>
 

@@ -52,7 +52,7 @@ function formatWorkerNameUpper(val) {
  * Отримання активного герба (збережений користувачем або типовий вшитий)
  */
 function getActiveTryzub() {
-    return localStorage.getItem('savedTryzub') || window.DEFAULT_TRYZUB_BASE64 || '';
+    return window.DEFAULT_TRYZUB_BASE64 || localStorage.getItem('savedTryzub') || '';
 }
 
 /**

@@ -1386,7 +1386,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const sec6Ok = ['workerName', 'rkzkNum'].every(id => !!document.getElementById(id)?.value?.trim());
 
         const doneMap = {
-            'sec-0': !!document.getElementById('centerSelect')?.value,
             'sec-1': sec1Ok,
             'sec-2': sec2Ok,
             'sec-4': true,
@@ -1430,8 +1429,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (scrollTicking) return;
         scrollTicking = true;
         window.requestAnimationFrame(() => {
-            const sectionIds = ['sec-0', 'sec-1', 'sec-2', 'incomeSection', 'sec-4', 'sec-5', 'sec-6', 'sec-7', 'sec-8', 'sec-9'];
-            let currentId = 'sec-0';
+            const sectionIds = ['sec-1', 'sec-2', 'incomeSection', 'sec-4', 'sec-5', 'sec-6', 'sec-7', 'sec-8'];
+            let currentId = 'sec-1';
             for (const id of sectionIds) {
                 const el = document.getElementById(id);
                 if (!el || getComputedStyle(el).display === 'none') continue;
@@ -1637,6 +1636,17 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (event.data.type === 'bpd:prefill-client' && event.data.payload) {
             try { sessionStorage.removeItem('bpd_handoff_client_v1'); } catch (e) {}
             applyPlanerClientHandoff(event.data.payload);
+        } else if (event.data.type === 'bpd:bvpd-action') {
+            const act = event.data.action;
+            if (act === 'import-profile') {
+                document.getElementById('importProfileInput')?.click();
+            } else if (act === 'export-profile') {
+                document.getElementById('btnExportProfile')?.click();
+            } else if (act === 'open-ai-settings') {
+                window.AIHelper?.openAiKeyModal?.({ settingsMode: true }).catch(() => {});
+            } else if (act === 'clear-client-data') {
+                document.getElementById('btnClearClientData')?.click();
+            }
         }
     });
 });

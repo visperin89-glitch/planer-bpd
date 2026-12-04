@@ -21,6 +21,12 @@ function updateAiKeyStatusDots() {
             dot.title = hasKey ? 'API-ключ ШІ налаштовано' : 'API-ключ ШІ не вказано';
         }
     });
+    if (window.parent && window.parent !== window) {
+        try {
+            const targetOrigin = window.location.protocol === 'file:' ? '*' : window.location.origin;
+            window.parent.postMessage({ type: 'bpd:bvpd-state', hasAiKey: hasKey }, targetOrigin);
+        } catch (e) {}
+    }
 }
 
 function closeAiKeyModal(reasonError = null) {

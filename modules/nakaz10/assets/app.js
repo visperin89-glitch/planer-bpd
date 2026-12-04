@@ -314,6 +314,22 @@
     }
   }
 
+  var activeTabId = 'common';
+
+  function notifyParentNakaz10State(tabName) {
+    if (tabName) activeTabId = tabName;
+    if (global.parent && global.parent !== global) {
+      try {
+        var targetOrigin = global.location.protocol === 'file:' ? '*' : global.location.origin;
+        global.parent.postMessage({
+          type: 'bpd:nakaz10-state',
+          casesCount: state.casesStore.items.length,
+          activeTab: activeTabId
+        }, targetOrigin);
+      } catch (e) {}
+    }
+  }
+
   function updateHeaderBadges() {
     var badge = document.getElementById('casesCountBadge');
     if (badge) {
@@ -326,6 +342,7 @@
         sel.options[activeProfIdx].textContent = state.profilesStore.items[activeProfIdx].name;
       }
     }
+    notifyParentNakaz10State(activeTabId);
   }
 
   var saveTimer = null;
@@ -891,11 +908,6 @@
   function renderCasesList() {
     var listEl = document.getElementById('casesList');
     var searchEl = document.getElementById('casesSearchInput');
-    var subEl = document.getElementById('casesModalSub');
-    if (subEl) {
-      subEl.textContent = (isCloudApiAvailable() && cloudStaffId ? 'Хмара D1 + локально' : 'Локальне сховище') +
-        ' • збережено справ: ' + state.casesStore.items.length;
-    }
     if (!listEl) return;
     var q = String((searchEl && searchEl.value) || '').trim().toLowerCase();
     listEl.innerHTML = '';
@@ -1128,6 +1140,7 @@
   }
 
   function switchTab(tabName) {
+    activeTabId = tabName || 'common';
     var btns = document.querySelectorAll('.tab-btn');
     var activeBtn = null;
     for (var i = 0; i < btns.length; i++) {
@@ -1145,6 +1158,7 @@
         activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
       }
     }
+    notifyParentNakaz10State(activeTabId);
   }
 
   function applyExternalTheme(mode) {
@@ -1807,10 +1821,10 @@
       var toggle = document.getElementById('btnToggleSelectAll');
       var mobToggle = document.getElementById('btnMobileSelectAll');
       var mobCount = document.getElementById('mobileDocsCount');
-      var isCompact = global.innerWidth <= 540;
+      var isCompact = global.innerWidth <= 1180;
       var labelText = isCompact
-        ? (checkedCount === 1 ? 'Завантажити .docx' : 'Завантажити .zip')
-        : (checkedCount === 1 ? 'Завантажити обраний (.docx)' : 'Завантажити обрані пакетом (.zip)');
+        ? (checkedCount === 1 ? 'Завантажити (.docx)' : 'Завантажити (.zip)')
+        : (checkedCount === 1 ? 'Завантажити обраний (.docx)' : 'Завантажити пакетом (.zip)');
       if (btnLabel) {
         btnLabel.textContent = labelText;
       } else if (btn) {
@@ -1927,6 +1941,7 @@
         bureauName: bureauName,
         employeePositionText: posLines,
         bureauAddress: (ctx.bureau && ctx.bureau.address) || '',
+        bureauPost: (ctx.bureau && (ctx.bureau.mail_address || ctx.bureau.address)) || '',
         bureauPhone: (ctx.bureau && ctx.bureau.phone) || '',
         bureauEmail: ctx.staff.email || '',
         reviewerSignatureName: (ctx.departmentHead && ctx.departmentHead.full_name)
@@ -2008,6 +2023,19 @@
       if (handoff.authOrderNum) state.caseData.orderNumber = handoff.authOrderNum;
       var aIso = uaDateToIso(handoff.authOrderDate);
       if (aIso) state.caseData.orderDate = aIso;
+
+      if (handoff.poaNumber) state.caseData.poaNumber = handoff.poaNumber;
+      var pIso = uaDateToIso(handoff.poaDate);
+      if (pIso) state.caseData.poaDate = pIso;
+
+      if (handoff.bureauName || handoff.bureauAddress || handoff.bureauPhone || handoff.bureauMailAddress) {
+        if (handoff.bureauName) state.profile.bureauName = handoff.bureauName;
+        if (handoff.bureauAddress) state.profile.bureauAddress = handoff.bureauAddress;
+        if (handoff.bureauPhone) state.profile.bureauPhone = handoff.bureauPhone;
+        if (handoff.bureauMailAddress || handoff.bureauAddress) {
+          state.profile.bureauPost = handoff.bureauMailAddress || handoff.bureauAddress;
+        }
+      }
 
       if (handoff.visitDate) {
         state.caseData.meetingDate = handoff.visitDate;
@@ -2135,6 +2163,25 @@
       } else if (event.data.type === 'bpd:prefill-client' && event.data.payload) {
         try { global.sessionStorage.removeItem('bpd_handoff_client_v1'); } catch (e) {}
         applyPlanerClientHandoff(event.data.payload);
+      } else if (event.data.type === 'bpd:nakaz10-action') {
+        var nAct = event.data.action;
+        if (nAct === 'open-cases') {
+          openCasesModal();
+        } else if (nAct === 'new-case') {
+          var newCaseBtn = document.getElementById('btnNewCase');
+          if (newCaseBtn) newCaseBtn.click();
+        } else if (nAct === 'export-json') {
+          var expBtn = document.getElementById('btnExportJson');
+          if (expBtn) expBtn.click();
+        } else if (nAct === 'import-json') {
+          var impIn = document.getElementById('importJsonInput');
+          if (impIn) {
+            impIn.value = '';
+            impIn.click();
+          }
+        } else if (nAct === 'switch-tab' && event.data.tab) {
+          switchTab(String(event.data.tab));
+        }
       }
     });
 

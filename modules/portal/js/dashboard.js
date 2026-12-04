@@ -337,14 +337,14 @@
   function applyTheme(isDark) {
     if (isDark) {
       root.classList.add('dark');
-      themeIcon.textContent = 'light_mode';
-      themeLabel.textContent = 'Світла тема';
-      themeToggle.setAttribute('aria-pressed', 'true');
+      if (themeIcon) themeIcon.textContent = 'light_mode';
+      if (themeLabel) themeLabel.textContent = 'Світла тема';
+      if (themeToggle) themeToggle.setAttribute('aria-pressed', 'true');
     } else {
       root.classList.remove('dark');
-      themeIcon.textContent = 'dark_mode';
-      themeLabel.textContent = 'Темна тема';
-      themeToggle.setAttribute('aria-pressed', 'false');
+      if (themeIcon) themeIcon.textContent = 'dark_mode';
+      if (themeLabel) themeLabel.textContent = 'Темна тема';
+      if (themeToggle) themeToggle.setAttribute('aria-pressed', 'false');
     }
   }
 
@@ -356,21 +356,23 @@
   } catch (e) {}
   applyTheme(initialDark);
 
-  themeToggle.addEventListener('click', function () {
-    const isDark = !root.classList.contains('dark');
-    applyTheme(isDark);
-    try {
-      localStorage.setItem('bpd-portal-theme', isDark ? 'dark' : 'light');
-    } catch (e) {}
-    if (window.parent && window.parent !== window) {
+  if (themeToggle) {
+    themeToggle.addEventListener('click', function () {
+      const isDark = !root.classList.contains('dark');
+      applyTheme(isDark);
       try {
-        window.parent.postMessage({ type: 'bpd:theme-changed', theme: isDark ? 'dark' : 'light' }, window.location.origin);
+        localStorage.setItem('bpd-portal-theme', isDark ? 'dark' : 'light');
       } catch (e) {}
-    }
-    if (currentData && !isLoading) {
-      renderCharts();
-    }
-  });
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({ type: 'bpd:theme-changed', theme: isDark ? 'dark' : 'light' }, window.location.origin);
+        } catch (e) {}
+      }
+      if (currentData && !isLoading) {
+        renderCharts();
+      }
+    });
+  }
 
   if (new URLSearchParams(window.location.search).get('embedded') === '1') {
     const logoutBtn = document.getElementById('logout-btn');

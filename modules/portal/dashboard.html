@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Аналітичний дашборд Одеського відділу БПД (2026)</title>
+  <title>Дашборд Одеського відділу БПД</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
   <script>
     try {
@@ -29,55 +29,8 @@
   <!-- Portal Application Shell -->
   <div id="portal-app" class="min-h-screen flex flex-col">
 
-    <!-- Top App Bar (Shared Portal Shell) -->
-    <header class="w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
-      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-lg lg:px-gutter-xl py-4 flex flex-wrap items-center justify-between gap-gutter-md">
-        <div class="flex items-center gap-3 min-w-0">
-          <a href="./index.html" data-planer-view="portal" class="w-10 h-10 rounded-md bg-light-primary-container dark:bg-dark-primary-container border border-light-primary/20 dark:border-dark-primary/30 text-light-primary dark:text-dark-primary flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
-            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bar_chart</span>
-          </a>
-          <div class="flex flex-col gap-0.5 min-w-0">
-            <span class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">Робочий простір системи БПД</span>
-            <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">Єдиний портал автоматизації документообігу та тестування працівників</span>
-          </div>
-        </div>
-
-        <nav aria-label="Навігація порталу" class="flex flex-wrap items-center gap-gutter-sm shrink-0">
-          <a href="./index.html" data-planer-view="portal" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
-            <span data-design-text-token="label-md">Інструменти</span>
-          </a>
-
-          <a href="./dashboard.html" aria-current="page" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bar_chart</span>
-            <span data-design-text-token="label-md">Аналітика 2026</span>
-          </a>
-
-          <button id="theme-toggle" type="button" data-component-id="button-theme-toggle" data-component-type="button" data-component-variant="with-icon" aria-pressed="false" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
-            <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
-            <span id="theme-label" data-design-text-token="label-md">Темна тема</span>
-          </button>
-
-          <button id="logout-btn" type="button" data-component-id="button-logout" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary shrink-0">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
-            <span data-design-text-token="label-md">Вийти</span>
-          </button>
-        </nav>
-      </div>
-    </header>
-
     <!-- Main Dashboard Container -->
     <main class="flex-1 w-full max-w-7xl mx-auto px-gutter-md md:px-gutter-lg lg:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
-
-      <!-- Breadcrumb Back Navigation -->
-      <nav aria-label="Хлібні крихти" class="flex items-center gap-gutter-sm text-body-md">
-        <a href="./index.html" data-planer-view="portal" class="inline-flex items-center gap-1.5 font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded">
-          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
-          <span data-design-text-token="label-lg">Робочий простір</span>
-        </a>
-        <span class="text-light-outline dark:text-dark-outline" aria-hidden="true">/</span>
-        <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Аналітичний дашборд (2026)</span>
-      </nav>
 
       <!-- Network Error Banner -->
       <div id="error-banner" role="alert" class="hidden rounded-md bg-light-danger-container dark:bg-dark-danger-container border border-light-danger-border dark:border-dark-danger-border p-gutter-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-sm">
@@ -97,7 +50,7 @@
       <!-- Block A: Dashboard Page Header -->
       <section aria-label="Заголовок дашборду" class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg shadow-sm">
         <div class="flex flex-col gap-gutter-sm min-w-0">
-          <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">Аналітичний дашборд Одеського відділу БПД (2026)</h1>
+          <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">Дашборд Одеського відділу БПД</h1>
           <div class="flex flex-wrap items-center gap-gutter-sm">
             <span id="status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-info-container dark:bg-dark-info-container text-light-on-info-container dark:text-dark-on-info-container font-label text-label-md">
               <span id="status-dot" class="w-2 h-2 rounded-full bg-info animate-pulse shrink-0" aria-hidden="true"></span>
@@ -319,12 +272,6 @@
 
     </main>
 
-    <!-- Footer -->
-    <footer class="w-full border-t border-light-outline-variant dark:border-dark-outline-variant mt-auto">
-      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-lg lg:px-gutter-xl py-gutter-lg text-center">
-        <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Портал інструментів автоматизації роботи бюро правничої допомоги</p>
-      </div>
-    </footer>
   </div>
 
   <!-- Block Z: Full Analytical Report Modal -->

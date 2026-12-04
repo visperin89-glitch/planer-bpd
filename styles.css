@@ -102,9 +102,13 @@ html.dark .bpd-logo-dark {
 }
 
 #sidebar.is-collapsed .sidebar-nav-item {
-  justify-content: center;
+  justify-content: center !important;
   padding-left: 0.5rem;
   padding-right: 0.5rem;
+}
+
+#sidebar.is-collapsed .sidebar-nav-item > .flex-1 {
+  flex: 0 1 auto;
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
@@ -125,9 +129,13 @@ html.dark .bpd-logo-dark {
   }
 
   #sidebar:not(.force-expanded) .sidebar-nav-item {
-    justify-content: center;
+    justify-content: center !important;
     padding-left: 0.5rem;
     padding-right: 0.5rem;
+  }
+
+  #sidebar:not(.force-expanded) .sidebar-nav-item > .flex-1 {
+    flex: 0 1 auto;
   }
 }
 
@@ -329,10 +337,14 @@ html.dark .bpd-logo-dark {
 .module-embed-wrap {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   width: 100%;
-  height: calc(100vh - 118px);
-  min-height: 540px;
+  height: calc(100vh - 80px);
+  min-height: 560px;
+}
+
+.module-embed-wrap.has-subbar {
+  height: calc(100vh - 122px);
 }
 
 .module-embed-frame {
@@ -345,9 +357,10 @@ html.dark .bpd-logo-dark {
 }
 
 @media (max-width: 767px) {
-  .module-embed-wrap {
-    height: calc(100vh - 170px);
-    min-height: 420px;
+  .module-embed-wrap,
+  .module-embed-wrap.has-subbar {
+    height: calc(100vh - 140px);
+    min-height: 440px;
   }
 }
 

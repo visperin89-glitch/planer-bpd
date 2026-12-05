@@ -1,0 +1,23 @@
+name = "planer-bpd"
+main = "worker-app.js"
+compatibility_date = "2026-11-28"
+
+# Static Assets live at the repo root (deployed via API with explicit exclusion of .git, cloudflare, backend, *.docx, *.pdf)
+[assets]
+directory = ".."
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "planer-bpd-db"
+database_id = "9f2dd21c-6a37-4dcd-a39d-0c34a4da5e02"
+
+[[kv_namespaces]]
+binding = "PLANER_CACHE"
+id = "7edef38ef6ca47e890f83a0c13e60e0d"
+
+# Required secrets (configured in Cloudflare Dashboard / wrangler secret put; never commit values):
+# - ANALYTICS_GAS_URL
+# - GAS_WEB_APP_URL
+# - PROXY_SECRET
+# - TELEGRAM_BOT_TOKEN

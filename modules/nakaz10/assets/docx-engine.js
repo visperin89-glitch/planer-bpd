@@ -1808,17 +1808,16 @@
     if (!Array.isArray(docIds) || docIds.length === 0) {
       throw new Error('Оберіть хоча б один документ для генерації.');
     }
-    var generatedList = await Promise.all(docIds.map(function (docId) {
-      return generateDocx(docId, caseData, profileData);
-    }));
-    var zipEntries = await Promise.all(generatedList.map(async function (generated) {
+    var zipEntries = [];
+    for (var i = 0; i < docIds.length; i++) {
+      var generated = await generateDocx(docIds[i], caseData, profileData);
       var buf = await generated.blob.arrayBuffer();
-      return {
+      zipEntries.push({
         name: generated.filename,
         data: new Uint8Array(buf),
         store: true
-      };
-    }));
+      });
+    }
     var zipBlob = await global.ZipWriter.createZipBlob(zipEntries, 'application/zip');
     return {
       blob: zipBlob,

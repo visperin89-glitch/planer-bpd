@@ -10,6 +10,185 @@ function applySecurityHeaders(headers) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('X-Frame-Options', 'SAMEORIGIN');
+  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set(
+    'Content-Security-Policy',
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://cdn.sheetjs.com https://unpkg.com https://esm.sh; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' data: https://fonts.gstatic.com; " +
+    "img-src 'self' data: blob:; " +
+    "connect-src 'self' https://generativelanguage.googleapis.com https://esm.sh https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://cdn.tailwindcss.com https://unpkg.com https://cdn.sheetjs.com https://script.google.com https://script.googleusercontent.com; " +
+    "frame-src 'self'; " +
+    "frame-ancestors 'self'; " +
+    "worker-src 'self' blob:; " +
+    "object-src 'none'; " +
+    "base-uri 'self'; " +
+    "form-action 'self'"
+  );
+}
+
+const PIN_COOKIE_NAME = 'bpd_pin_session';
+const PIN_SESSION_TTL_SEC = 12 * 60 * 60;
+const PIN_PBKDF2_ITERS = 100000;
+const PIN_FAIL_LIMIT = 5;
+const PIN_FAIL_TTL_SEC = 900;
+
+function bytesToHex(bytes) {
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+function hexToBytes(hex) {
+  const clean = String(hex || '').trim();
+  if (!clean || clean.length % 2 !== 0) return new Uint8Array(0);
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
+  }
+  return out;
+}
+
+function toBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(str) {
+  const norm = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = norm.length % 4 ? '='.repeat(4 - (norm.length % 4)) : '';
+  const bin = atob(norm + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function timingSafeEqualStr(a, b) {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(String(a == null ? '' : a))),
+    crypto.subtle.digest('SHA-256', enc.encode(String(b == null ? '' : b)))
+  ]);
+  return crypto.subtle.timingSafeEqual(new Uint8Array(ha), new Uint8Array(hb));
+}
+
+async function hashPin(pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PIN_PBKDF2_ITERS },
+    key,
+    256
+  );
+  return `pbkdf2$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
+}
+
+async function verifyPinStored(plainPin, storedVal) {
+  const candidate = String(plainPin == null ? '' : plainPin);
+  const stored = String(storedVal || '1111');
+  if (stored.startsWith('pbkdf2$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return { valid: false, needsUpgrade: false };
+    const salt = hexToBytes(parts[1]);
+    if (!salt.length) return { valid: false, needsUpgrade: false };
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(candidate), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PIN_PBKDF2_ITERS },
+      key,
+      256
+    );
+    const derivedHex = bytesToHex(new Uint8Array(bits));
+    const valid = await timingSafeEqualStr(derivedHex, parts[2]);
+    return { valid, needsUpgrade: false };
+  }
+  const valid = await timingSafeEqualStr(candidate, stored);
+  return { valid, needsUpgrade: valid };
+}
+
+function getSessionSecret(env) {
+  return String(env.PROXY_SECRET || env.TG_WEBHOOK_SECRET || 'bpd-planer-local-hmac-fallback');
+}
+
+async function hmacSignString(secret, payload) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  return toBase64Url(new Uint8Array(sig));
+}
+
+async function signPinSessionCookie(request, env, staffId) {
+  const payload = JSON.stringify({ sid: String(staffId), exp: Date.now() + PIN_SESSION_TTL_SEC * 1000 });
+  const payloadB64 = toBase64Url(new TextEncoder().encode(payload));
+  const sigB64 = await hmacSignString(getSessionSecret(env), payloadB64);
+  const isHttps = String(request.url || '').startsWith('https://');
+  return `${PIN_COOKIE_NAME}=${payloadB64}.${sigB64}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${PIN_SESSION_TTL_SEC}${isHttps ? '; Secure' : ''}`;
+}
+
+function buildClearPinSessionCookie(request) {
+  const isHttps = String(request.url || '').startsWith('https://');
+  return `${PIN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`;
+}
+
+function parseCookies(headerStr) {
+  const map = {};
+  if (!headerStr) return map;
+  const parts = String(headerStr).split(';');
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) map[k] = v;
+  }
+  return map;
+}
+
+async function verifyPinSessionCookie(request, env) {
+  const cookies = parseCookies(request.headers.get('Cookie') || '');
+  const rawToken = cookies[PIN_COOKIE_NAME];
+  if (!rawToken) return '';
+  const dotIdx = rawToken.indexOf('.');
+  if (dotIdx <= 0) return '';
+  const payloadB64 = rawToken.slice(0, dotIdx);
+  const sigB64 = rawToken.slice(dotIdx + 1);
+  if (!payloadB64 || !sigB64) return '';
+  const expectedSig = await hmacSignString(getSessionSecret(env), payloadB64);
+  if (!(await timingSafeEqualStr(sigB64, expectedSig))) return '';
+  try {
+    const decoded = JSON.parse(new TextDecoder().decode(fromBase64Url(payloadB64)));
+    if (!decoded || !decoded.sid || !decoded.exp || Number(decoded.exp) <= Date.now()) return '';
+    return String(decoded.sid);
+  } catch (e) {
+    return '';
+  }
+}
+
+function generateTelegramCodeString() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const rnd = crypto.getRandomValues(new Uint8Array(8));
+  let code = '';
+  for (let i = 0; i < rnd.length; i++) {
+    code += alphabet[rnd[i] % alphabet.length];
+  }
+  return code;
+}
+
+function isActorAdmin(actor) {
+  return Boolean(actor && actor.staff && actor.staff.role === 'ADMIN');
+}
+
+function isActorHead(actor) {
+  return Boolean(actor && actor.staff && actor.staff.role === 'BUREAU_HEAD');
 }
 
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
@@ -137,31 +316,42 @@ function mapRecurringRow(r) {
   };
 }
 
-async function resolveAccessActor(request, env, fallbackActor = null) {
+async function resolveAccessActor(request, env) {
+  const ownerEmail = String(env.OWNER_EMAIL || 'visperin89@gmail.com').trim().toLowerCase();
   const accessEmail = (request.headers.get('Cf-Access-Authenticated-User-Email') || '').trim().toLowerCase();
-  if (accessEmail) {
-    let st = await env.DB.prepare('SELECT * FROM staff WHERE LOWER(email) = ? LIMIT 1').bind(accessEmail).first();
-    if (!st && accessEmail === 'visperin89@gmail.com') {
-      st = await env.DB.prepare("SELECT * FROM staff WHERE id = 'S01' LIMIT 1").first();
+
+  const pinStaffId = await verifyPinSessionCookie(request, env);
+  if (pinStaffId) {
+    const st = await env.DB.prepare('SELECT * FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(pinStaffId).first();
+    if (st) {
+      const mapped = mapStaffRow(st);
+      const stEmail = String(mapped.email || '').trim().toLowerCase();
+      return {
+        email: stEmail || accessEmail,
+        staff: mapped,
+        role: mapped.role || 'USER',
+        isOwner: (accessEmail && accessEmail === ownerEmail) || (stEmail && stEmail === ownerEmail),
+        authMethod: 'pin_cookie'
+      };
     }
+  }
+
+  if (accessEmail) {
+    let st = await env.DB.prepare('SELECT * FROM staff WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1').bind(accessEmail).first();
+    if (!st && accessEmail === ownerEmail) {
+      st = await env.DB.prepare("SELECT * FROM staff WHERE id = 'S01' AND is_active = 1 LIMIT 1").first();
+    }
+    const mapped = st ? mapStaffRow(st) : null;
     return {
       email: accessEmail,
-      staff: st ? mapStaffRow(st) : null,
-      isOwner: accessEmail === 'visperin89@gmail.com'
+      staff: mapped,
+      role: mapped ? (mapped.role || 'USER') : '',
+      isOwner: accessEmail === ownerEmail,
+      authMethod: 'cf_access'
     };
   }
-  if (fallbackActor && fallbackActor.id) {
-    return {
-      email: String(fallbackActor.email || '').toLowerCase(),
-      staff: {
-        id: String(fallbackActor.id),
-        full_name: String(fallbackActor.name || ''),
-        email: String(fallbackActor.email || '')
-      },
-      isOwner: false
-    };
-  }
-  return { email: '', staff: null, isOwner: false };
+
+  return { email: '', staff: null, role: '', isOwner: false, authMethod: 'none' };
 }
 
 async function logAudit(env, actor, action, entity, entityId, summary) {
@@ -185,17 +375,25 @@ async function logAudit(env, actor, action, entity, entityId, summary) {
 }
 
 async function recalculateOverdueInD1(env, ctx) {
-  const { date: today, time: nowTime } = kyivNow();
-  const newlyOverdueRes = await env.DB.prepare(
-    "SELECT * FROM tasks WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
-  ).bind(today, today, nowTime).all();
-  const newlyOverdue = newlyOverdueRes.results || [];
+  if (env.PLANER_CACHE) {
+    try {
+      const last = await env.PLANER_CACHE.get('recalc:overdue:last');
+      if (last) return;
+      await env.PLANER_CACHE.put('recalc:overdue:last', '1', { expirationTtl: 60 });
+    } catch (ignore) {}
+  }
 
-  await env.DB.batch([
-    env.DB.prepare("UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(today, today, nowTime),
-    env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(today, today, nowTime)
+  const { date: today, time: nowTime } = kyivNow();
+  const [tasksUpdRes] = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено') RETURNING *"
+    ).bind(today, today, nowTime),
+    env.DB.prepare(
+      "UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
+    ).bind(today, today, nowTime)
   ]);
 
+  const newlyOverdue = (tasksUpdRes && tasksUpdRes.results) || [];
   if (newlyOverdue.length) {
     const notifyWork = Promise.all(newlyOverdue.map((t) => notifyTelegramTaskOverdue(env, t)));
     if (ctx && typeof ctx.waitUntil === 'function') {
@@ -250,11 +448,22 @@ function isStaffBlockedRange(avRows, staffId, dateIso, startMin, endMin, include
 }
 
 async function validateAppointmentInD1(env, record) {
+  const stStr = String(record.status || 'Записаний');
+  if (!record.visit_date || !record.visit_time) {
+    return { ok: false, error: 'Вкажіть дату та час прийому' };
+  }
+  if (stStr === 'Перенесено' || stStr === "Клієнт не з'явився") {
+    return { ok: true, skipRaceCheck: true, freeCount: 0, bureauStaffCount: 0 };
+  }
+
   const dur = Number(record.duration_min) || 30;
+  if (dur < 15 || dur > 240) {
+    return { ok: false, error: 'Некоректна тривалість прийому (від 15 до 240 хв)' };
+  }
   const startMin = timeToMinutes(record.visit_time);
   const endMin = startMin + dur;
-  if (endMin > 18 * 60) {
-    return { ok: false, error: 'Тривалість прийому виходить за межі робочого часу (після 18:00)' };
+  if (startMin < 9 * 60 || endMin > 18 * 60) {
+    return { ok: false, error: 'Час прийому має бути в межах робочого часу (09:00 – 18:00)' };
   }
 
   const [bRow, staffRes, avRes, apptsRes] = await env.DB.batch([
@@ -306,7 +515,7 @@ async function validateAppointmentInD1(env, record) {
         }
       }
     }
-    return { ok: true };
+    return { ok: true, freeCount: 1, bureauStaffCount: bureauStaff.length };
   }
 
   if (bureauStaff.length > 0) {
@@ -320,9 +529,10 @@ async function validateAppointmentInD1(env, record) {
     if (freeCount === 0 || overlapCount >= freeCount) {
       return { ok: false, error: 'Усі доступні фахівці підрозділу зайняті у вибраний проміжок часу' };
     }
+    return { ok: true, freeCount, bureauStaffCount: bureauStaff.length };
   }
 
-  return { ok: true };
+  return { ok: true, freeCount: 1, bureauStaffCount: 0 };
 }
 
 function escTg(str) {
@@ -416,7 +626,11 @@ async function notifyTelegramOnCreate(env, sheet, record) {
 
 async function pushBackupToSheets(env) {
   if (!env.GAS_WEB_APP_URL) throw new Error('GAS_WEB_APP_URL не налаштовано');
-  const data = await readAllData(env);
+  const [data, n10Res] = await Promise.all([
+    readAllData(env),
+    env.DB.prepare("SELECT id, staff_id, bureau_id, client_pib, kias_number, updated_at, deleted_at, payload_json FROM nakaz10_cases WHERE deleted_at = '' ORDER BY updated_at DESC").all()
+  ]);
+  data.Nakaz10Cases = (n10Res && n10Res.results) || [];
   const resp = await fetch(env.GAS_WEB_APP_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -441,18 +655,96 @@ async function pushBackupToSheets(env) {
   return parsed;
 }
 
+function filterDataByActor(data, actor) {
+  const me = actor && actor.staff ? actor.staff : null;
+  if (!me) return null;
+  const role = me.role || 'USER';
+  const isAdm = role === 'ADMIN';
+  const isHead = role === 'BUREAU_HEAD';
+
+  const staffFiltered = (data.Staff || []).map((s) => {
+    if (isAdm || s.id === me.id) return s;
+    return Object.assign({}, s, { telegram_chat_id: '' });
+  });
+
+  if (isAdm) {
+    return Object.assign({}, data, { Staff: staffFiltered });
+  }
+
+  const tasksFiltered = (data.Tasks || []).filter((t) => {
+    if (isHead && t.bureau_id === me.bureau_id) return true;
+    return t.assignee_id === me.id || t.author_id === me.id;
+  });
+
+  const directivesFiltered = (data.Directives || []).filter((d) => {
+    if (isHead && d.bureau_id === me.bureau_id) return true;
+    return d.assignee_id === me.id;
+  });
+
+  const auditFiltered = isHead
+    ? (data.AuditLog || []).filter((a) => a.actor_id === me.id)
+    : [];
+
+  return {
+    Bureaus: data.Bureaus || [],
+    Staff: staffFiltered,
+    Tasks: tasksFiltered,
+    Directives: directivesFiltered,
+    Appointments: data.Appointments || [],
+    Availability: data.Availability || [],
+    RecurringTemplates: data.RecurringTemplates || [],
+    AuditLog: auditFiltered,
+    Clients: data.Clients || [],
+    ClientCases: data.ClientCases || []
+  };
+}
+
 async function handleApiGet(request, url, env, ctx) {
   const action = url.searchParams.get('action') || 'getAll';
   if (action === 'ping') {
     return jsonResponse({ ok: true, service: 'planer-bpd', storage: 'd1', timestamp: new Date().toISOString() });
   }
 
+  if (action === 'loginDirectory') {
+    const [bRes, sRes] = await env.DB.batch([
+      env.DB.prepare('SELECT id, name, short_name, is_active FROM bureaus ORDER BY rowid'),
+      env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, role, is_active FROM staff WHERE is_active = 1 ORDER BY id')
+    ]);
+    return jsonResponse({
+      ok: true,
+      storage: 'd1',
+      data: {
+        Bureaus: (bRes.results || []).map((b) => ({
+          id: b.id,
+          name: b.name,
+          short_name: b.short_name || b.name,
+          is_active: Boolean(b.is_active)
+        })),
+        Staff: (sRes.results || []).map((s) => ({
+          id: s.id,
+          full_name: s.full_name,
+          position: s.position || '',
+          short_position: s.short_position || s.position || '',
+          bureau_id: s.bureau_id || 'DEPT',
+          role: s.role || 'USER',
+          is_active: Boolean(s.is_active)
+        }))
+      }
+    });
+  }
+
   if (action !== 'getAll' && action !== 'getSheet') {
     return jsonResponse({ ok: false, error: 'Invalid action' }, 400);
   }
 
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
   await recalculateOverdueInD1(env, ctx);
-  const data = await readAllData(env);
+  const rawData = await readAllData(env);
+  const data = filterDataByActor(rawData, actor);
 
   if (action === 'getSheet') {
     const sheet = url.searchParams.get('sheet');
@@ -460,14 +752,15 @@ async function handleApiGet(request, url, env, ctx) {
     return jsonResponse({ ok: true, sheet, rows: data[sheet], storage: 'd1' });
   }
 
-  const actor = await resolveAccessActor(request, env);
   return jsonResponse({
     ok: true,
     storage: 'd1',
     auth: {
       email: actor.email || '',
       staffId: actor.staff ? actor.staff.id : '',
-      isOwner: Boolean(actor.isOwner)
+      role: actor.role || 'USER',
+      isOwner: Boolean(actor.isOwner),
+      authMethod: actor.authMethod || 'none'
     },
     data,
     syncedAt: new Date().toISOString()
@@ -497,58 +790,143 @@ async function handleApiPost(request, env, ctx) {
     return jsonResponse({ ok: false, error: 'Telegram webhooks are not accepted on /api' }, 403);
   }
 
-  const actor = await resolveAccessActor(request, env, body.actor || null);
+  const actor = await resolveAccessActor(request, env);
   const action = body.action;
   const sheet = body.sheet;
   const record = body.record || {};
   const now = kyivNow();
 
-  if (action === 'verifyPin') {
-    const st = await env.DB.prepare('SELECT id, full_name, email, pin_code FROM staff WHERE id = ?').bind(String(body.staffId || '')).first();
-    if (!st) return jsonResponse({ ok: false, valid: false, error: 'Працівника не знайдено' }, 404);
-    const valid = String(body.pin || '') === String(st.pin_code || '1111');
-    if (valid) {
-      await logAudit(env, { email: actor.email || st.email, staff: st }, 'login', 'Auth', st.id, `Вхід за PIN-кодом: ${st.full_name}`);
+  if (action === 'logout') {
+    if (actor && actor.staff) {
+      await logAudit(env, actor, 'logout', 'Auth', actor.staff.id, `Вихід з профілю: ${actor.staff.full_name}`);
     }
-    return jsonResponse({ ok: true, valid });
+    return jsonResponse({ ok: true }, 200, { 'Set-Cookie': buildClearPinSessionCookie(request) });
   }
 
+  if (action === 'verifyPin') {
+    const staffId = String(body.staffId || '').trim();
+    if (!staffId) return jsonResponse({ ok: false, valid: false, error: 'Не вказано працівника' }, 400);
+
+    const failKey = `pin_fail:${staffId}`;
+    if (env.PLANER_CACHE) {
+      const fails = Number((await env.PLANER_CACHE.get(failKey)) || '0');
+      if (fails >= PIN_FAIL_LIMIT) {
+        return jsonResponse({
+          ok: false,
+          valid: false,
+          locked: true,
+          error: 'Забагато невдалих спроб входу. Повторіть через 15 хвилин.'
+        }, 429);
+      }
+    }
+
+    const st = await env.DB.prepare('SELECT * FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(staffId).first();
+    if (!st) return jsonResponse({ ok: false, valid: false, error: 'Працівника не знайдено або деактивовано' }, 404);
+
+    const check = await verifyPinStored(body.pin, st.pin_code);
+    if (!check.valid) {
+      if (env.PLANER_CACHE) {
+        const prev = Number((await env.PLANER_CACHE.get(failKey)) || '0');
+        await env.PLANER_CACHE.put(failKey, String(prev + 1), { expirationTtl: PIN_FAIL_TTL_SEC });
+      }
+      return jsonResponse({ ok: true, valid: false });
+    }
+
+    if (env.PLANER_CACHE) {
+      try { await env.PLANER_CACHE.delete(failKey); } catch (ignore) {}
+    }
+    if (check.needsUpgrade) {
+      const upgradedHash = await hashPin(String(body.pin || ''));
+      await env.DB.prepare('UPDATE staff SET pin_code = ? WHERE id = ?').bind(upgradedHash, st.id).run();
+    }
+
+    const cookieVal = await signPinSessionCookie(request, env, st.id);
+    await logAudit(env, { email: st.email || actor.email, staff: st }, 'login', 'Auth', st.id, `Вхід за PIN-кодом: ${st.full_name}`);
+    return jsonResponse({ ok: true, valid: true, staff: mapStaffRow(st) }, 200, { 'Set-Cookie': cookieVal });
+  }
+
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  const me = actor.staff;
+  const isAdm = isActorAdmin(actor);
+  const isHead = isActorHead(actor);
+
   if (action === 'changePin') {
-    const st = await env.DB.prepare('SELECT id, full_name, email, pin_code FROM staff WHERE id = ?').bind(String(body.staffId || '')).first();
+    const targetStaffId = String(body.staffId || '').trim();
+    if (!isAdm && targetStaffId !== me.id) {
+      return jsonResponse({ ok: false, error: 'Недостатньо прав для зміни чужого PIN-коду' }, 403);
+    }
+    const st = await env.DB.prepare('SELECT * FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(targetStaffId).first();
     if (!st) return jsonResponse({ ok: false, error: 'Працівника не знайдено' }, 404);
-    if (String(body.oldPin || '') !== String(st.pin_code || '1111')) {
+    const checkOld = await verifyPinStored(body.oldPin, st.pin_code);
+    if (!checkOld.valid) {
       return jsonResponse({ ok: false, error: 'Невірний поточний PIN-код' }, 400);
     }
     const newPin = String(body.newPin || '').trim();
     if (!/^\d{4,8}$/.test(newPin)) {
       return jsonResponse({ ok: false, error: 'PIN-код має містити від 4 до 8 цифр' }, 400);
     }
-    await env.DB.prepare('UPDATE staff SET pin_code = ? WHERE id = ?').bind(newPin, st.id).run();
+    const hashed = await hashPin(newPin);
+    await env.DB.prepare('UPDATE staff SET pin_code = ? WHERE id = ?').bind(hashed, st.id).run();
     await logAudit(env, actor, 'change_pin', 'Auth', st.id, `Змінено PIN-код для ${st.full_name}`);
     return jsonResponse({ ok: true });
   }
 
   if (action === 'resetStaffPin') {
+    if (!isAdm) {
+      return jsonResponse({ ok: false, error: 'Скидання PIN-коду доступне лише адміністратору' }, 403);
+    }
     const st = await env.DB.prepare('SELECT id, full_name FROM staff WHERE id = ?').bind(String(body.staffId || '')).first();
     if (!st) return jsonResponse({ ok: false, error: 'Працівника не знайдено' }, 404);
-    await env.DB.prepare("UPDATE staff SET pin_code = '1111' WHERE id = ?").bind(st.id).run();
+    const defaultHash = await hashPin('1111');
+    await env.DB.prepare('UPDATE staff SET pin_code = ? WHERE id = ?').bind(defaultHash, st.id).run();
     await logAudit(env, actor, 'reset_pin', 'Staff', st.id, `Скинуто PIN на 1111 для ${st.full_name}`);
     return jsonResponse({ ok: true });
   }
 
   if (action === 'backupToSheets') {
+    if (!isAdm) {
+      return jsonResponse({ ok: false, error: 'Резервне копіювання доступне лише адміністратору' }, 403);
+    }
     const res = await pushBackupToSheets(env);
     await logAudit(env, actor, 'backup', 'Backup', 'GAS', 'Виконано ручний бекап D1 у Google Таблиці');
     return jsonResponse({ ok: true, backedUpAt: now.iso, sheetsResult: res });
   }
 
   if (action === 'sendTestTelegram') {
-    const sent = await sendTelegram(env, body.chatId, body.text || 'Тестове сповіщення від Робочого планера Одеського відділу БПД.');
+    if (!isAdm) {
+      return jsonResponse({ ok: false, error: 'Недостатньо прав' }, 403);
+    }
+    const safeText = escTg(body.text || 'Тестове сповіщення від Робочого планера Одеського відділу БПД.');
+    const sent = await sendTelegram(env, body.chatId, safeText);
     return jsonResponse({ ok: sent });
   }
 
+  if (action === 'generateTelegramBindCode') {
+    if (!env.PLANER_CACHE) {
+      return jsonResponse({ ok: false, error: 'Кеш KV недоступний для генерації коду' }, 503);
+    }
+    const targetStaffId = String(body.staffId || me.id).trim();
+    if (!isAdm && targetStaffId !== me.id) {
+      return jsonResponse({ ok: false, error: 'Можна згенерувати код лише для власного профілю' }, 403);
+    }
+    const targetSt = await env.DB.prepare('SELECT id, full_name FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(targetStaffId).first();
+    if (!targetSt) return jsonResponse({ ok: false, error: 'Працівника не знайдено' }, 404);
+    const code = generateTelegramCodeString();
+    await env.PLANER_CACHE.put(`tg_bind:${code}`, targetSt.id, { expirationTtl: 600 });
+    await logAudit(env, actor, 'tg_bind_code', 'Staff', targetSt.id, `Згенеровано одноразовий код прив'язки Telegram для ${targetSt.full_name}`);
+    return jsonResponse({ ok: true, code, expiresIn: 600, staffId: targetSt.id });
+  }
+
   if (action === 'upsertAvailability') {
-    const avId = record.id || `AV-${record.staff_id}-${record.date}`;
+    const targetStaffId = String(record.staff_id || '').trim();
+    const targetSt = await env.DB.prepare('SELECT id, bureau_id FROM staff WHERE id = ? LIMIT 1').bind(targetStaffId).first();
+    if (!targetSt) return jsonResponse({ ok: false, error: 'Працівника не знайдено' }, 404);
+    if (!isAdm && !(isHead && targetSt.bureau_id === me.bureau_id)) {
+      return jsonResponse({ ok: false, error: 'Недостатньо прав для зміни табелю цього працівника' }, 403);
+    }
+    const avId = record.id || `AV-${targetStaffId}-${record.date}`;
     await env.DB.prepare(
       `INSERT INTO availability (id, staff_id, date, status, note, time_from, time_to)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -559,19 +937,24 @@ async function handleApiPost(request, env, ctx) {
          time_to = excluded.time_to`
     ).bind(
       avId,
-      String(record.staff_id || ''),
+      targetStaffId,
       String(record.date || ''),
       String(record.status || 'На робочому місці'),
       String(record.note || ''),
       String(record.time_from || ''),
       String(record.time_to || '')
     ).run();
-    await logAudit(env, actor, 'upsert', 'Availability', avId, `${record.staff_id} на ${record.date}: ${record.status}`);
+    await logAudit(env, actor, 'upsert', 'Availability', avId, `${targetStaffId} на ${record.date}: ${record.status}`);
     return jsonResponse({ ok: true, record: Object.assign({}, record, { id: avId }) });
   }
 
   if (action === 'upsertAvailabilityRange') {
-    const staffId = String(body.staff_id || '');
+    const staffId = String(body.staff_id || '').trim();
+    const targetSt = await env.DB.prepare('SELECT id, bureau_id FROM staff WHERE id = ? LIMIT 1').bind(staffId).first();
+    if (!targetSt) return jsonResponse({ ok: false, error: 'Працівника не знайдено' }, 404);
+    if (!isAdm && !(isHead && targetSt.bureau_id === me.bureau_id)) {
+      return jsonResponse({ ok: false, error: 'Недостатньо прав для зміни табелю цього працівника' }, 403);
+    }
     const dFrom = String(body.date_from || '');
     const dTo = String(body.date_to || dFrom);
     if (!staffId || !dFrom || dFrom > dTo) {
@@ -619,17 +1002,18 @@ async function handleApiPost(request, env, ctx) {
   }
 
   if (action === 'create' || action === 'update') {
-    if (sheet === 'Appointments') {
-      const check = await validateAppointmentInD1(env, record);
-      if (!check.ok) return jsonResponse({ ok: false, error: check.error }, 400);
-    }
-
     if (!record.id) {
       const prefixMap = { Bureaus: 'B', Staff: 'S', Tasks: 'TSK', Directives: 'DIR', Appointments: 'APT', RecurringTemplates: 'REC', Clients: 'CLN', ClientCases: 'CAS' };
       record.id = genServerId(prefixMap[sheet] || 'REC');
     }
 
     if (sheet === 'Bureaus') {
+      if (action === 'create' && !isAdm) {
+        return jsonResponse({ ok: false, error: 'Створення підрозділів доступне лише адміністратору' }, 403);
+      }
+      if (!isAdm && !(isHead && record.id === me.bureau_id)) {
+        return jsonResponse({ ok: false, error: 'Недостатньо прав для редагування цього підрозділу' }, 403);
+      }
       await env.DB.prepare(
         `INSERT INTO bureaus (id, name, short_name, address, mail_address, phone, shelter_address, is_active, inactive_from_date, inactive_to_date, inactive_time_from, inactive_time_to, inactive_reason)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -650,8 +1034,11 @@ async function handleApiPost(request, env, ctx) {
     }
 
     if (sheet === 'Staff') {
+      if (!isAdm) {
+        return jsonResponse({ ok: false, error: 'Управління штатом доступне лише адміністратору' }, 403);
+      }
       const existing = await env.DB.prepare('SELECT pin_code FROM staff WHERE id = ?').bind(record.id).first();
-      const pinCode = (record.reset_pin || !existing) ? '1111' : (existing.pin_code || '1111');
+      const pinCode = (record.reset_pin || !existing) ? (await hashPin('1111')) : (existing.pin_code || (await hashPin('1111')));
       await env.DB.prepare(
         `INSERT INTO staff (id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, pin_code, is_active)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -669,9 +1056,31 @@ async function handleApiPost(request, env, ctx) {
     }
 
     if (sheet === 'Tasks') {
+      const prevTask = await env.DB.prepare('SELECT * FROM tasks WHERE id = ?').bind(record.id).first();
+      if (action === 'create' || !prevTask) {
+        if (!isAdm && !(isHead && record.bureau_id === me.bureau_id)) {
+          return jsonResponse({ ok: false, error: 'Недостатньо прав для створення завдання' }, 403);
+        }
+      } else {
+        const canFullEdit = isAdm || (isHead && prevTask.bureau_id === me.bureau_id);
+        const canReport = prevTask.assignee_id === me.id || prevTask.author_id === me.id;
+        if (!canFullEdit && !canReport) {
+          return jsonResponse({ ok: false, error: 'Недостатньо прав для редагування цього завдання' }, 403);
+        }
+        if (!canFullEdit) {
+          record.created_at = prevTask.created_at;
+          record.author_id = prevTask.author_id;
+          record.bureau_id = prevTask.bureau_id;
+          record.assignee_id = prevTask.assignee_id;
+          record.title = prevTask.title;
+          record.description = prevTask.description;
+          record.priority = prevTask.priority;
+          record.deadline = prevTask.deadline;
+          record.deadline_time = prevTask.deadline_time;
+        }
+      }
       if (!record.created_at) record.created_at = now.iso;
       if (record.status === 'Виконано' && !record.closed_at) record.closed_at = now.iso;
-      const prevTask = await env.DB.prepare('SELECT status, overdue_notified FROM tasks WHERE id = ?').bind(record.id).first();
       const becameOverdue = record.status === 'Прострочено' && (!prevTask || prevTask.status !== 'Прострочено' || !prevTask.overdue_notified);
       const nextOverdueNotified = record.status === 'Прострочено' ? 1 : 0;
       await env.DB.prepare(
@@ -683,7 +1092,7 @@ async function handleApiPost(request, env, ctx) {
            deadline_time=excluded.deadline_time, status=excluded.status, report_text=excluded.report_text, closed_at=excluded.closed_at,
            overdue_notified=excluded.overdue_notified`
       ).bind(
-        record.id, record.created_at, record.author_id || '', record.bureau_id || '', record.assignee_id || '',
+        record.id, record.created_at, record.author_id || me.id, record.bureau_id || '', record.assignee_id || '',
         record.title || '', record.description || '', record.priority || 'Звичайний', record.deadline || '',
         record.deadline_time || '', record.status || 'Нове', record.report_text || '', record.closed_at || '', nextOverdueNotified
       ).run();
@@ -694,6 +1103,28 @@ async function handleApiPost(request, env, ctx) {
     }
 
     if (sheet === 'Directives') {
+      const prevDir = await env.DB.prepare('SELECT * FROM directives WHERE id = ?').bind(record.id).first();
+      if (action === 'create' || !prevDir) {
+        if (!isAdm) {
+          return jsonResponse({ ok: false, error: 'Створення доручень керівництва доступне лише адміністратору' }, 403);
+        }
+      } else {
+        const canReport = (isHead && prevDir.bureau_id === me.bureau_id) || prevDir.assignee_id === me.id;
+        if (!isAdm && !canReport) {
+          return jsonResponse({ ok: false, error: 'Недостатньо прав для оновлення цього доручення' }, 403);
+        }
+        if (!isAdm) {
+          record.created_at = prevDir.created_at;
+          record.initiator = prevDir.initiator;
+          record.askod_ref = prevDir.askod_ref;
+          record.summary = prevDir.summary;
+          record.bureau_id = prevDir.bureau_id;
+          record.assignee_id = prevDir.assignee_id;
+          record.intermediate_date = prevDir.intermediate_date;
+          record.deadline = prevDir.deadline;
+          record.deadline_time = prevDir.deadline_time;
+        }
+      }
       if (!record.created_at) record.created_at = now.iso;
       await env.DB.prepare(
         `INSERT INTO directives (id, created_at, initiator, askod_ref, summary, bureau_id, assignee_id, intermediate_date, deadline, deadline_time, status, result_text)
@@ -713,7 +1144,12 @@ async function handleApiPost(request, env, ctx) {
     }
 
     if (sheet === 'Appointments') {
-      const existing = await env.DB.prepare('SELECT reminded_30m, visit_date, visit_time FROM appointments WHERE id = ?').bind(record.id).first();
+      const existing = await env.DB.prepare('SELECT * FROM appointments WHERE id = ?').bind(record.id).first();
+      if (existing && !isAdm && !(isHead && existing.bureau_id === me.bureau_id) && existing.bureau_id !== me.bureau_id && existing.created_by !== me.id) {
+        return jsonResponse({ ok: false, error: 'Недостатньо прав для редагування цього запису на прийом' }, 403);
+      }
+      const check = await validateAppointmentInD1(env, record);
+      if (!check.ok) return jsonResponse({ ok: false, error: check.error }, 400);
       const timeChanged = !existing || existing.visit_date !== record.visit_date || existing.visit_time !== record.visit_time;
       const reminded = timeChanged ? 0 : (existing.reminded_30m || 0);
       await env.DB.prepare(
@@ -728,13 +1164,56 @@ async function handleApiPost(request, env, ctx) {
         record.id, record.ticket_number || '', record.bureau_id || '', record.staff_id || '',
         record.visit_date || '', record.visit_time || '', Number(record.duration_min) || 30,
         record.client_name || '', record.client_phone || '', record.internal_note || '',
-        toBoolInt(record.is_repeat, 0), record.status || 'Записаний', record.created_by || '', reminded
+        toBoolInt(record.is_repeat, 0), record.status || 'Записаний', existing ? existing.created_by : (record.created_by || me.id), reminded
       ).run();
+
+      if (!check.skipRaceCheck && check.bureauStaffCount > 0) {
+        const postRes = await env.DB.prepare(
+          "SELECT id, staff_id, visit_time, duration_min FROM appointments WHERE bureau_id = ? AND visit_date = ? AND status NOT IN ('Перенесено', ?)"
+        ).bind(record.bureau_id || '', record.visit_date || '', "Клієнт не з'явився").all();
+        const startMin = timeToMinutes(record.visit_time);
+        const endMin = startMin + (Number(record.duration_min) || 30);
+        const rows = postRes.results || [];
+        let raceConflict = false;
+        if (record.staff_id) {
+          raceConflict = rows.some((a) => {
+            if (a.id === record.id || a.staff_id !== record.staff_id) return false;
+            const aS = timeToMinutes(a.visit_time);
+            const aE = aS + (Number(a.duration_min) || 30);
+            return rangesOverlap(aS, aE, startMin, endMin);
+          });
+        } else {
+          const totalOverlap = rows.filter((a) => {
+            const aS = timeToMinutes(a.visit_time);
+            const aE = aS + (Number(a.duration_min) || 30);
+            return rangesOverlap(aS, aE, startMin, endMin);
+          }).length;
+          raceConflict = totalOverlap > check.freeCount;
+        }
+        if (raceConflict) {
+          if (!existing) {
+            await env.DB.prepare('DELETE FROM appointments WHERE id = ?').bind(record.id).run();
+          } else {
+            await env.DB.prepare(
+              'UPDATE appointments SET ticket_number=?, bureau_id=?, staff_id=?, visit_date=?, visit_time=?, duration_min=?, client_name=?, client_phone=?, internal_note=?, is_repeat=?, status=?, reminded_30m=? WHERE id=?'
+            ).bind(
+              existing.ticket_number, existing.bureau_id, existing.staff_id, existing.visit_date, existing.visit_time,
+              existing.duration_min, existing.client_name, existing.client_phone, existing.internal_note,
+              existing.is_repeat, existing.status, existing.reminded_30m, existing.id
+            ).run();
+          }
+          return jsonResponse({ ok: false, conflict: true, error: 'Цей часовий слот щойно зайняв інший користувач. Оновіть розклад.' }, 409);
+        }
+      }
+
       await logAudit(env, actor, action, 'Appointments', record.id, `${action === 'create' ? 'Записано' : 'Оновлено'} ${record.client_name} на ${record.visit_date} ${record.visit_time} (${record.status})`);
       return jsonResponse({ ok: true, record });
     }
 
     if (sheet === 'RecurringTemplates') {
+      if (!isAdm) {
+        return jsonResponse({ ok: false, error: 'Шаблони доступні лише адміністратору' }, 403);
+      }
       await env.DB.prepare(
         `INSERT INTO recurring_templates (id, title, description, frequency, day_trigger, target_bureau_ids, is_active)
          VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -752,6 +1231,7 @@ async function handleApiPost(request, env, ctx) {
     if (sheet === 'Clients') {
       if (!record.created_at) record.created_at = now.iso;
       record.updated_at = now.iso;
+      if (!record.created_by) record.created_by = me.id;
       await env.DB.prepare(
         `INSERT INTO clients (id, full_name, phone, email, address, passport_info, rnokpp, birth_date, category, bureau_id, staff_id, notes, created_by, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -763,7 +1243,7 @@ async function handleApiPost(request, env, ctx) {
       ).bind(
         record.id, record.full_name || '', record.phone || '', record.email || '', record.address || '',
         record.passport_info || '', record.rnokpp || '', record.birth_date || '', record.category || '',
-        record.bureau_id || '', record.staff_id || '', record.notes || '', record.created_by || '',
+        record.bureau_id || '', record.staff_id || '', record.notes || '', record.created_by || me.id,
         record.created_at, record.updated_at
       ).run();
       await logAudit(env, actor, action, 'Clients', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} клієнта: ${record.full_name}`);
@@ -773,6 +1253,7 @@ async function handleApiPost(request, env, ctx) {
     if (sheet === 'ClientCases') {
       if (!record.created_at) record.created_at = now.iso;
       record.updated_at = now.iso;
+      if (!record.created_by) record.created_by = me.id;
       const extraOrdersJson = typeof record.extra_orders_json === 'string'
         ? record.extra_orders_json
         : (Array.isArray(record.extra_orders) ? JSON.stringify(record.extra_orders) : '[]');
@@ -802,7 +1283,7 @@ async function handleApiPost(request, env, ctx) {
         record.auth_bureau_id || '', record.auth_staff_id || '',
         record.replace_order_num || '', record.replace_order_date || '',
         record.terminate_order_num || '', record.terminate_order_date || '',
-        extraOrdersJson, record.notes || '', record.created_by || '', record.created_at, record.updated_at
+        extraOrdersJson, record.notes || '', record.created_by || me.id, record.created_at, record.updated_at
       ).run();
       await logAudit(env, actor, action, 'ClientCases', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} справу БВПД: ${record.kias_number || record.case_title || record.id}`);
       return jsonResponse({ ok: true, record });
@@ -825,7 +1306,29 @@ async function handleApiPost(request, env, ctx) {
     };
     const tbl = tableMap[sheet];
     if (!tbl) return jsonResponse({ ok: false, error: `Невідомий аркуш БД: ${sheet}` }, 400);
-    const delId = String(body.id || record.id || '');
+    const delId = String(body.id || record.id || '').trim();
+    if (!delId) return jsonResponse({ ok: false, error: 'Не вказано id запису' }, 400);
+
+    const existing = await env.DB.prepare(`SELECT * FROM ${tbl} WHERE id = ? LIMIT 1`).bind(delId).first();
+    if (!existing) return jsonResponse({ ok: true });
+
+    let allowed = isAdm;
+    if (!allowed) {
+      if (sheet === 'Tasks') {
+        allowed = isHead && existing.bureau_id === me.bureau_id;
+      } else if (sheet === 'Availability') {
+        const avSt = await env.DB.prepare('SELECT bureau_id FROM staff WHERE id = ? LIMIT 1').bind(existing.staff_id || '').first();
+        allowed = isHead && avSt && avSt.bureau_id === me.bureau_id;
+      } else if (sheet === 'Appointments') {
+        allowed = (isHead && existing.bureau_id === me.bureau_id) || existing.created_by === me.id || existing.bureau_id === me.bureau_id;
+      } else if (sheet === 'Clients' || sheet === 'ClientCases') {
+        allowed = (isHead && existing.bureau_id === me.bureau_id) || existing.created_by === me.id || existing.staff_id === me.id;
+      }
+    }
+    if (!allowed) {
+      return jsonResponse({ ok: false, error: 'Недостатньо прав для видалення запису' }, 403);
+    }
+
     await env.DB.prepare(`DELETE FROM ${tbl} WHERE id = ?`).bind(delId).run();
     if (sheet === 'Clients') {
       await env.DB.prepare('DELETE FROM client_cases WHERE client_id = ?').bind(delId).run();
@@ -838,6 +1341,10 @@ async function handleApiPost(request, env, ctx) {
 }
 
 async function handleAnalyticsProxy(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
   if (!env.ANALYTICS_GAS_URL) {
     return jsonResponse({ ok: false, error: 'ANALYTICS_GAS_URL не налаштовано' }, 503);
   }
@@ -893,15 +1400,23 @@ async function handleAnalyticsProxy(request, url, env) {
 }
 
 async function handleNakaz10Cases(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  const isAdm = isActorAdmin(actor);
+
   if (request.method === 'GET') {
-    const actor = await resolveAccessActor(request, env);
-    const staffId = (url.searchParams.get('staffId') || actor.staff?.id || '').trim();
-    if (!staffId) {
-      return jsonResponse({ ok: true, storage: 'd1', cases: [] });
-    }
-    const res = await env.DB.prepare(
-      'SELECT id, staff_id, bureau_id, client_pib, kias_number, updated_at, payload_json FROM nakaz10_cases WHERE staff_id = ? ORDER BY updated_at DESC LIMIT 200'
-    ).bind(staffId).all();
+    const reqStaffId = (url.searchParams.get('staffId') || '').trim();
+    const effStaffId = (isAdm && reqStaffId) ? reqStaffId : actor.staff.id;
+    const [res, delRes] = await env.DB.batch([
+      env.DB.prepare(
+        "SELECT id, staff_id, bureau_id, client_pib, kias_number, updated_at, payload_json FROM nakaz10_cases WHERE staff_id = ? AND deleted_at = '' ORDER BY updated_at DESC LIMIT 500"
+      ).bind(effStaffId),
+      env.DB.prepare(
+        "SELECT id, deleted_at FROM nakaz10_cases WHERE staff_id = ? AND deleted_at <> '' ORDER BY deleted_at DESC LIMIT 200"
+      ).bind(effStaffId)
+    ]);
 
     const cases = [];
     for (const r of (res.results || [])) {
@@ -914,7 +1429,11 @@ async function handleNakaz10Cases(request, url, env) {
         });
       } catch (ignore) {}
     }
-    return jsonResponse({ ok: true, storage: 'd1', cases });
+    const deletedIds = {};
+    for (const d of (delRes.results || [])) {
+      if (d.id) deletedIds[d.id] = d.deleted_at;
+    }
+    return jsonResponse({ ok: true, storage: 'd1', cases, deletedIds });
   }
 
   const contentLength = Number(request.headers.get('content-length') || '0');
@@ -932,23 +1451,21 @@ async function handleNakaz10Cases(request, url, env) {
   }
   if (!body || typeof body !== 'object') return jsonResponse({ ok: false, error: 'Invalid payload' }, 400);
 
-  const actor = await resolveAccessActor(request, env, body.actor || null);
-  const effStaffId = String(body.staffId || actor.staff?.id || '').trim();
-  if (!effStaffId) {
-    return jsonResponse({ ok: false, error: 'Не визначено працівника (staffId)' }, 400);
-  }
-  const effBureauId = String(body.bureauId || actor.staff?.bureau_id || '').trim();
+  const reqStaffId = String(body.staffId || '').trim();
+  const effStaffId = (isAdm && reqStaffId) ? reqStaffId : actor.staff.id;
+  const effBureauId = String(body.bureauId || actor.staff.bureau_id || '').trim();
   const action = String(body.action || '');
 
-  const upsertSql = `INSERT INTO nakaz10_cases (id, staff_id, bureau_id, client_pib, kias_number, updated_at, payload_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+  const upsertSql = `INSERT INTO nakaz10_cases (id, staff_id, bureau_id, client_pib, kias_number, updated_at, deleted_at, payload_json)
+    VALUES (?, ?, ?, ?, ?, ?, '', ?)
     ON CONFLICT(id) DO UPDATE SET
-      staff_id = excluded.staff_id,
       bureau_id = excluded.bureau_id,
       client_pib = excluded.client_pib,
       kias_number = excluded.kias_number,
       updated_at = excluded.updated_at,
-      payload_json = excluded.payload_json`;
+      deleted_at = '',
+      payload_json = excluded.payload_json
+    WHERE nakaz10_cases.staff_id = excluded.staff_id`;
 
   if (action === 'upsert') {
     const item = body.caseItem || {};
@@ -956,27 +1473,35 @@ async function handleNakaz10Cases(request, url, env) {
     if (!caseId || !item.data || typeof item.data !== 'object') {
       return jsonResponse({ ok: false, error: 'Некоректні дані справи' }, 400);
     }
+    const existingOwner = await env.DB.prepare('SELECT staff_id FROM nakaz10_cases WHERE id = ? LIMIT 1').bind(caseId).first();
+    if (existingOwner && existingOwner.staff_id !== effStaffId && !isAdm) {
+      return jsonResponse({ ok: false, error: 'Заборонено змінювати справу іншого працівника' }, 403);
+    }
+    const targetOwnerId = existingOwner && isAdm ? existingOwner.staff_id : effStaffId;
     const updatedAt = String(item.updatedAt || new Date().toISOString());
     const clientPib = String(item.data.clientPib || '').slice(0, 240);
     const kiasNum = String(item.data.kiasNumber || '').slice(0, 120);
     await env.DB.prepare(upsertSql).bind(
-      caseId, effStaffId, effBureauId, clientPib, kiasNum, updatedAt, JSON.stringify(item.data)
+      caseId, targetOwnerId, effBureauId, clientPib, kiasNum, updatedAt, JSON.stringify(item.data)
     ).run();
     return jsonResponse({ ok: true, id: caseId, updatedAt });
   }
 
   if (action === 'syncBatch') {
-    const list = Array.isArray(body.cases) ? body.cases.slice(0, 50) : [];
-    const batchSql = `INSERT INTO nakaz10_cases (id, staff_id, bureau_id, client_pib, kias_number, updated_at, payload_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+    const rawList = Array.isArray(body.cases) ? body.cases : [];
+    const list = rawList.slice(0, 200);
+    const batchSql = `INSERT INTO nakaz10_cases (id, staff_id, bureau_id, client_pib, kias_number, updated_at, deleted_at, payload_json)
+      VALUES (?, ?, ?, ?, ?, ?, '', ?)
       ON CONFLICT(id) DO UPDATE SET
-        staff_id = excluded.staff_id,
         bureau_id = excluded.bureau_id,
         client_pib = excluded.client_pib,
         kias_number = excluded.kias_number,
         updated_at = excluded.updated_at,
+        deleted_at = '',
         payload_json = excluded.payload_json
-      WHERE excluded.updated_at >= nakaz10_cases.updated_at`;
+      WHERE excluded.updated_at >= nakaz10_cases.updated_at
+        AND (nakaz10_cases.deleted_at = '' OR excluded.updated_at > nakaz10_cases.deleted_at)
+        AND nakaz10_cases.staff_id = excluded.staff_id`;
     const stmts = [];
     for (const item of list) {
       if (!item || !item.id || !item.data || typeof item.data !== 'object') continue;
@@ -990,15 +1515,24 @@ async function handleNakaz10Cases(request, url, env) {
       );
     }
     if (stmts.length) await env.DB.batch(stmts);
-    return jsonResponse({ ok: true, synced: stmts.length });
+    return jsonResponse({ ok: true, synced: stmts.length, remaining: Math.max(0, rawList.length - list.length) });
   }
 
   if (action === 'delete') {
     const delId = String(body.id || '').trim();
     if (!delId) return jsonResponse({ ok: false, error: 'Не вказано id справи' }, 400);
-    await env.DB.prepare('DELETE FROM nakaz10_cases WHERE id = ? AND staff_id = ?').bind(delId, effStaffId).run();
+    const nowIso = new Date().toISOString();
+    const res = await env.DB.prepare(
+      `INSERT INTO nakaz10_cases (id, staff_id, bureau_id, client_pib, kias_number, updated_at, deleted_at, payload_json)
+       VALUES (?, ?, ?, '', '', ?, ?, '{}')
+       ON CONFLICT(id) DO UPDATE SET
+         deleted_at = excluded.deleted_at,
+         updated_at = excluded.updated_at,
+         payload_json = '{}'
+       WHERE nakaz10_cases.staff_id = excluded.staff_id`
+    ).bind(delId, effStaffId, effBureauId, nowIso, nowIso).run();
     await logAudit(env, actor, 'delete', 'Nakaz10Cases', delId, `Видалено справу Досьє (${delId})`);
-    return jsonResponse({ ok: true, id: delId });
+    return jsonResponse({ ok: true, id: delId, deletedAt: nowIso, deleted: Boolean(res?.meta?.changes) });
   }
 
   return jsonResponse({ ok: false, error: `Невідома дія для nakaz10/cases: ${action}` }, 400);
@@ -1052,7 +1586,14 @@ export default {
     }
 
     if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      const assetResp = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetResp.headers);
+      applySecurityHeaders(headers);
+      return new Response(assetResp.body, {
+        status: assetResp.status,
+        statusText: assetResp.statusText,
+        headers
+      });
     }
 
     return new Response('Not Found', { status: 404 });

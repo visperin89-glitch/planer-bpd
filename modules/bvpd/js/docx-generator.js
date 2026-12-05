@@ -183,15 +183,25 @@ function collectData() {
     };
 }
 
+function escHtmlPreview(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 /**
  * Відображення модального вікна попереднього перегляду документа
  */
 function openPreview(type, isLawyer = false) {
     const d = collectData();
     let html = '';
-    const fullDate = getFormattedDate(d.docDate);
-    const shortDate = getShortDate(d.docDate);
-    const regDateStr = getShortDate(d.regDate);
+    const fullDate = escHtmlPreview(getFormattedDate(d.docDate));
+    const shortDate = escHtmlPreview(getShortDate(d.docDate));
+    const regDateStr = escHtmlPreview(getShortDate(d.regDate));
+    const plainDocDate = escHtmlPreview(getPlainFormattedDate(d.docDate));
     const previewDocContent = document.getElementById('previewDocContent');
     const previewModal = document.getElementById('previewModal');
 
@@ -199,37 +209,40 @@ function openPreview(type, isLawyer = false) {
         const normApplicant = (d.applicantName || '').trim().toLowerCase().replace(/\s+/g, ' ');
         const normReceiver = (d.helpReceiverName || '').trim().toLowerCase().replace(/\s+/g, ' ');
         const isSelf = normApplicant && normReceiver && normApplicant === normReceiver;
-        const requestLead = isSelf ? `Прошу надати мені, ${d.helpReceiverNameDative}` : `Прошу надати ${d.helpReceiverNameDative}`;
+        const safeReceiverDative = escHtmlPreview(d.helpReceiverNameDative);
+        const requestLead = isSelf ? `Прошу надати мені, ${safeReceiverDative}` : `Прошу надати ${safeReceiverDative}`;
 
         let bodyHTML = '';
-        bodyHTML += `<p class="pr-p">${requestLead} безоплатну вторинну правничу допомогу з питання ${d.actionDescription}.</p>`;
-        bodyHTML += `<p class="pr-p">Суб’єкт права на безоплатну вторинну правничу допомогу, визначеного пунктом ${d.lawPoint} частини першої статті 14 Закону України «Про безоплатну правничу допомогу» (далі - Закон).</p>`;
+        bodyHTML += `<p class="pr-p">${requestLead} безоплатну вторинну правничу допомогу з питання ${escHtmlPreview(d.actionDescription)}.</p>`;
+        bodyHTML += `<p class="pr-p">Суб’єкт права на безоплатну вторинну правничу допомогу, визначеного пунктом ${escHtmlPreview(d.lawPoint)} частини першої статті 14 Закону України «Про безоплатну правничу допомогу» (далі - Закон).</p>`;
         bodyHTML += `<p class="pr-p">З правами та обов’язками суб’єктів права на безоплатну вторинну правничу допомогу, визначеними у статті 26<sup>1</sup> Закону, ознайомлений (-а), у тому числі щодо обов'язку вчасно подавати до міжрегіонального центру з надання безоплатної правничої допомоги правдиві відомості у повному обсязі, необхідні для організації надання мені безоплатної вторинної правничої допомоги.</p>`;
         bodyHTML += `<p class="pr-p">Про зобов’язання здійснити відшкодування вартості фактичних витрат, пов’язаних з наданням безоплатної вторинної правничої допомоги, у разі припинення її надання у зв’язку з встановленням факту подання неправдивих відомостей, що стали підставою для надання такої допомоги, повідомлений (-а).</p>`;
         
         if (d.lawPoint === '1') {
-            const formattedIncomeAmountPreview = d.incomeAmount ? String(d.incomeAmount).replace('.', ',') : "";
-            bodyHTML += `<p class="pr-p">Засвідчую, що на момент подання цієї заяви отримав (-ла) дохід за ${d.incomePeriod} ${d.incomeYear} року у розмірі ${formattedIncomeAmountPreview} грн. (${d.incomeSource}).</p>`;
+            const formattedIncomeAmountPreview = escHtmlPreview(d.incomeAmount ? String(d.incomeAmount).replace('.', ',') : "");
+            bodyHTML += `<p class="pr-p">Засвідчую, що на момент подання цієї заяви отримав (-ла) дохід за ${escHtmlPreview(d.incomePeriod)} ${escHtmlPreview(d.incomeYear)} року у розмірі ${formattedIncomeAmountPreview} грн. (${escHtmlPreview(d.incomeSource)}).</p>`;
             bodyHTML += `<p class="pr-p">Інших доходів, крім тих, що зазначені в цій заяві та поданих документах (довідках), не маю.</p>`;
         }
         
-        bodyHTML += `<p class="pr-p">Копії документів, що ідентифікують особу та підтверджують мою належність до категорії осіб, передбаченої пунктом ${d.categoryPoint} частини першої статті 14 цього Закону, додаються до цієї заяви.</p>`;
-        bodyHTML += `<p class="pr-p">Про прийняте центром рішення прошу мене повідомити ${d.notifyMethod}.</p>`;
+        bodyHTML += `<p class="pr-p">Копії документів, що ідентифікують особу та підтверджують мою належність до категорії осіб, передбаченої пунктом ${escHtmlPreview(d.categoryPoint)} частини першої статті 14 цього Закону, додаються до цієї заяви.</p>`;
+        bodyHTML += `<p class="pr-p">Про прийняте центром рішення прошу мене повідомити ${escHtmlPreview(d.notifyMethod)}.</p>`;
         
         let attachmentsHTML = d.attachments.map((att, i) => {
-            let textStr = att.name ? `${i + 1}. ${att.name} на ${att.pages || "__"} арк. в 1 прим.` : `${i + 1}. ______________________________________________ на __ арк. в 1 прим.`;
+            const safeName = escHtmlPreview(att.name);
+            const safePages = escHtmlPreview(att.pages || "__");
+            let textStr = att.name ? `${i + 1}. ${safeName} на ${safePages} арк. в 1 прим.` : `${i + 1}. ______________________________________________ на __ арк. в 1 прим.`;
             return `<p class="pr-p pr-mt-0 pr-mb-0">${textStr}</p>`;
         }).join('');
 
         html = `
         <div class="pr-wrap">
             <div class="pr-header-right">
-                <b>${d.centerName}</b><br><br>
-                ${d.applicantNameGenitive}<br>
-                ${d.applicantAddress}<br>
-                ${d.applicantPhone}<br>
-                ${d.applicantEmail ? d.applicantEmail + '<br>' : ''}
-                ${d.applicantPassport}
+                <b>${escHtmlPreview(d.centerName)}</b><br><br>
+                ${escHtmlPreview(d.applicantNameGenitive)}<br>
+                ${escHtmlPreview(d.applicantAddress)}<br>
+                ${escHtmlPreview(d.applicantPhone)}<br>
+                ${d.applicantEmail ? escHtmlPreview(d.applicantEmail) + '<br>' : ''}
+                ${escHtmlPreview(d.applicantPassport)}
             </div>
             <h3 class="pr-title">ЗАЯВА</h3>
             <p class="pr-subtitle">про надання безоплатної вторинної правничої допомоги</p>
@@ -240,30 +253,30 @@ function openPreview(type, isLawyer = false) {
             <br>
             <div class="pr-flex">
                 <span>${fullDate} року</span>
-                <span>${d.signerName}</span>
+                <span>${escHtmlPreview(d.signerName)}</span>
             </div>
             <table class="pr-table-noborder">
                 <tr>
-                    <td>Прийняв:<br>${d.workerName}<br>________________</td>
-                    <td>№ ${d.regNum}<br>від ${regDateStr}</td>
+                    <td>Прийняв:<br>${escHtmlPreview(d.workerName)}<br>________________</td>
+                    <td>№ ${escHtmlPreview(d.regNum)}<br>від ${regDateStr}</td>
                 </tr>
             </table>
         </div>`;
     } else if (type === 'talon') {
         let attHtml = d.attachments.map((a, i) => {
             if (!a.name) return '';
-            return `<tr><td class="pr-center">${i + 1}</td><td>${a.name}</td><td class="pr-center">${regDateStr}</td></tr>`;
+            return `<tr><td class="pr-center">${i + 1}</td><td>${escHtmlPreview(a.name)}</td><td class="pr-center">${regDateStr}</td></tr>`;
         }).join('');
         
-        const centerNameInstrumental = d.centerName.replace('ому міжрегіональному центру', 'им міжрегіональним центром');
+        const centerNameInstrumental = escHtmlPreview(String(d.centerName || '').replace('ому міжрегіональному центру', 'им міжрегіональним центром'));
         
         html = `
         <div class="pr-wrap">
             <h3 class="pr-title pr-mt-0">ТАЛОН</h3>
             <p class="pr-subtitle">про прийняття заяви про надання безоплатної вторинної правничої допомоги</p>
-            <p class="pr-center pr-mt-0 pr-mb-0">до реєстраційного номеру звернення від ${regDateStr} № ${d.rkzkNum}</p>
+            <p class="pr-center pr-mt-0 pr-mb-0">до реєстраційного номеру звернення від ${regDateStr} № ${escHtmlPreview(d.rkzkNum)}</p>
             <p class="pr-center" style="margin-top:15px;">виданий ${centerNameInstrumental}</p>
-            <p class="pr-subtitle">${d.helpReceiverName}</p>
+            <p class="pr-subtitle">${escHtmlPreview(d.helpReceiverName)}</p>
             <p class="pr-p-bold">про те, що центром було прийнято та зареєстровано Вашу заяву, до якої додані копії таких документів:</p>
             <table class="pr-table">
                 <tr><th>№ з/п</th><th>Вид документа</th><th>Дата прийняття</th></tr>
@@ -273,13 +286,14 @@ function openPreview(type, isLawyer = false) {
             <p class="pr-p">У разі виникнення уточнювальних запитань, <b>у тому числі для отримання інформації про прийняте центром рішення про надання або відмову у наданні Вам безоплатної вторинної правничої допомоги</b>, Ви можете звернутися на Єдиний контактний номер телефону системи надання безоплатної правничої допомоги <b>0 800 213 103</b> (усі дзвінки безкоштовні). Під час розмови з працівником вкажіть, будь ласка, реєстраційний номер Вашого звернення.</p>
             <div class="pr-flex" style="margin-top:30px;">
                 <span>Дата видачі: ${shortDate}</span>
-                <span class="pr-sign-block">${d.workerName}<br><span class="pr-sign-hint">/власне ім’я, прізвище працівника центру/</span></span>
+                <span class="pr-sign-block">${escHtmlPreview(d.workerName)}<br><span class="pr-sign-hint">/власне ім’я, прізвище працівника центру/</span></span>
             </div>
         </div>`;
     } else if (type === 'order') {
-        const initialsDative = formatInitialsSurnameDative(d.helpReceiverNameDative);
+        const initialsDative = escHtmlPreview(formatInitialsSurnameDative(d.helpReceiverNameDative));
         const tryzubBase64 = getActiveTryzub();
-        const imgTag = tryzubBase64 ? `<img src="${tryzubBase64}" style="width:45px;display:block;margin:0 auto 10px auto;" alt="Герб">` : '';
+        const isValidImg = typeof tryzubBase64 === 'string' && /^data:image\/(png|jpeg|svg\+xml);base64,/i.test(tryzubBase64);
+        const imgTag = isValidImg ? `<img src="${escHtmlPreview(tryzubBase64)}" style="width:45px;display:block;margin:0 auto 10px auto;" alt="Герб">` : '';
         const signerLines = d.orderSignerName === "Сергій МЕРЗЛЯКОВ" 
             ? "Начальник Південного управління<br>надання безоплатної правничої<br>допомоги" 
             : "Заступник начальника Південного управління<br>надання безоплатної правничої<br>допомоги";
@@ -289,8 +303,9 @@ function openPreview(type, isLawyer = false) {
         if (orderActionDesc.startsWith('захисту')) {
             orderActionDesc = orderActionDesc.replace(/^захисту/, 'захист');
         }
+        const safeReceiverDative = escHtmlPreview(d.helpReceiverNameDative);
 
-        let p2 = isLawyer ? `<p class="pr-p">2. Направити наказ до відділу організації надання безоплатної вторинної правничої допомоги у цивільних та адміністративних справах Управління організації надання безоплатної вторинної правничої допомоги та проведення медіації Південного міжрегіонального центру з надання безоплатної правничої допомоги для призначення адвоката ${d.helpReceiverNameDative}.</p>` : '';
+        let p2 = isLawyer ? `<p class="pr-p">2. Направити наказ до відділу організації надання безоплатної вторинної правничої допомоги у цивільних та адміністративних справах Управління організації надання безоплатної вторинної правничої допомоги та проведення медіації Південного міжрегіонального центру з надання безоплатної правничої допомоги для призначення адвоката ${safeReceiverDative}.</p>` : '';
 
         html = `
         <div class="pr-wrap">
@@ -311,15 +326,15 @@ function openPreview(type, isLawyer = false) {
             <p style="font-weight:bold;margin:0;">вторинної правничої допомоги</p>
             <p style="font-weight:bold;margin:0;">${initialsDative}</p>
             <br>
-            <p class="pr-p">Відповідно до пункту 3 частини першої статті 17, частини першої статті 19 Закону України «Про безоплатну правничу допомогу» та на підставі заяви ${d.applicantNameGenitive || d.applicantName} про надання безоплатної вторинної правничої допомоги від ${getPlainFormattedDate(d.docDate)},</p>
+            <p class="pr-p">Відповідно до пункту 3 частини першої статті 17, частини першої статті 19 Закону України «Про безоплатну правничу допомогу» та на підставі заяви ${escHtmlPreview(d.applicantNameGenitive || d.applicantName)} про надання безоплатної вторинної правничої допомоги від ${plainDocDate},</p>
             <p style="font-weight:bold;">НАКАЗУЮ:</p>
-            <p class="pr-p">1. Надати безоплатну вторинну правничу допомогу ${d.helpReceiverNameDative}, що передбачає ${orderActionDesc}.</p>
+            <p class="pr-p">1. Надати безоплатну вторинну правничу допомогу ${safeReceiverDative}, що передбачає ${escHtmlPreview(orderActionDesc)}.</p>
             ${p2}
             <p class="pr-p">${controlNum}. Контроль за виконанням цього наказу покласти на начальника Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги Туровського Ігоря Сергійовича.</p>
             <br>
             <div class="pr-flex-end">
                 <div>${signerLines}</div>
-                <div>${d.orderSignerName}</div>
+                <div>${escHtmlPreview(d.orderSignerName)}</div>
             </div>
         </div>`;
     } else if (type === 'letter') {
@@ -327,22 +342,25 @@ function openPreview(type, isLawyer = false) {
             ? "Заступнику начальника Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги<br>Сергію КУДРЯВЦЕВУ" 
             : "Начальнику Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги<br>Сергію МЕРЗЛЯКОВУ";
         const positionGenitiveMap = { "помічник юриста": "помічника юриста", "юрист": "юриста", "начальник": "начальника" };
-        const senderText = `${positionGenitiveMap[d.letterPosition] || d.letterPosition} ${d.letterBureau} Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги<br>${formatWorkerNameUpper(d.workerNameGenitive)}`;
-        const signaturePos = d.letterPosition === 'начальник' ? 'Начальник бюро' : d.letterPosition.charAt(0).toUpperCase() + d.letterPosition.slice(1);
+        const posGen = escHtmlPreview(positionGenitiveMap[d.letterPosition] || d.letterPosition);
+        const senderText = `${posGen} ${escHtmlPreview(d.letterBureau)} Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги<br>${escHtmlPreview(formatWorkerNameUpper(d.workerNameGenitive))}`;
+        const signaturePos = escHtmlPreview(d.letterPosition === 'начальник' ? 'Начальник бюро' : d.letterPosition.charAt(0).toUpperCase() + d.letterPosition.slice(1));
         
+        const safeReceiverDative = escHtmlPreview(d.helpReceiverNameDative);
+        const safeActionDesc = escHtmlPreview(d.actionDescription);
         const subjectStr = isLawyer 
-            ? `Стосовно: призначення адвоката для надання безоплатної вторинної правничої допомоги (далі – БВПД) ${d.helpReceiverNameDative} з питання ${d.actionDescription}.` 
-            : `Стосовно: уповноваження працівника для надання безоплатної вторинної правничої допомоги (далі – БВПД) ${d.helpReceiverNameDative} щодо ${d.actionDescription}.`;
+            ? `Стосовно: призначення адвоката для надання безоплатної вторинної правничої допомоги (далі – БВПД) ${safeReceiverDative} з питання ${safeActionDesc}.` 
+            : `Стосовно: уповноваження працівника для надання безоплатної вторинної правничої допомоги (далі – БВПД) ${safeReceiverDative} щодо ${safeActionDesc}.`;
         
         const prop1 = isLawyer ? `призначити адвоката для надання особі БВПД, у зв’язку з тим, що:` : `уповноважити працівника сектору для надання особі БВПД, у зв'язку з тим, що:`;
-        const prop2 = isLawyer ? d.letterAdditionalInfo : `справа є малозначною в силу вимог процесуального законодавства.`;
+        const prop2 = isLawyer ? escHtmlPreview(d.letterAdditionalInfo).replace(/\r?\n/g, '<br>') : `справа є малозначною в силу вимог процесуального законодавства.`;
 
         const normApplicant = (d.applicantName || '').trim().toLowerCase().replace(/\s+/g, ' ');
         const normReceiver = (d.helpReceiverName || '').trim().toLowerCase().replace(/\s+/g, ' ');
         const isSelf = !normApplicant || !normReceiver || normApplicant === normReceiver;
         const appealPersonGenitive = isSelf
-            ? d.applicantNameGenitive
-            : `${d.applicantNameGenitive} в інтересах ${d.helpReceiverNameGenitive}`;
+            ? escHtmlPreview(d.applicantNameGenitive)
+            : `${escHtmlPreview(d.applicantNameGenitive)} в інтересах ${escHtmlPreview(d.helpReceiverNameGenitive)}`;
 
         html = `
         <div class="pr-wrap">
@@ -350,18 +368,18 @@ function openPreview(type, isLawyer = false) {
             <div style="margin-left:50%;margin-bottom:40px;">${senderText}</div>
             <h4 class="pr-center pr-mt-0 pr-mb-0">СЛУЖБОВИЙ ЛИСТ</h4>
             <p class="pr-p">${subjectStr}</p>
-            <p class="pr-p">Реєстраційний номер справи у СПЗ КІАС: ${d.rkzkNum}.</p>
-            <p class="pr-p">За результатами розгляду звернення ${appealPersonGenitive} від ${shortDate} про надання БВПД, повідомляю, що особа належить до категорії осіб, визначених п. ${d.lawPointNumber} частини 1 статті 14 Закону України «Про безоплатну правничу допомогу» (${d.lawPointShortName}). Відтак, надсилаю проект рішення про надання БВПД та</p>
+            <p class="pr-p">Реєстраційний номер справи у СПЗ КІАС: ${escHtmlPreview(d.rkzkNum)}.</p>
+            <p class="pr-p">За результатами розгляду звернення ${appealPersonGenitive} від ${shortDate} про надання БВПД, повідомляю, що особа належить до категорії осіб, визначених п. ${escHtmlPreview(d.lawPointNumber)} частини 1 статті 14 Закону України «Про безоплатну правничу допомогу» (${escHtmlPreview(d.lawPointShortName)}). Відтак, надсилаю проект рішення про надання БВПД та</p>
             <p class="pr-text-left">П Р О П О Н У Ю:</p>
             <p class="pr-p-bold">${prop1}</p>
             <p class="pr-p">${prop2}</p>
             <br><br>
             <div class="pr-flex" style="font-weight:bold;">
                 <span>${signaturePos}</span>
-                <span>${formatWorkerNameUpper(d.workerName)}</span>
+                <span>${escHtmlPreview(formatWorkerNameUpper(d.workerName))}</span>
             </div>
             <br>
-            <p style="margin-top:10px;">${getPlainFormattedDate(d.docDate)}</p>
+            <p style="margin-top:10px;">${plainDocDate}</p>
         </div>`;
     }
 

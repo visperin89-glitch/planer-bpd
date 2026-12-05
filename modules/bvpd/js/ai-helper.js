@@ -87,7 +87,7 @@ async function callGeminiWithBackoff(promptText, systemInstructionText) {
         apiKey = await openAiKeyModal({ settingsMode: false });
     }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
     const payload = {
         contents: [{ parts: [{ text: promptText }] }],
         systemInstruction: { parts: [{ text: systemInstructionText }] }
@@ -98,7 +98,10 @@ async function callGeminiWithBackoff(promptText, systemInstructionText) {
         try {
             const response = await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': apiKey
+                },
                 body: JSON.stringify(payload)
             });
 
@@ -128,9 +131,9 @@ function escapeRegExp(string) {
 }
 
 /**
- * Анонімізація ПІБ клієнта перед відправкою до зовнішнього API
+ * Анонімізація персональних даних клієнта перед відправкою до зовнішнього API
  */
-function anonymizeText(text) {
+function anonymizeText(text, restoreMap = null) {
     if (!text) return text;
     let res = text;
 
@@ -146,13 +149,32 @@ function anonymizeText(text) {
 
     replaceRules.forEach(rule => {
         if (rule.name) {
-            res = res.replaceAll(new RegExp(escapeRegExp(rule.name), 'gi'), rule.marker);
+            res = res.replaceAll(new RegExp(escapeRegExp(rule.name), 'gi'), () => rule.marker);
             const parts = rule.name.split(/\s+/);
             if (parts.length > 0 && parts[0].length > 2) {
-                res = res.replaceAll(new RegExp(escapeRegExp(parts[0]), 'gi'), rule.marker);
+                res = res.replaceAll(new RegExp(escapeRegExp(parts[0]), 'gi'), () => rule.marker);
             }
         }
     });
+
+    function maskPattern(regex, prefix) {
+        let idx = 0;
+        res = res.replace(regex, function (match) {
+            idx++;
+            const marker = `[${prefix}_${idx}]`;
+            if (restoreMap && typeof restoreMap === 'object') {
+                restoreMap[marker] = match;
+            }
+            return marker;
+        });
+    }
+
+    maskPattern(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, 'EMAIL');
+    maskPattern(/(?:\+?38[\s\-()]*)?(?:0\d{2}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2})/g, 'PHONE');
+    maskPattern(/\b\d{17}\b/g, 'ERDR');
+    maskPattern(/\b\d{3}\/\d{3,6}\/\d{2}(?:-[а-яіїєґa-z]+)?\b/gi, 'CASE');
+    maskPattern(/\b\d{10}\b/g, 'RNOKPP');
+    maskPattern(/\b[А-ЯІЇЄҐA-Z]{2}\s?\d{6}\b/g, 'DOC');
 
     return res;
 }
@@ -174,17 +196,18 @@ async function handleAITask(taskType) {
     }
 
     if (overlay) overlay.style.display = 'flex';
-    const safeText = anonymizeText(draftText);
+    const restoreMap = {};
+    const safeText = anonymizeText(draftText, restoreMap);
     let sysInstr = "";
     let userPrompt = "";
 
     if (taskType === 'formalize') {
         const caseContextData = typeof collectData === 'function' ? collectData() : (window.collectData ? window.collectData() : {});
-        const caseContext = anonymizeText(caseContextData.actionDescription || '');
-        sysInstr = "Ти досвідчений юрист системи БВПД в Україні. Перетвори короткі нотатки на формальне обґрунтування. Замість імені клієнта обов'язково використовуй маркери: [CLIENT_NOM], [CLIENT_GEN], [CLIENT_DAT].";
+        const caseContext = anonymizeText(caseContextData.actionDescription || '', restoreMap);
+        sysInstr = "Ти досвідчений юрист системи БВПД в Україні. Перетвори короткі нотатки на формальне обґрунтування. Замість імені та реквізитів клієнта обов'язково зберігай маркери ([CLIENT_NOM], [CLIENT_GEN], [CLIENT_DAT], [RNOKPP_1], [PHONE_1], [EMAIL_1], [DOC_1], [CASE_1], [ERDR_1]).";
         userPrompt = `Суть справи: ${caseContext || 'Не вказано'}.\n\nЧернетка працівника: ${safeText}`;
     } else if (taskType === 'proofread') {
-        sysInstr = "Виправ орфографічні, пунктуаційні та стилістичні помилки в тексті, зберігши юридичний зміст та термінологію. Виведи лише виправлений текст без коментарів.";
+        sysInstr = "Виправ орфографічні, пунктуаційні та стилістичні помилки в тексті, зберігши юридичний зміст, термінологію та всі маркери у квадратних дужках. Виведи лише виправлений текст без коментарів.";
         userPrompt = safeText;
     }
 
@@ -195,11 +218,16 @@ async function handleAITask(taskType) {
             const gen = document.getElementById('helpReceiverNameGenitive')?.value.trim() || document.getElementById('applicantNameGenitive')?.value.trim() || nom;
             const dat = document.getElementById('helpReceiverNameDative')?.value.trim() || nom;
 
+            Object.keys(restoreMap).forEach(marker => {
+                const origVal = restoreMap[marker];
+                resultText = resultText.replaceAll(marker, origVal);
+            });
+
             if (nom) {
-                resultText = resultText.replace(/\[CLIENT_DAT\]/gi, dat);
-                resultText = resultText.replace(/\[CLIENT_GEN\]/gi, gen);
-                resultText = resultText.replace(/\[CLIENT_NOM\]/gi, nom);
-                resultText = resultText.replace(/\[CLIENT_[A-Z]+\]/gi, nom);
+                resultText = resultText.replace(/\[CLIENT_DAT\]/gi, () => dat);
+                resultText = resultText.replace(/\[CLIENT_GEN\]/gi, () => gen);
+                resultText = resultText.replace(/\[CLIENT_NOM\]/gi, () => nom);
+                resultText = resultText.replace(/\[CLIENT_[A-Z]+\]/gi, () => nom);
             }
 
             infoField.value = resultText.trim();

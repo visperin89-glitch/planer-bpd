@@ -28,6 +28,15 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnThemeLight = document.getElementById('btnThemeLight');
     const btnThemeDark = document.getElementById('btnThemeDark');
 
+    function escHtmlBvpd(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     // 2. Сповіщення (Toast)
     let toastTimeout;
     function showToast(message, isInfo = false) {
@@ -519,7 +528,7 @@ document.addEventListener('DOMContentLoaded', function () {
         row.innerHTML = `
             <div class="income-row-main">
                 ${selectHtml}
-                <input type="number" class="income-amount-input" placeholder="Сума (грн)" step="0.01" value="${initialData.amount !== undefined ? initialData.amount : ''}">
+                <input type="number" class="income-amount-input" placeholder="Сума (грн)" step="0.01" min="0">
                 <select class="income-periodicity-select" style="display: none;">
                     <option value="1">Період: 1 міс.</option>
                     <option value="3">Період: 3 міс. (квартал)</option>
@@ -545,6 +554,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const codeSelect = row.querySelector('.income-code-select');
         const amountInput = row.querySelector('.income-amount-input');
+        if (amountInput && initialData.amount !== undefined && initialData.amount !== null) {
+            amountInput.value = String(initialData.amount);
+        }
         const periodicitySelect = row.querySelector('.income-periodicity-select');
         const taxLabel = row.querySelector('.income-tax-label');
         const taxCheck = row.querySelector('.income-tax-zero');
@@ -634,18 +646,20 @@ document.addEventListener('DOMContentLoaded', function () {
             const rows = container ? Array.from(container.querySelectorAll('.income-row')) : [];
             const mRowsData = rows.map(r => {
                 const codeId = r.querySelector('.income-code-select')?.value || '101';
-                const amount = parseFloat(r.querySelector('.income-amount-input')?.value) || 0;
+                const rawAmount = r.querySelector('.income-amount-input')?.value || '';
+                const amount = window.IncomeCalculator.parseMoneyToKopecks(rawAmount) / 100;
                 const periodicity = parseInt(r.querySelector('.income-periodicity-select')?.value) || 12;
                 const isTaxZero = !!r.querySelector('.income-tax-zero')?.checked;
                 const isDebt = !!r.querySelector('.income-debt-check')?.checked;
-                return { codeId, amount, periodicity, isTaxZero, isDebt, rowEl: r };
+                return { codeId, rawAmount, amount, periodicity, isTaxZero, isDebt, rowEl: r };
             });
             monthsData.push(mRowsData);
         }
 
         const fopStatus = document.getElementById('fopStatusSelect')?.value || 'none';
         const isPensionFirst = !!document.getElementById('pensionFirstTimeCheck')?.checked;
-        const pensionAmount = parseFloat(document.getElementById('pensionFirstTimeAmount')?.value) || 0;
+        const pensionRaw = document.getElementById('pensionFirstTimeAmount')?.value || '';
+        const pensionAmount = window.IncomeCalculator.parseMoneyToKopecks(pensionRaw) / 100;
 
         const calcResult = window.IncomeCalculator.calculateFullState({
             monthsData,
@@ -744,8 +758,17 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const hasEnteredAmount = (errorField && errorField.value.trim() !== '') || amountToCheck > 0;
+        let isLimitExceeded = limit > 0 && amountToCheck > limit;
+        if (val === '1_low' && limit > 0) {
+            const kopecksSource = activeIncomeTab === 'extended'
+                ? window._lastExtendedIncomeResult?.finalQuarterKopecks
+                : window._lastSimpleQuarterKopecks;
+            if (typeof kopecksSource === 'number' && errorField && Math.abs((kopecksSource / 300) - amountToCheck) < 0.01) {
+                isLimitExceeded = kopecksSource > Math.round(limit * 300);
+            }
+        }
 
-        if (limit > 0 && amountToCheck > limit) {
+        if (isLimitExceeded) {
             if (okBanner) okBanner.style.display = 'none';
             if (statusPill) {
                 statusPill.className = 'income-status-pill is-over';
@@ -787,7 +810,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         const mName = months[i] ? (months[i].charAt(0).toUpperCase() + months[i].slice(1)) : `Місяць ${i + 1}`;
                         detailsHtml += `
                             <tr>
-                                <td><strong>${mName}</strong></td>
+                                <td><strong>${escHtmlBvpd(mName)}</strong></td>
                                 <td>${mRes.rawSum.toFixed(2)}</td>
                                 <td>${mRes.excludedSum.toFixed(2)}</td>
                                 <td><strong>${mRes.accountedSum.toFixed(2)}</strong></td>
@@ -804,7 +827,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             </tr>
                             <tr class="row-avg">
                                 <td>Підсумковий середньомісячний:</td>
-                                <td colspan="2">Джерела: ${res.sourcesString || '—'}</td>
+                                <td colspan="2">Джерела: ${escHtmlBvpd(res.sourcesString || '—')}</td>
                                 <td>${res.finalAverageSum.toFixed(2)} грн/міс.</td>
                             </tr>
                         </tbody>
@@ -815,7 +838,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (res.fopStandard && res.fopStandard.group && res.fopStandard.group !== 'none') {
                         detailsHtml += `
                             <div class="warning-stat-note">
-                                <strong>Застосовано законодавчий норматив ФОП (${res.fopStandard.label}):</strong>
+                                <strong>Застосовано законодавчий норматив ФОП (${escHtmlBvpd(res.fopStandard.label)}):</strong>
                                 нормативний дохід зафіксовано у розмірі <strong>${res.fopStandard.monthly.toFixed(2)} грн/міс.</strong> (${res.fopStandard.quarterly.toFixed(2)} грн за квартал) згідно з абз. 1–4 пп. 6 п. 3 Методики № 1445/5. Суми за кодом 157 у таблицях ігноруються.
                             </div>
                         `;
@@ -870,26 +893,33 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     document.getElementById('workingCapacitySelect')?.addEventListener('change', checkIncomeLimits);
-    document.getElementById('incomeAverageAmount')?.addEventListener('input', checkIncomeLimits);
+    document.getElementById('incomeAverageAmount')?.addEventListener('input', () => {
+        window._lastSimpleQuarterKopecks = null;
+        checkIncomeLimits();
+    });
     document.getElementById('incomeTotalAmount')?.addEventListener('input', checkIncomeLimits);
 
     function calculateAverageIncome() {
         const v1 = document.getElementById('incomeMonth1')?.value || '';
         const v2 = document.getElementById('incomeMonth2')?.value || '';
         const v3 = document.getElementById('incomeMonth3')?.value || '';
+        const totalEl = document.getElementById('incomeTotalAmount');
+        const avgEl = document.getElementById('incomeAverageAmount');
 
         if (v1 !== '' || v2 !== '' || v3 !== '') {
-            const m1 = parseFloat(v1) || 0;
-            const m2 = parseFloat(v2) || 0;
-            const m3 = parseFloat(v3) || 0;
-            const sum = m1 + m2 + m3;
-            const avg = sum / 3;
-            const totalEl = document.getElementById('incomeTotalAmount');
-            const avgEl = document.getElementById('incomeAverageAmount');
+            const toKop = window.IncomeCalculator?.parseMoneyToKopecks || (x => Math.max(0, Math.round((Number(String(x).replace(',', '.')) || 0) * 100)));
+            const sumKopecks = toKop(v1) + toKop(v2) + toKop(v3);
+            window._lastSimpleQuarterKopecks = sumKopecks;
+            const sum = sumKopecks / 100;
+            const avg = sumKopecks / 300;
             if (totalEl) totalEl.value = sum.toFixed(2);
             if (avgEl) avgEl.value = avg.toFixed(2);
-            checkIncomeLimits();
+        } else {
+            window._lastSimpleQuarterKopecks = null;
+            if (totalEl) totalEl.value = '';
+            if (avgEl) avgEl.value = '';
         }
+        checkIncomeLimits();
     }
 
     ['incomeMonth1', 'incomeMonth2', 'incomeMonth3'].forEach(id => {
@@ -923,7 +953,10 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (lawVal === '1_disability') {
             const months = window.MONTH_NAMES || ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"];
             let targetMonthIndex = currentMonth - 1;
-            if (targetMonthIndex < 0) targetMonthIndex = 11;
+            if (targetMonthIndex < 0) {
+                targetMonthIndex = 11;
+                targetYear -= 1;
+            }
 
             if (monthSelect) monthSelect.value = months[targetMonthIndex];
             if (yearInput) yearInput.value = targetYear;
@@ -1612,7 +1645,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     try {
         const rawCtx = localStorage.getItem('bpd_active_context_v1');
-        if (rawCtx) applyPlanerContext(JSON.parse(rawCtx));
+        if (rawCtx) {
+            const parsedCtx = JSON.parse(rawCtx);
+            if (parsedCtx && typeof parsedCtx === 'object' && !Array.isArray(parsedCtx)) {
+                applyPlanerContext(parsedCtx);
+            }
+        }
     } catch (e) {}
 
     try {
@@ -1620,13 +1658,14 @@ document.addEventListener('DOMContentLoaded', function () {
         if (rawHandoff) {
             const parsedHandoff = JSON.parse(rawHandoff);
             sessionStorage.removeItem('bpd_handoff_client_v1');
-            if (parsedHandoff && (!parsedHandoff.ts || (Date.now() - parsedHandoff.ts) < 300000)) {
+            if (parsedHandoff && typeof parsedHandoff === 'object' && !Array.isArray(parsedHandoff) && (!parsedHandoff.ts || (Date.now() - parsedHandoff.ts) < 300000)) {
                 applyPlanerClientHandoff(parsedHandoff);
             }
         }
     } catch (e) {}
 
     window.addEventListener('message', function (event) {
+        if (window.parent && window.parent !== window && event.source !== window.parent) return;
         if (window.location.protocol !== 'file:' && event.origin !== window.location.origin) return;
         if (!event.data || typeof event.data !== 'object') return;
         if (event.data.type === 'bpd:theme') {

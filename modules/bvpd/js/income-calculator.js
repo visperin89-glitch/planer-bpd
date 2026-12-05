@@ -374,10 +374,21 @@
     // Нормативні константи для ФОП на ЄП (пп. 6 п. 3 Методики)
     const FOP_STANDARDS = {
         none: { group: 'none', monthly: 0, quarterly: 0, label: 'Не є ФОП / ФОП на загальній системі', source: '' },
-        fop1: { group: 'fop1', monthly: 8647.00, quarterly: 25941.00, label: 'ФОП 1 група ЄП (1 прожитковий мінімум — 8 647,00 грн/міс)', source: 'дохід ФОП 1 групи ЄП' },
-        fop2: { group: 'fop2', monthly: 17294.00, quarterly: 51882.00, label: 'ФОП 2 група ЄП (2 прожиткові мінімуми — 17 294,00 грн/міс)', source: 'дохід ФОП 2 групи ЄП' },
-        fop3: { group: 'fop3', monthly: 25941.00, quarterly: 77823.00, label: 'ФОП 3 група ЄП (3 прожиткові мінімуми — 25 941,00 грн/міс)', source: 'дохід ФОП 3 групи ЄП' }
+        fop1: { group: 'fop1', monthly: 8647.00, quarterly: 25941.00, label: 'ФОП 1 група ЄП (1 мінімальна заробітна плата — 8 647,00 грн/міс)', source: 'дохід ФОП 1 групи ЄП' },
+        fop2: { group: 'fop2', monthly: 17294.00, quarterly: 51882.00, label: 'ФОП 2 група ЄП (2 мінімальні заробітні плати — 17 294,00 грн/міс)', source: 'дохід ФОП 2 групи ЄП' },
+        fop3: { group: 'fop3', monthly: 25941.00, quarterly: 77823.00, label: 'ФОП 3 група ЄП (3 мінімальні заробітні плати — 25 941,00 грн/міс)', source: 'дохід ФОП 3 групи ЄП' }
     };
+
+    /**
+     * Безпечний парсинг суми в цілі копійки (з комою або крапкою, без від'ємних значень та похибок float)
+     */
+    function parseMoneyToKopecks(val) {
+        if (val === undefined || val === null || val === '') return 0;
+        const normalized = String(val).trim().replace(/\s+/g, '').replace(',', '.');
+        const num = Number(normalized);
+        if (!Number.isFinite(num) || num <= 0) return 0;
+        return Math.round(num * 100);
+    }
 
     /**
      * Пошук конфігурації коду доходу за його id
@@ -392,25 +403,28 @@
      */
     function evaluateRow(rowData) {
         const config = getCodeConfig(rowData.codeId);
-        const rawAmount = parseFloat(rowData.rawAmount !== undefined ? rowData.rawAmount : rowData.amount) || 0;
+        const rawKopecks = parseMoneyToKopecks(rowData.rawAmount !== undefined ? rowData.rawAmount : rowData.amount);
+        const rawAmount = rawKopecks / 100;
         const isFopEpActive = !!rowData.isFopActive;
         const isUnpaid = !!(rowData.isUnpaid || rowData.isDebt);
 
-        let accountedAmount = 0;
+        let accountedKopecks = 0;
         let badgeType = 'info'; // 'included', 'excluded', 'deduction'
         let badgeText = '';
         let sourceName = config.sourceName || '';
-        let isExcluded = false;
 
         // 1. Аліменти сплачені (відрахування)
         if (config.action === 'deduct') {
-            accountedAmount = -rawAmount;
+            accountedKopecks = -rawKopecks;
+            const accountedAmount = accountedKopecks / 100;
             badgeType = 'deduction';
             badgeText = `🔴 Відрахування з доходу (-${rawAmount.toFixed(2)} грн) (пп. 1 п. 4 Методики № 1445/5)`;
             sourceName = '';
             return {
                 rawAmount,
+                rawKopecks,
                 accountedAmount,
+                accountedKopecks,
                 badgeType,
                 badgeText,
                 sourceName,
@@ -421,12 +435,13 @@
 
         // 2. ФОП код 157 при активному режимі ФОП на ЄП (ігнорується за пп. 6 п. 3)
         if (config.id === '157' && isFopEpActive) {
-            accountedAmount = 0;
             badgeType = 'excluded';
             badgeText = `⚪ Ігнорується (діє нормативна законодавча фіксація для ФОП на ЄП, пп. 6 п. 3 Методики)`;
             return {
                 rawAmount,
+                rawKopecks,
                 accountedAmount: 0,
+                accountedKopecks: 0,
                 badgeType,
                 badgeText,
                 sourceName: '',
@@ -437,12 +452,13 @@
 
         // 3. Заборгованість із виплати (фактично не виплачено, пп. 10 п. 4)
         if (config.allowDebt && isUnpaid) {
-            accountedAmount = 0;
             badgeType = 'excluded';
             badgeText = `⚪ Не враховується (0,00 грн) (пп. 10 п. 4 Методики: нараховано, але не виплачено через заборгованість)`;
             return {
                 rawAmount,
+                rawKopecks,
                 accountedAmount: 0,
+                accountedKopecks: 0,
                 badgeType,
                 badgeText,
                 sourceName: '',
@@ -453,12 +469,13 @@
 
         // 4. Податок у 4ДФ = 0,00 грн (неоподатковуваний дохід за абз. 16 пп. 3 п. 2)
         if (config.allowTaxZero && rowData.isTaxZero) {
-            accountedAmount = 0;
             badgeType = 'excluded';
             badgeText = `⚪ Не враховується (0,00 грн) (абз. 16 пп. 3 п. 2 Методики: ставка податку 0,00 грн)`;
             return {
                 rawAmount,
+                rawKopecks,
                 accountedAmount: 0,
+                accountedKopecks: 0,
                 badgeType,
                 badgeText,
                 sourceName: '',
@@ -469,12 +486,13 @@
 
         // 5. Неоподатковувані доходи та винятки соцвиплат (завжди не враховуються)
         if (config.action === 'exclude') {
-            accountedAmount = 0;
             badgeType = 'excluded';
             badgeText = `⚪ Не враховується (0,00 грн) (${config.normRef || 'Методика № 1445/5'})`;
             return {
                 rawAmount,
+                rawKopecks,
                 accountedAmount: 0,
+                accountedKopecks: 0,
                 badgeType,
                 badgeText,
                 sourceName: '',
@@ -483,22 +501,35 @@
             };
         }
 
-        // 6. Періодичний розподіл (пп. 4 п. 3 Методики)
+        // 6. Періодичний розподіл (пп. 4 п. 3 Методики: лише для виплат за >= 3 міс.)
         if (config.allowPeriodicity) {
             const monthsCount = parseInt(rowData.periodicity, 10) || 1;
-            // Формула: сума ділиться на N місяців та множиться на 3 місяці розрахункового кварталу
-            if (monthsCount > 1) {
-                accountedAmount = (rawAmount / monthsCount) * 3;
+            if (monthsCount >= 3) {
+                accountedKopecks = Math.round((rawKopecks * 3) / monthsCount);
+                const accountedAmount = accountedKopecks / 100;
                 badgeType = 'included';
                 badgeText = `🟢 Враховано: ${accountedAmount.toFixed(2)} грн (${rawAmount.toFixed(2)} грн / ${monthsCount} міс. × 3 міс. розрах. кварталу, пп. 4 п. 3 Методики)`;
-            } else {
-                accountedAmount = rawAmount;
-                badgeType = 'included';
-                badgeText = `🟢 Враховано: ${accountedAmount.toFixed(2)} грн`;
+                return {
+                    rawAmount,
+                    rawKopecks,
+                    accountedAmount,
+                    accountedKopecks,
+                    badgeType,
+                    badgeText,
+                    sourceName,
+                    isExcluded: false,
+                    config
+                };
             }
+            accountedKopecks = rawKopecks;
+            const accountedAmount = accountedKopecks / 100;
+            badgeType = 'included';
+            badgeText = `🟢 Враховано: ${accountedAmount.toFixed(2)} грн`;
             return {
                 rawAmount,
+                rawKopecks,
                 accountedAmount,
+                accountedKopecks,
                 badgeType,
                 badgeText,
                 sourceName,
@@ -508,13 +539,16 @@
         }
 
         // 7. Звичайний оподатковуваний дохід (100% суми)
-        accountedAmount = rawAmount;
+        accountedKopecks = rawKopecks;
+        const accountedAmount = accountedKopecks / 100;
         badgeType = 'included';
         badgeText = `🟢 Враховано: ${accountedAmount.toFixed(2)} грн`;
 
         return {
             rawAmount,
+            rawKopecks,
             accountedAmount,
+            accountedKopecks,
             badgeType,
             badgeText,
             sourceName,
@@ -524,24 +558,24 @@
     }
 
     /**
-     * Повний обрахунок стану розширеного калькулятора
+     * Повний обрахунок стану розширеного калькулятора (в копійках для точності)
      * @param {Object} state { monthsData: [ [rows], [rows], [rows] ], fopStatus, isPensionFirst, pensionAmount }
      */
     function calculateFullState(state) {
         const monthsResults = [];
         const uniqueSourcesSet = new Set();
-        let totalExcludedSum = 0;
-        let totalRawSum = 0;
-        let monthsAccountedSum = 0;
+        let totalExcludedKopecks = 0;
+        let totalRawKopecks = 0;
+        let monthsAccountedKopecks = 0;
 
         const isFopEp = (state.fopStatus === 'fop1' || state.fopStatus === 'fop2' || state.fopStatus === 'fop3');
         const fopStandard = FOP_STANDARDS[state.fopStatus] || FOP_STANDARDS.none;
 
         // Помісячний аналіз
         (state.monthsData || [[], [], []]).forEach((monthRows, mIndex) => {
-            let monthRaw = 0;
-            let monthAccounted = 0;
-            let monthExcluded = 0;
+            let monthRawKopecks = 0;
+            let monthAccountedKopecks = 0;
+            let monthExcludedKopecks = 0;
             const evaluatedRows = [];
 
             monthRows.forEach(row => {
@@ -550,14 +584,14 @@
                     isFopActive: isFopEp
                 });
                 evaluatedRows.push(evalRes);
-                monthRaw += evalRes.rawAmount;
+                monthRawKopecks += evalRes.rawKopecks;
 
                 if (evalRes.isExcluded || (evalRes.badgeType === 'excluded')) {
-                    monthExcluded += evalRes.rawAmount;
+                    monthExcludedKopecks += evalRes.rawKopecks;
                 } else if (evalRes.badgeType === 'deduction') {
-                    monthAccounted += evalRes.accountedAmount; // віднімається
+                    monthAccountedKopecks += evalRes.accountedKopecks;
                 } else {
-                    monthAccounted += evalRes.accountedAmount;
+                    monthAccountedKopecks += evalRes.accountedKopecks;
                     if (evalRes.sourceName) {
                         uniqueSourcesSet.add(evalRes.sourceName);
                     }
@@ -566,55 +600,54 @@
 
             monthsResults.push({
                 monthIndex: mIndex,
-                rawSum: monthRaw,
-                accountedSum: monthAccounted,
-                excludedSum: monthExcluded,
+                rawSum: monthRawKopecks / 100,
+                accountedSum: Math.max(0, monthAccountedKopecks) / 100,
+                netAccountedKopecks: monthAccountedKopecks,
+                excludedSum: monthExcludedKopecks / 100,
                 rows: evaluatedRows
             });
 
-            totalRawSum += monthRaw;
-            totalExcludedSum += monthExcluded;
-            monthsAccountedSum += monthAccounted;
+            totalRawKopecks += monthRawKopecks;
+            totalExcludedKopecks += monthExcludedKopecks;
+            monthsAccountedKopecks += monthAccountedKopecks;
         });
 
-        let finalQuarterSum = 0;
-        let finalAverageSum = 0;
+        let finalQuarterKopecks = 0;
+        const pensionKopecks = parseMoneyToKopecks(state.pensionAmount);
 
-        // Перевірка спеціальних режимів
         if (state.isPensionFirst) {
-            // Вперше призначено пенсію (пп. 5 п. 3 Методики)
-            const pAmount = parseFloat(state.pensionAmount) || 0;
-            finalAverageSum = pAmount;
-            finalQuarterSum = pAmount * 3;
+            finalQuarterKopecks = pensionKopecks * 3;
             uniqueSourcesSet.clear();
             uniqueSourcesSet.add('пенсія');
         } else {
-            // Звичайний або ФОП режим
-            if (isFopEp) {
-                finalQuarterSum = monthsAccountedSum + fopStandard.quarterly;
-                finalAverageSum = finalQuarterSum / 3;
+            const fopQuarterKopecks = isFopEp ? Math.round(fopStandard.quarterly * 100) : 0;
+            finalQuarterKopecks = Math.max(0, monthsAccountedKopecks + fopQuarterKopecks);
+            if (isFopEp && fopStandard.source) {
                 uniqueSourcesSet.add(fopStandard.source);
-            } else {
-                finalQuarterSum = monthsAccountedSum;
-                finalAverageSum = finalQuarterSum / 3;
             }
         }
 
-        // Формування акуратного рядка джерел
+        const finalQuarterSum = finalQuarterKopecks / 100;
+        const finalAverageSum = finalQuarterKopecks / 300;
+
         let sourcesList = Array.from(uniqueSourcesSet).filter(Boolean);
         let sourcesString = sourcesList.join(', ');
 
         return {
             monthsResults,
-            totalRawSum,
-            totalExcludedSum,
-            monthsAccountedSum,
+            totalRawSum: totalRawKopecks / 100,
+            totalExcludedSum: totalExcludedKopecks / 100,
+            monthsAccountedSum: Math.max(0, monthsAccountedKopecks) / 100,
             finalQuarterSum,
+            finalQuarterKopecks,
             finalAverageSum,
             sourcesString,
             fopStandard,
             isPensionFirst: !!state.isPensionFirst,
-            pensionAmount: parseFloat(state.pensionAmount) || 0
+            pensionAmount: pensionKopecks / 100,
+            exceedsLimit: function (limitUah) {
+                return finalQuarterKopecks > Math.round(Number(limitUah || 0) * 300);
+            }
         };
     }
 
@@ -622,6 +655,7 @@
     window.IncomeCalculator = {
         INCOME_CODES,
         FOP_STANDARDS,
+        parseMoneyToKopecks,
         getCodeConfig,
         evaluateRow,
         calculateFullState

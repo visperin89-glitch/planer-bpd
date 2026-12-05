@@ -61,6 +61,7 @@
   });
 
   window.addEventListener('message', function (event) {
+    if (window.parent && window.parent !== window && event.source !== window.parent) return;
     if (window.location.protocol !== 'file:' && event.origin !== window.location.origin) return;
     if (!event.data || typeof event.data !== 'object') return;
     if (event.data.type === 'bpd:theme') {

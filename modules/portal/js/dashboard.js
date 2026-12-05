@@ -394,6 +394,7 @@
   });
 
   window.addEventListener('message', function (event) {
+    if (window.parent && window.parent !== window && event.source !== window.parent) return;
     if (window.location.protocol !== 'file:' && event.origin !== window.location.origin) return;
     if (!event.data || typeof event.data !== 'object') return;
     if (event.data.type === 'bpd:theme') {
@@ -1714,8 +1715,11 @@
   }
 
   function csvCell(val) {
-    const str = String(val == null ? '' : val);
-    if (/[;"\n\r]/.test(str)) {
+    let str = String(val == null ? '' : val);
+    if (typeof val !== 'number' && /^[=+\-@\t\r]/.test(str)) {
+      str = "'" + str;
+    }
+    if (/[;"\n\r]/.test(str) || str.charAt(0) === "'") {
       return '"' + str.replace(/"/g, '""') + '"';
     }
     return str;

@@ -167,16 +167,17 @@ async function notifyTelegramTaskOverdue(env, task) {
 async function recalculateOverdue(env, nowInfo) {
   const todayIso = typeof nowInfo === 'string' ? nowInfo : nowInfo.date;
   const nowTime = (typeof nowInfo === 'object' && nowInfo.time) ? nowInfo.time : '00:00';
-  const newlyOverdueRes = await env.DB.prepare(
-    "SELECT * FROM tasks WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
-  ).bind(todayIso, todayIso, nowTime).all();
-  const newlyOverdue = newlyOverdueRes.results || [];
 
-  await env.DB.batch([
-    env.DB.prepare("UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso, todayIso, nowTime),
-    env.DB.prepare("UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')").bind(todayIso, todayIso, nowTime)
+  const [tasksUpdRes] = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено') RETURNING *"
+    ).bind(todayIso, todayIso, nowTime),
+    env.DB.prepare(
+      "UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
+    ).bind(todayIso, todayIso, nowTime)
   ]);
 
+  const newlyOverdue = (tasksUpdRes && tasksUpdRes.results) || [];
   for (const t of newlyOverdue) {
     await notifyTelegramTaskOverdue(env, t);
   }
@@ -350,13 +351,32 @@ async function handleCallbackQuery(env, cq) {
   }
 
   const [kind, act, entityId] = parts;
-  const staff = chatId ? await env.DB.prepare('SELECT id, full_name FROM staff WHERE telegram_chat_id = ? LIMIT 1').bind(chatId).first() : null;
-  const actorId = staff?.id || '';
-  const actorName = staff?.full_name || 'Telegram';
+  const staff = chatId
+    ? await env.DB.prepare('SELECT id, full_name, role, bureau_id FROM staff WHERE telegram_chat_id = ? AND is_active = 1 LIMIT 1').bind(chatId).first()
+    : null;
+  if (!staff) {
+    await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Доступ заборонено: профіль не прив\'язано' });
+    return;
+  }
+
+  const actorId = staff.id;
+  const actorName = staff.full_name;
+  const isAdm = staff.role === 'ADMIN';
+  const isHead = staff.role === 'BUREAU_HEAD';
   let toast = 'Оновлено';
   let statusBadge = '';
 
   if (kind === 'tsk') {
+    const taskRow = await env.DB.prepare('SELECT id, assignee_id, author_id, bureau_id FROM tasks WHERE id = ? LIMIT 1').bind(entityId).first();
+    if (!taskRow) {
+      await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Завдання не знайдено' });
+      return;
+    }
+    const canAct = isAdm || (isHead && taskRow.bureau_id === staff.bureau_id) || taskRow.assignee_id === staff.id || taskRow.author_id === staff.id;
+    if (!canAct) {
+      await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Недостатньо прав для цієї дії' });
+      return;
+    }
     const newStatus = act === 'done' ? 'Виконано' : 'В роботі';
     const closedAt = act === 'done' ? kyivNow().iso : '';
     await env.DB.prepare('UPDATE tasks SET status = ?, closed_at = COALESCE(NULLIF(?, \'\'), closed_at) WHERE id = ?').bind(newStatus, closedAt, entityId).run();
@@ -364,17 +384,40 @@ async function handleCallbackQuery(env, cq) {
     toast = act === 'done' ? 'Завдання: Виконано' : 'Завдання прийнято: В роботі';
     statusBadge = `\n\n<i>Статус у планері оновлено: ${escTg(newStatus)}</i>`;
   } else if (kind === 'dir') {
+    const dirRow = await env.DB.prepare('SELECT id, assignee_id, bureau_id FROM directives WHERE id = ? LIMIT 1').bind(entityId).first();
+    if (!dirRow) {
+      await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Доручення не знайдено' });
+      return;
+    }
+    const canAct = isAdm || (isHead && dirRow.bureau_id === staff.bureau_id) || dirRow.assignee_id === staff.id;
+    if (!canAct) {
+      await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Недостатньо прав для цієї дії' });
+      return;
+    }
     const newStatus = act === 'done' ? 'Виконано' : 'В роботі';
     await env.DB.prepare('UPDATE directives SET status = ? WHERE id = ?').bind(newStatus, entityId).run();
     await logAudit(env, actorId, actorName, 'tg_status', 'Directives', entityId, `Telegram: статус доручення -> ${newStatus}`);
     toast = act === 'done' ? 'Доручення: Виконано' : 'Доручення прийнято: В роботі';
     statusBadge = `\n\n<i>Статус у планері оновлено: ${escTg(newStatus)}</i>`;
   } else if (kind === 'apt') {
+    const aptRow = await env.DB.prepare('SELECT id, staff_id, bureau_id FROM appointments WHERE id = ? LIMIT 1').bind(entityId).first();
+    if (!aptRow) {
+      await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Запис не знайдено' });
+      return;
+    }
+    const canAct = isAdm || aptRow.staff_id === staff.id || aptRow.bureau_id === staff.bureau_id;
+    if (!canAct) {
+      await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Недостатньо прав для цієї дії' });
+      return;
+    }
     const newStatus = act === 'done' ? 'Прийом відбувся' : "Клієнт не з'явився";
     await env.DB.prepare('UPDATE appointments SET status = ? WHERE id = ?').bind(newStatus, entityId).run();
     await logAudit(env, actorId, actorName, 'tg_status', 'Appointments', entityId, `Telegram: статус прийому -> ${newStatus}`);
     toast = `Прийом: ${newStatus}`;
     statusBadge = `\n\n<i>Відмітка збережена: ${escTg(newStatus)}</i>`;
+  } else {
+    await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Невідома дія' });
+    return;
   }
 
   await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: toast });
@@ -404,15 +447,31 @@ async function handleUpdate(env, update) {
   const cmd = text.split(/\s+/)[0].split('@')[0].toLowerCase();
   const nowInfo = kyivNow();
 
-  async function bindByEmail(emailArg) {
-    const email = String(emailArg || '').trim().toLowerCase();
-    const st = await env.DB.prepare('SELECT * FROM staff WHERE LOWER(email) = ? LIMIT 1').bind(email).first();
-    if (!st) {
-      await sendTelegram(env, chatId, `Працівника з email <code>${escTg(email)}</code> не знайдено у штатному розписі.`);
+  async function bindByCode(codeArg) {
+    const code = String(codeArg || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{6,10}$/.test(code)) {
+      await sendTelegram(env, chatId, 'Некоректний формат коду прив\'язки. Згенеруйте одноразовий код у Планері (розділ «Табель і Адміністрування» → Telegram) і надішліть <code>/start КОД</code>.');
       return;
     }
+    if (!env.PLANER_CACHE) {
+      await sendTelegram(env, chatId, 'Сервіс одноразових кодів тимчасово недоступний. Зверніться до адміністратора.');
+      return;
+    }
+    const kvKey = `tg_bind:${code}`;
+    const staffId = await env.PLANER_CACHE.get(kvKey);
+    if (!staffId) {
+      await sendTelegram(env, chatId, 'Код прив\'язки не знайдено або термін його дії (10 хв) минув. Згенеруйте новий код у Планері.');
+      return;
+    }
+    const st = await env.DB.prepare('SELECT * FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(staffId).first();
+    if (!st) {
+      await env.PLANER_CACHE.delete(kvKey);
+      await sendTelegram(env, chatId, 'Профіль працівника не знайдено або деактивовано.');
+      return;
+    }
+    await env.PLANER_CACHE.delete(kvKey);
     await env.DB.prepare('UPDATE staff SET telegram_chat_id = ? WHERE id = ?').bind(chatId, st.id).run();
-    await logAudit(env, st.id, st.full_name, 'tg_bind', 'Staff', st.id, `Прив'язано Telegram Chat ID ${chatId}`);
+    await logAudit(env, st.id, st.full_name, 'tg_bind', 'Staff', st.id, `Прив'язано Telegram Chat ID ${chatId} за одноразовим кодом`);
     await sendTelegram(
       env,
       chatId,
@@ -423,25 +482,25 @@ async function handleUpdate(env, update) {
   if (cmd === '/start') {
     const parts = text.split(/\s+/);
     if (parts.length > 1) {
-      await bindByEmail(parts[1]);
+      await bindByCode(parts[1]);
       return;
     }
     await sendTelegram(
       env,
       chatId,
-      `Вітаємо у боті <b>Одеського відділу БПД</b>!\nВаш Chat ID: <code>${chatId}</code>\nНадішліть свій службовий email (наприклад, <code>ihor.turovskyi@legalaid.od.ua</code>) або <code>/start ваш_email</code>.\nКоманди: /today, /week, /status`
+      `Вітаємо у боті <b>Одеського відділу БПД</b>!\nВаш Chat ID: <code>${chatId}</code>\nДля прив'язки профілю відкрийте Планер → «Табель і Адміністрування» → «Telegram» → натисніть «Код для бота» та надішліть <code>/start КОД</code>.\nКоманди: /today, /week, /status`
     );
     return;
   }
 
-  if (text.indexOf('@') !== -1 && text.indexOf(' ') === -1) {
-    await bindByEmail(text);
+  if (/^[A-Za-z0-9]{6,10}$/.test(text) && text.indexOf('/') === -1) {
+    await bindByCode(text);
     return;
   }
 
-  const user = await env.DB.prepare('SELECT * FROM staff WHERE telegram_chat_id = ? LIMIT 1').bind(chatId).first();
+  const user = await env.DB.prepare('SELECT * FROM staff WHERE telegram_chat_id = ? AND is_active = 1 LIMIT 1').bind(chatId).first();
   if (!user) {
-    await sendTelegram(env, chatId, `Ваш Chat ID (<code>${chatId}</code>) ще не прив'язано. Надішліть свій службовий email.`);
+    await sendTelegram(env, chatId, `Ваш Chat ID (<code>${chatId}</code>) ще не прив'язано. Отримайте одноразовий код у Планері (Адміністрування → Telegram → «Код для бота») і надішліть <code>/start КОД</code>.`);
     return;
   }
 
@@ -466,16 +525,29 @@ async function handleUpdate(env, update) {
     return;
   }
 
-  await sendTelegram(env, chatId, 'Доступні команди:\n• /today — план і клієнти на сьогодні\n• /week — план на 7 днів\n• /status — зведення по відділу\n• email — прив\'язка профілю');
+  await sendTelegram(env, chatId, 'Доступні команди:\n• /today — план і клієнти на сьогодні\n• /week — план на 7 днів\n• /status — зведення по відділу\n• /start КОД — прив\'язка профілю за одноразовим кодом');
 }
 
 async function runCronOnce(env, kvKey, fn) {
+  const lockKey = `${kvKey}:lock`;
   if (env.PLANER_CACHE) {
-    const seen = await env.PLANER_CACHE.get(kvKey);
-    if (seen) return;
-    await env.PLANER_CACHE.put(kvKey, '1', { expirationTtl: 86400 });
+    const [seen, running] = await Promise.all([
+      env.PLANER_CACHE.get(kvKey),
+      env.PLANER_CACHE.get(lockKey)
+    ]);
+    if (seen || running) return;
+    await env.PLANER_CACHE.put(lockKey, '1', { expirationTtl: 120 });
   }
-  await fn();
+  try {
+    await fn();
+    if (env.PLANER_CACHE) {
+      await env.PLANER_CACHE.put(kvKey, '1', { expirationTtl: 86400 });
+    }
+  } finally {
+    if (env.PLANER_CACHE) {
+      try { await env.PLANER_CACHE.delete(lockKey); } catch (ignore) {}
+    }
+  }
 }
 
 async function sendSundayNextWeekBriefings(env, todayStr) {
@@ -640,14 +712,17 @@ async function handleScheduled(env) {
   // 5. 21:00 — тихий щоденний автобекап D1 у Google Таблиці (без сповіщень у Telegram)
   if (nowInfo.hour === 21 && env.GAS_WEB_APP_URL) {
     await runCronOnce(env, `cron:backup:${todayStr}`, async () => {
-      const [bRes, sRes, tRes, dRes, aRes, avRes, logRes] = await env.DB.batch([
+      const [bRes, sRes, tRes, dRes, aRes, avRes, logRes, clRes, ccRes, n10Res] = await env.DB.batch([
         env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
         env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active FROM staff ORDER BY id'),
         env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC'),
         env.DB.prepare('SELECT * FROM directives ORDER BY created_at DESC'),
         env.DB.prepare('SELECT * FROM appointments ORDER BY visit_date, visit_time'),
         env.DB.prepare('SELECT * FROM availability ORDER BY date, staff_id'),
-        env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200')
+        env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200'),
+        env.DB.prepare('SELECT * FROM clients ORDER BY updated_at DESC, full_name ASC'),
+        env.DB.prepare('SELECT * FROM client_cases ORDER BY updated_at DESC, created_at DESC'),
+        env.DB.prepare("SELECT id, staff_id, bureau_id, client_pib, kias_number, updated_at, deleted_at, payload_json FROM nakaz10_cases WHERE deleted_at = '' ORDER BY updated_at DESC")
       ]);
       const data = {
         Bureaus: (bRes.results || []).map((r) => Object.assign({}, r, { is_active: Boolean(r.is_active) })),
@@ -657,7 +732,10 @@ async function handleScheduled(env) {
         Appointments: (aRes.results || []).map((r) => Object.assign({}, r, { is_repeat: Boolean(r.is_repeat) })),
         Availability: avRes.results || [],
         RecurringTemplates: [],
-        AuditLog: logRes.results || []
+        AuditLog: logRes.results || [],
+        Clients: clRes.results || [],
+        ClientCases: ccRes.results || [],
+        Nakaz10Cases: n10Res.results || []
       };
       const resp = await fetch(env.GAS_WEB_APP_URL, {
         method: 'POST',

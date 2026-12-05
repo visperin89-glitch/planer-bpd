@@ -3,3 +3,9 @@
 Thumbs.db
 *.tmp
 *.log
+__audit_temp__/
+stitch_workspace/
+stitch_workspace1/
+*.docx
+*.pdf
+!brnadbook-bpd/**/*.pdf

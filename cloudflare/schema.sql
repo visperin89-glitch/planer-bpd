@@ -114,8 +114,13 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(visit_date, bureau_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_deadline ON tasks(deadline, status);
-CREATE INDEX IF NOT EXISTS idx_availability_staff_date ON availability(staff_id, date);
-CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee_status ON tasks(assignee_id, status);
+CREATE INDEX IF NOT EXISTS idx_directives_deadline_status ON directives(deadline, status);
+CREATE INDEX IF NOT EXISTS idx_directives_assignee_status ON directives(assignee_id, status);
+CREATE INDEX IF NOT EXISTS idx_availability_date_staff ON availability(date, staff_id);
+CREATE INDEX IF NOT EXISTS idx_staff_email_lower ON staff(LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_staff_tg ON staff(telegram_chat_id);
+CREATE INDEX IF NOT EXISTS idx_staff_bureau_active ON staff(bureau_id, is_active);
 
 CREATE TABLE IF NOT EXISTS nakaz10_cases (
   id TEXT PRIMARY KEY,
@@ -124,6 +129,7 @@ CREATE TABLE IF NOT EXISTS nakaz10_cases (
   client_pib TEXT NOT NULL DEFAULT '',
   kias_number TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '',
+  deleted_at TEXT NOT NULL DEFAULT '',
   payload_json TEXT NOT NULL
 );
 
@@ -149,6 +155,7 @@ CREATE TABLE IF NOT EXISTS clients (
 
 CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(full_name);
 CREATE INDEX IF NOT EXISTS idx_clients_bureau ON clients(bureau_id, staff_id);
+CREATE INDEX IF NOT EXISTS idx_clients_updated ON clients(updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS client_cases (
   id TEXT PRIMARY KEY,
@@ -177,3 +184,4 @@ CREATE TABLE IF NOT EXISTS client_cases (
 
 CREATE INDEX IF NOT EXISTS idx_client_cases_client ON client_cases(client_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_client_cases_kias ON client_cases(kias_number);
+CREATE INDEX IF NOT EXISTS idx_client_cases_updated ON client_cases(updated_at DESC);

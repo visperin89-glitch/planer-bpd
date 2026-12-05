@@ -228,6 +228,7 @@
       var caseId = generateId('case');
       casesStore = {
         activeId: caseId,
+        deletedIds: {},
         items: [{
           id: caseId,
           updatedAt: new Date().toISOString(),
@@ -235,6 +236,9 @@
         }]
       };
     } else {
+      if (!casesStore.deletedIds || typeof casesStore.deletedIds !== 'object') {
+        casesStore.deletedIds = {};
+      }
       casesStore.items = casesStore.items.map(function (item) {
         return {
           id: (item && item.id) || generateId('case'),
@@ -349,6 +353,7 @@
   var cloudSaveTimer = null;
   var cloudStaffId = '';
   var cloudBureauId = '';
+  var handoffActiveId = '';
 
   function isCloudApiAvailable() {
     if (!global.location) return false;
@@ -388,7 +393,10 @@
             status.textContent = 'Збережено в хмарі о ' + hh + ':' + mm;
           }
         }
-      }).catch(function () {});
+      }).catch(function () {
+        var status = document.getElementById('saveStatus');
+        if (status) status.textContent = 'Збережено локально (офлайн)';
+      });
     }, 1200);
   }
 
@@ -669,11 +677,12 @@
   }
 
   function escapeHtml(str) {
-    return String(str || '')
+    return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   // =========================================================================
@@ -1023,13 +1032,17 @@
         }
         if (!global.confirm('Видалити цю справу зі списку в браузері' + (isCloudApiAvailable() && cloudStaffId ? ' та хмарі D1' : '') + '?')) return;
         state.casesStore.items = state.casesStore.items.filter(function (it) { return it.id !== item.id; });
+        if (!state.casesStore.deletedIds || typeof state.casesStore.deletedIds !== 'object') state.casesStore.deletedIds = {};
+        state.casesStore.deletedIds[item.id] = new Date().toISOString();
         if (isCloudApiAvailable() && cloudStaffId) {
           fetch('/api/nakaz10/cases', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'delete', staffId: cloudStaffId, id: item.id })
-          }).catch(function () {});
+          }).catch(function () {
+            showToast('Видалено локально (хмарна синхронізація при підключенні)', 'info');
+          });
         }
         if (isActive) {
           switchActiveCase(state.casesStore.items[0].id);
@@ -2054,6 +2067,7 @@
       syncBindingsToDom();
       if (typeof updateTitulPreview === 'function') updateTitulPreview();
       renderAllDynamicTables();
+      handoffActiveId = state.casesStore.activeId || '';
       saveStateNow();
       var sourceLabel = handoff.source === 'clients_db' ? 'Бази клієнтів' : 'Планера';
       showToast('Дані клієнта «' + handoff.clientName + '» перенесено з ' + sourceLabel, 'success');
@@ -2076,13 +2090,20 @@
       }).then(function (res) {
         if (!res || !res.ok || !Array.isArray(res.cases)) return;
         var map = {};
-        var serverIds = {};
+        var serverDeleted = (res.deletedIds && typeof res.deletedIds === 'object') ? res.deletedIds : {};
+        var localDeleted = (state.casesStore.deletedIds && typeof state.casesStore.deletedIds === 'object') ? state.casesStore.deletedIds : {};
+        var localDeletesToPush = [];
+
         res.cases.forEach(function (sc) {
           if (!sc || !sc.id) return;
-          serverIds[sc.id] = true;
+          var scUpdated = sc.updatedAt || new Date().toISOString();
+          if (localDeleted[sc.id] && localDeleted[sc.id] >= scUpdated) {
+            localDeletesToPush.push(sc.id);
+            return;
+          }
           map[sc.id] = {
             id: sc.id,
-            updatedAt: sc.updatedAt || new Date().toISOString(),
+            updatedAt: scUpdated,
             data: mergeDeep(createDefaultCase(), sc.data)
           };
         });
@@ -2090,11 +2111,15 @@
         var localOnlyToPush = [];
         state.casesStore.items.forEach(function (lc) {
           if (!lc || !lc.id) return;
+          var lcUpdated = lc.updatedAt || '';
+          if (serverDeleted[lc.id] && serverDeleted[lc.id] >= lcUpdated) {
+            return;
+          }
           var sc = map[lc.id];
           if (!sc) {
             map[lc.id] = lc;
             if (isNonBlankCaseItem(lc)) localOnlyToPush.push(lc);
-          } else if ((lc.updatedAt || '') > (sc.updatedAt || '')) {
+          } else if (lcUpdated > (sc.updatedAt || '')) {
             map[lc.id] = lc;
             if (isNonBlankCaseItem(lc)) localOnlyToPush.push(lc);
           }
@@ -2106,7 +2131,8 @@
         });
         if (mergedList.length > 0) {
           state.casesStore.items = mergedList;
-          var activeItem = mergedList.find(function (it) { return it.id === state.casesStore.activeId; }) || mergedList[0];
+          var preferredId = handoffActiveId || state.casesStore.activeId;
+          var activeItem = mergedList.find(function (it) { return it.id === preferredId; }) || mergedList[0];
           state.casesStore.activeId = activeItem.id;
           state.caseData = activeItem.data;
           recomputeCaseFlags();
@@ -2117,27 +2143,49 @@
         }
 
         if (localOnlyToPush.length > 0) {
-          fetch('/api/nakaz10/cases', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'syncBatch',
-              staffId: cloudStaffId,
-              bureauId: cloudBureauId,
-              cases: localOnlyToPush
-            })
-          }).catch(function () {});
+          for (var cIdx = 0; cIdx < localOnlyToPush.length; cIdx += 25) {
+            var chunk = localOnlyToPush.slice(cIdx, cIdx + 25);
+            fetch('/api/nakaz10/cases', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'syncBatch',
+                staffId: cloudStaffId,
+                bureauId: cloudBureauId,
+                cases: chunk
+              })
+            }).catch(function () {});
+          }
+        }
+
+        if (localDeletesToPush.length > 0) {
+          localDeletesToPush.forEach(function (delId) {
+            fetch('/api/nakaz10/cases', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'delete', staffId: cloudStaffId, id: delId })
+            }).catch(function () {});
+          });
         }
 
         var status = document.getElementById('saveStatus');
         if (status) status.textContent = 'Хмара D1 синхронізована';
-      }).catch(function () {});
+      }).catch(function () {
+        var status = document.getElementById('saveStatus');
+        if (status) status.textContent = 'Збережено локально (офлайн)';
+      });
     }
 
     try {
       var rawCtx = global.localStorage.getItem('bpd_active_context_v1');
-      if (rawCtx) syncPlanerProfile(JSON.parse(rawCtx));
+      if (rawCtx) {
+        var parsedCtx = JSON.parse(rawCtx);
+        if (parsedCtx && typeof parsedCtx === 'object' && !Array.isArray(parsedCtx)) {
+          syncPlanerProfile(parsedCtx);
+        }
+      }
     } catch (e) {}
 
     syncNakaz10CloudOnLoad();
@@ -2147,13 +2195,14 @@
       if (rawHandoff) {
         var parsedHandoff = JSON.parse(rawHandoff);
         global.sessionStorage.removeItem('bpd_handoff_client_v1');
-        if (parsedHandoff && (!parsedHandoff.ts || (Date.now() - parsedHandoff.ts) < 300000)) {
+        if (parsedHandoff && typeof parsedHandoff === 'object' && !Array.isArray(parsedHandoff) && (!parsedHandoff.ts || (Date.now() - parsedHandoff.ts) < 300000)) {
           applyPlanerClientHandoff(parsedHandoff);
         }
       }
     } catch (e) {}
 
     global.addEventListener('message', function (event) {
+      if (global.parent && global.parent !== global && event.source !== global.parent) return;
       if (global.location.protocol !== 'file:' && event.origin !== global.location.origin) return;
       if (!event.data || typeof event.data !== 'object') return;
       if (event.data.type === 'bpd:theme') {

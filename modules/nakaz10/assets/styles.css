@@ -1192,6 +1192,209 @@ html.dark .a4-sheet {
   height: 44px;
 }
 
+/* ==========================================================================
+   MULTI-PAGE A4 PREVIEW FOR DODATOK 1-4 (PROPORTIONAL SCALED SHEETS)
+   ========================================================================== */
+.doc-preview-pane {
+  position: sticky;
+  top: 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-preview-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.doc-preview-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+}
+
+.doc-preview-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.doc-page-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.doc-page-btn:hover:not(:disabled) {
+  background: var(--surface-container);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.doc-page-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.doc-page-indicator {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.doc-preview-viewport {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  max-height: calc(100vh - 268px);
+  min-height: 460px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--surface-container);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  scroll-behavior: smooth;
+}
+
+html.dark .doc-preview-viewport {
+  background: #0b1120;
+  border-color: #1e293b;
+}
+
+.a4-page-slot {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+  border-radius: 4px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+html.dark .a4-page-slot {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+  border-color: #334155;
+}
+
+.a4-page-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 794px;
+  height: 1123px;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #000000;
+  font-family: "Times New Roman", "Tinos", Georgia, serif;
+  transform-origin: top left;
+  overflow: hidden;
+}
+
+.a4-page-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.92);
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.docx-p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+  color: #000000;
+}
+
+.docx-tab-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.docx-cb {
+  display: inline-block;
+  font-family: "Segoe UI Symbol", "DejaVu Sans", "Times New Roman", serif;
+  font-size: 1.05em;
+  line-height: 1;
+  margin: 0 1px;
+  color: #000000;
+}
+
+.docx-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 4px 0;
+}
+
+.docx-tbl-bordered td {
+  border: 1px solid #000000;
+  padding: 3px 5px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.docx-tbl-plain td {
+  border: none;
+  padding: 2px 4px;
+  vertical-align: top;
+}
+
+.doc-preview-modal .modal-dialog {
+  max-width: 900px;
+  width: min(94vw, 900px);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-preview-modal-viewport {
+  flex: 1;
+  min-height: 360px;
+  max-height: calc(92vh - 110px);
+}
+
 /* Signature Preview (Paper Card in Zvit) */
 .signature-preview {
   margin-top: 16px;
@@ -1692,9 +1895,12 @@ html.dark .btn-mini:hover {
     display: grid;
   }
   .titul-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .titul-form-col,
   .titul-preview-pane {
+    min-width: 0;
+    max-width: 100%;
     position: static;
   }
   .titul-layout:not(.is-preview-mode) .titul-preview-pane {
@@ -1702,6 +1908,10 @@ html.dark .btn-mini:hover {
   }
   .titul-layout.is-preview-mode .titul-form-col {
     display: none;
+  }
+  .doc-preview-viewport {
+    max-height: 74vh;
+    min-height: 360px;
   }
 }
 

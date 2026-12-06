@@ -1738,19 +1738,12 @@
     return map;
   }
 
-  async function generateDocx(docId, caseData, profileData) {
+  function buildFilledDocument(docId, caseData, profileData) {
     var safeCase = caseData || {};
     var safeProfile = profileData || {};
 
-    if (docId === 'titul') {
-      return generateTitulDocx(safeCase, safeProfile);
-    }
-
     if (!global.DOCX_TEMPLATES || !global.DOCX_TEMPLATES[docId]) {
       throw new Error('Шаблон "' + docId + '" не знайдено у window.DOCX_TEMPLATES.');
-    }
-    if (!global.ZipWriter) {
-      throw new Error('Модуль ZipWriter не завантажений.');
     }
 
     var templateEntries = global.DOCX_TEMPLATES[docId];
@@ -1759,7 +1752,6 @@
       throw new Error('У шаблоні "' + docId + '" відсутній word/document.xml.');
     }
 
-    var staticMapPromise = getPreparedStaticMap(docId, templateEntries);
     var doc = parseXml(docXmlStr);
 
     if (docId === 'dodatok1') {
@@ -1774,7 +1766,28 @@
       throw new Error('Невідомий ідентифікатор документа: ' + docId);
     }
 
-    var updatedDocXml = serializeDocXml(doc);
+    return {
+      doc: doc,
+      stylesXml: templateEntries['word/styles.xml'] || ''
+    };
+  }
+
+  async function generateDocx(docId, caseData, profileData) {
+    var safeCase = caseData || {};
+    var safeProfile = profileData || {};
+
+    if (docId === 'titul') {
+      return generateTitulDocx(safeCase, safeProfile);
+    }
+
+    if (!global.ZipWriter) {
+      throw new Error('Модуль ZipWriter не завантажений.');
+    }
+
+    var built = buildFilledDocument(docId, safeCase, safeProfile);
+    var templateEntries = global.DOCX_TEMPLATES[docId];
+    var staticMapPromise = getPreparedStaticMap(docId, templateEntries);
+    var updatedDocXml = serializeDocXml(built.doc);
     var staticMap = await staticMapPromise;
     var zipEntries = [];
     var keys = Object.keys(templateEntries);
@@ -1826,6 +1839,7 @@
   }
 
   global.DocxEngine = {
+    buildFilledDocument: buildFilledDocument,
     generateDocx: generateDocx,
     generateBatchZip: generateBatchZip,
     formatDateDot: formatDateDot,

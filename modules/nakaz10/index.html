@@ -474,6 +474,13 @@
 
     <!-- TAB 3: ДОДАТОК 1 (ПРОТОКОЛ) -->
     <section id="tab-dodatok1" class="tab-panel">
+      <div class="titul-mobile-switch doc-mobile-switch" data-preview-switch="dodatok1" role="tablist" aria-label="Режим перегляду Протоколу">
+        <button type="button" class="titul-switch-btn is-active" data-preview-view="form">Заповнення</button>
+        <button type="button" class="titul-switch-btn" data-preview-view="preview">Макет А4</button>
+      </div>
+
+      <div class="titul-layout doc-split-layout" id="layout_dodatok1" data-preview-layout="dodatok1">
+        <div class="titul-form-col doc-form-col">
       <div class="card">
         <h2 class="card-title">1. Параметри конфіденційної зустрічі (Протокол)</h2>
         <div class="grid-2">
@@ -679,6 +686,25 @@
           Автоматично підставити прізвище та ініціали клієнта і працівника у блок підписів (залишивши місце для підпису)
         </label>
       </div>
+        </div>
+
+        <aside class="titul-preview-pane doc-preview-pane">
+          <div class="doc-preview-toolbar">
+            <span class="doc-preview-title">Попередній перегляд (А4)</span>
+            <div class="doc-preview-controls">
+              <button type="button" class="doc-page-btn" data-page-prev="dodatok1" title="Попередня сторінка" aria-label="Попередня сторінка">▲</button>
+              <span class="doc-page-indicator" id="pageIndicator_dodatok1">Стор. 1 / 1</span>
+              <button type="button" class="doc-page-btn" data-page-next="dodatok1" title="Наступна сторінка" aria-label="Наступна сторінка">▼</button>
+              <button type="button" class="doc-page-btn doc-expand-btn" data-preview-expand="dodatok1" title="Розгорнути на весь екран" aria-label="Розгорнути на весь екран">⤢</button>
+            </div>
+          </div>
+          <div id="previewViewport_dodatok1" class="doc-preview-viewport" data-preview-viewport="dodatok1" tabindex="0" aria-label="Попередній перегляд сторінок Протоколу"></div>
+          <button type="button" class="btn btn-primary titul-download-btn" data-download-doc="dodatok1">
+            <svg class="ic"><use href="#ic-file-text"/></svg>
+            Завантажити Протокол (.docx)
+          </button>
+        </aside>
+      </div>
     </section>
 
     <!-- TAB 4: ДОДАТОК 2 (АКТ) -->
@@ -687,6 +713,14 @@
         <svg class="ic ic-lg"><use href="#ic-info"/></svg>
         <div>П.І.Б. працівника, Наказ про уповноваження та П.І.Б. клієнта підтягуються автоматично зі спільної картки справи та профілю.</div>
       </div>
+
+      <div class="titul-mobile-switch doc-mobile-switch" data-preview-switch="dodatok2" role="tablist" aria-label="Режим перегляду Акта">
+        <button type="button" class="titul-switch-btn is-active" data-preview-view="form">Заповнення</button>
+        <button type="button" class="titul-switch-btn" data-preview-view="preview">Макет А4</button>
+      </div>
+
+      <div class="titul-layout doc-split-layout" id="layout_dodatok2" data-preview-layout="dodatok2">
+        <div class="titul-form-col doc-form-col">
 
       <div class="card">
         <h2 class="card-title">Реквізити Акта приймання-передавання</h2>
@@ -727,6 +761,25 @@
         </div>
         <div id="list_p2_docs" class="dynamic-table"></div>
       </div>
+        </div>
+
+        <aside class="titul-preview-pane doc-preview-pane">
+          <div class="doc-preview-toolbar">
+            <span class="doc-preview-title">Попередній перегляд (А4)</span>
+            <div class="doc-preview-controls">
+              <button type="button" class="doc-page-btn" data-page-prev="dodatok2" title="Попередня сторінка" aria-label="Попередня сторінка">▲</button>
+              <span class="doc-page-indicator" id="pageIndicator_dodatok2">Стор. 1 / 1</span>
+              <button type="button" class="doc-page-btn" data-page-next="dodatok2" title="Наступна сторінка" aria-label="Наступна сторінка">▼</button>
+              <button type="button" class="doc-page-btn doc-expand-btn" data-preview-expand="dodatok2" title="Розгорнути на весь екран" aria-label="Розгорнути на весь екран">⤢</button>
+            </div>
+          </div>
+          <div id="previewViewport_dodatok2" class="doc-preview-viewport" data-preview-viewport="dodatok2" tabindex="0" aria-label="Попередній перегляд сторінок Акта"></div>
+          <button type="button" class="btn btn-primary titul-download-btn" data-download-doc="dodatok2">
+            <svg class="ic"><use href="#ic-file-text"/></svg>
+            Завантажити Акт (.docx)
+          </button>
+        </aside>
+      </div>
     </section>
 
     <!-- TAB 5: ДОДАТОК 3 (АНКЕТА) -->
@@ -735,6 +788,14 @@
         <svg class="ic ic-lg"><use href="#ic-info"/></svg>
         <div>Якщо формуєте Анкету для друку і заповнення клієнтом від руки, залиште оцінки необраними — у документі залишаться порожні квадратики ☐.</div>
       </div>
+
+      <div class="titul-mobile-switch doc-mobile-switch" data-preview-switch="dodatok3" role="tablist" aria-label="Режим перегляду Анкети">
+        <button type="button" class="titul-switch-btn is-active" data-preview-view="form">Заповнення</button>
+        <button type="button" class="titul-switch-btn" data-preview-view="preview">Макет А4</button>
+      </div>
+
+      <div class="titul-layout doc-split-layout" id="layout_dodatok3" data-preview-layout="dodatok3">
+        <div class="titul-form-col doc-form-col">
 
       <div class="card">
         <div class="field">
@@ -801,10 +862,36 @@
           <textarea id="p3_comments" rows="3" data-bind="case.dodatok3.comments" placeholder="Коментарі клієнта..."></textarea>
         </div>
       </div>
+        </div>
+
+        <aside class="titul-preview-pane doc-preview-pane">
+          <div class="doc-preview-toolbar">
+            <span class="doc-preview-title">Попередній перегляд (А4)</span>
+            <div class="doc-preview-controls">
+              <button type="button" class="doc-page-btn" data-page-prev="dodatok3" title="Попередня сторінка" aria-label="Попередня сторінка">▲</button>
+              <span class="doc-page-indicator" id="pageIndicator_dodatok3">Стор. 1 / 1</span>
+              <button type="button" class="doc-page-btn" data-page-next="dodatok3" title="Наступна сторінка" aria-label="Наступна сторінка">▼</button>
+              <button type="button" class="doc-page-btn doc-expand-btn" data-preview-expand="dodatok3" title="Розгорнути на весь екран" aria-label="Розгорнути на весь екран">⤢</button>
+            </div>
+          </div>
+          <div id="previewViewport_dodatok3" class="doc-preview-viewport" data-preview-viewport="dodatok3" tabindex="0" aria-label="Попередній перегляд сторінок Анкети"></div>
+          <button type="button" class="btn btn-primary titul-download-btn" data-download-doc="dodatok3">
+            <svg class="ic"><use href="#ic-file-text"/></svg>
+            Завантажити Анкету (.docx)
+          </button>
+        </aside>
+      </div>
     </section>
 
     <!-- TAB 6: ДОДАТОК 4 (ЗВІТ) -->
     <section id="tab-dodatok4" class="tab-panel">
+      <div class="titul-mobile-switch doc-mobile-switch" data-preview-switch="dodatok4" role="tablist" aria-label="Режим перегляду Звіту">
+        <button type="button" class="titul-switch-btn is-active" data-preview-view="form">Заповнення</button>
+        <button type="button" class="titul-switch-btn" data-preview-view="preview">Макет А4</button>
+      </div>
+
+      <div class="titul-layout doc-split-layout" id="layout_dodatok4" data-preview-layout="dodatok4">
+        <div class="titul-form-col doc-form-col">
       <div class="card">
         <h2 class="card-title">1. Загальна інформація та параметри провадження</h2>
         <div class="grid-3">
@@ -980,6 +1067,25 @@
           </div>
           <div id="zvitSignaturePreview" class="signature-preview-body"></div>
         </div>
+      </div>
+        </div>
+
+        <aside class="titul-preview-pane doc-preview-pane">
+          <div class="doc-preview-toolbar">
+            <span class="doc-preview-title">Попередній перегляд (А4)</span>
+            <div class="doc-preview-controls">
+              <button type="button" class="doc-page-btn" data-page-prev="dodatok4" title="Попередня сторінка" aria-label="Попередня сторінка">▲</button>
+              <span class="doc-page-indicator" id="pageIndicator_dodatok4">Стор. 1 / 1</span>
+              <button type="button" class="doc-page-btn" data-page-next="dodatok4" title="Наступна сторінка" aria-label="Наступна сторінка">▼</button>
+              <button type="button" class="doc-page-btn doc-expand-btn" data-preview-expand="dodatok4" title="Розгорнути на весь екран" aria-label="Розгорнути на весь екран">⤢</button>
+            </div>
+          </div>
+          <div id="previewViewport_dodatok4" class="doc-preview-viewport" data-preview-viewport="dodatok4" tabindex="0" aria-label="Попередній перегляд сторінок Звіту"></div>
+          <button type="button" class="btn btn-primary titul-download-btn" data-download-doc="dodatok4">
+            <svg class="ic"><use href="#ic-file-text"/></svg>
+            Завантажити Звіт (.docx)
+          </button>
+        </aside>
       </div>
     </section>
 
@@ -1196,11 +1302,37 @@
     </div>
   </div>
 
+  <!-- Модальне вікно: Попередній перегляд документа на весь екран -->
+  <div id="docPreviewModal" class="modal-backdrop doc-preview-modal" hidden role="dialog" aria-modal="true" aria-labelledby="docPreviewModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <div class="card-icon"><svg class="ic"><use href="#ic-file-text"/></svg></div>
+          <div>
+            <h2 id="docPreviewModalTitle">Попередній перегляд (А4)</h2>
+            <p id="docPreviewModalSub" class="modal-header-sub">Сторінковий перегляд документа</p>
+          </div>
+        </div>
+        <div class="doc-preview-controls">
+          <button type="button" class="doc-page-btn" id="btnModalPagePrev" title="Попередня сторінка" aria-label="Попередня сторінка">▲</button>
+          <span class="doc-page-indicator" id="modalPageIndicator">Стор. 1 / 1</span>
+          <button type="button" class="doc-page-btn" id="btnModalPageNext" title="Наступна сторінка" aria-label="Наступна сторінка">▼</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnModalDownloadDocx">Завантажити .docx</button>
+          <button type="button" class="modal-close" id="btnDocPreviewClose" aria-label="Закрити">
+            <svg class="ic"><use href="#ic-x"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="docPreviewModalViewport" class="doc-preview-viewport doc-preview-modal-viewport" tabindex="0" aria-label="Повноекранний перегляд сторінок А4"></div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script defer src="assets/templates.js"></script>
   <script defer src="assets/zip.js"></script>
   <script defer src="assets/docx-engine.js"></script>
+  <script defer src="assets/doc-preview.js"></script>
   <script defer src="assets/app.js"></script>
 </body>
 </html>

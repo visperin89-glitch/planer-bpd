@@ -496,6 +496,77 @@
     updateWorkingDaysHint();
     updateTitulPreview();
     updateAnketaCardsState();
+    scheduleDocPreviewUpdate(true);
+  }
+
+  var PREVIEW_DOC_IDS = ['dodatok1', 'dodatok2', 'dodatok3', 'dodatok4'];
+  var PREVIEW_DOC_LABELS = {
+    dodatok1: 'Додаток 1: Протокол узгодження (А4)',
+    dodatok2: 'Додаток 2: Акт приймання-передавання (А4)',
+    dodatok3: 'Додаток 3: Анкета зворотного зв’язку (А4)',
+    dodatok4: 'Додаток 4: Звіт про надання БВПД (А4)'
+  };
+  var dirtyPreviews = { dodatok1: true, dodatok2: true, dodatok3: true, dodatok4: true };
+  var previewTimer = null;
+  var activeModalPreviewDocId = '';
+
+  function updatePageIndicatorUi(docId, currentPage, pageCount) {
+    var total = Math.max(1, pageCount || 1);
+    var cur = Math.max(1, Math.min(total, currentPage || 1));
+    var ind = document.getElementById('pageIndicator_' + docId);
+    if (ind) ind.textContent = 'Стор. ' + cur + ' / ' + total;
+    var prevBtn = document.querySelector('[data-page-prev="' + docId + '"]');
+    var nextBtn = document.querySelector('[data-page-next="' + docId + '"]');
+    if (prevBtn) prevBtn.disabled = cur <= 1 || total <= 1;
+    if (nextBtn) nextBtn.disabled = cur >= total || total <= 1;
+  }
+
+  function updateModalPageIndicatorUi(currentPage, pageCount) {
+    var total = Math.max(1, pageCount || 1);
+    var cur = Math.max(1, Math.min(total, currentPage || 1));
+    var ind = document.getElementById('modalPageIndicator');
+    if (ind) ind.textContent = 'Стор. ' + cur + ' / ' + total;
+    var prevBtn = document.getElementById('btnModalPagePrev');
+    var nextBtn = document.getElementById('btnModalPageNext');
+    if (prevBtn) prevBtn.disabled = cur <= 1 || total <= 1;
+    if (nextBtn) nextBtn.disabled = cur >= total || total <= 1;
+  }
+
+  function renderDocPreview(docId) {
+    if (PREVIEW_DOC_IDS.indexOf(docId) === -1 || !global.DocPreview) return;
+    var viewport = document.getElementById('previewViewport_' + docId);
+    if (viewport) {
+      var res = global.DocPreview.render(docId, viewport, state.caseData, state.profile);
+      updatePageIndicatorUi(docId, res.currentPage, res.pageCount);
+      dirtyPreviews[docId] = false;
+    }
+    if (activeModalPreviewDocId === docId) {
+      var modalVp = document.getElementById('docPreviewModalViewport');
+      if (modalVp) {
+        var mRes = global.DocPreview.render(docId, modalVp, state.caseData, state.profile);
+        updateModalPageIndicatorUi(mRes.currentPage, mRes.pageCount);
+      }
+    }
+  }
+
+  function scheduleDocPreviewUpdate(immediate) {
+    PREVIEW_DOC_IDS.forEach(function (id) {
+      dirtyPreviews[id] = true;
+    });
+    var targetId = PREVIEW_DOC_IDS.indexOf(activeTabId) !== -1
+      ? activeTabId
+      : (activeModalPreviewDocId || '');
+    if (!targetId) return;
+
+    if (immediate) {
+      clearTimeout(previewTimer);
+      renderDocPreview(targetId);
+    } else {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(function () {
+        renderDocPreview(targetId);
+      }, 120);
+    }
   }
 
   function updateAnketaCardsState() {
@@ -800,6 +871,7 @@
             cb.addEventListener('change', function () {
               row[k] = cb.checked;
               scheduleSave();
+              scheduleDocPreviewUpdate(true);
             });
             chLbl.appendChild(cb);
             chLbl.appendChild(document.createTextNode(kIdx === 0 ? 'працівник' : 'клієнт'));
@@ -814,6 +886,7 @@
           inp.addEventListener(col.type === 'date' ? 'change' : 'input', function () {
             row[col.key] = inp.value;
             scheduleSave();
+            scheduleDocPreviewUpdate(col.type === 'date');
           });
           cell.appendChild(inp);
         }
@@ -829,6 +902,7 @@
         rows.splice(idx, 1);
         renderTableByKey(tableKey);
         scheduleSave();
+        scheduleDocPreviewUpdate(true);
       });
       rowEl.appendChild(delBtn);
 
@@ -1171,6 +1245,20 @@
         activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
       }
     }
+    if (PREVIEW_DOC_IDS.indexOf(tabName) !== -1) {
+      global.requestAnimationFrame(function () {
+        if (dirtyPreviews[tabName]) {
+          renderDocPreview(tabName);
+        } else if (global.DocPreview) {
+          var vp = document.getElementById('previewViewport_' + tabName);
+          if (vp) {
+            global.DocPreview.rescale(vp);
+            var total = vp.querySelectorAll('.a4-page-slot').length || 1;
+            updatePageIndicatorUi(tabName, global.DocPreview.getCurrentPage(vp), total);
+          }
+        }
+      });
+    }
     notifyParentNakaz10State(activeTabId);
   }
 
@@ -1278,6 +1366,160 @@
           setDrawerOpen(false);
           if (menu) menu.hidden = true;
         }
+      });
+    }
+  }
+
+  function setupDocPreviews() {
+    // Мобільний перемикач Заповнення | Макет А4 для Додатків 1-4
+    var switchers = document.querySelectorAll('[data-preview-switch]');
+    for (var s = 0; s < switchers.length; s++) {
+      (function (sw) {
+        var docId = sw.getAttribute('data-preview-switch');
+        var btns = sw.querySelectorAll('[data-preview-view]');
+        var layout = document.getElementById('layout_' + docId);
+        for (var b = 0; b < btns.length; b++) {
+          btns[b].addEventListener('click', function () {
+            var mode = this.getAttribute('data-preview-view');
+            for (var k = 0; k < btns.length; k++) {
+              btns[k].classList.toggle('is-active', btns[k] === this);
+            }
+            if (layout) {
+              layout.classList.toggle('is-preview-mode', mode === 'preview');
+            }
+            if (mode === 'preview') {
+              global.requestAnimationFrame(function () {
+                if (dirtyPreviews[docId]) {
+                  renderDocPreview(docId);
+                } else if (global.DocPreview) {
+                  var vp = document.getElementById('previewViewport_' + docId);
+                  if (vp) {
+                    global.DocPreview.rescale(vp);
+                    var total = vp.querySelectorAll('.a4-page-slot').length || 1;
+                    updatePageIndicatorUi(docId, global.DocPreview.getCurrentPage(vp), total);
+                  }
+                }
+              });
+            }
+          });
+        }
+      })(switchers[s]);
+    }
+
+    // Посторінкове прокручування та синхронізація індикатора сторінок
+    PREVIEW_DOC_IDS.forEach(function (docId) {
+      var vp = document.getElementById('previewViewport_' + docId);
+      if (vp) {
+        var scrollRaf = 0;
+        vp.addEventListener('scroll', function () {
+          if (scrollRaf) return;
+          scrollRaf = global.requestAnimationFrame(function () {
+            scrollRaf = 0;
+            if (!global.DocPreview) return;
+            var total = vp.querySelectorAll('.a4-page-slot').length || 1;
+            updatePageIndicatorUi(docId, global.DocPreview.getCurrentPage(vp), total);
+          });
+        });
+      }
+
+      var prevBtn = document.querySelector('[data-page-prev="' + docId + '"]');
+      var nextBtn = document.querySelector('[data-page-next="' + docId + '"]');
+      if (prevBtn && vp) {
+        prevBtn.addEventListener('click', function () {
+          if (!global.DocPreview) return;
+          var cur = global.DocPreview.getCurrentPage(vp);
+          var dest = global.DocPreview.scrollToPage(vp, cur - 1);
+          var total = vp.querySelectorAll('.a4-page-slot').length || 1;
+          updatePageIndicatorUi(docId, dest, total);
+        });
+      }
+      if (nextBtn && vp) {
+        nextBtn.addEventListener('click', function () {
+          if (!global.DocPreview) return;
+          var cur = global.DocPreview.getCurrentPage(vp);
+          var dest = global.DocPreview.scrollToPage(vp, cur + 1);
+          var total = vp.querySelectorAll('.a4-page-slot').length || 1;
+          updatePageIndicatorUi(docId, dest, total);
+        });
+      }
+    });
+
+    // Повноекранне модальне вікно попереднього перегляду
+    var modal = document.getElementById('docPreviewModal');
+    var modalVp = document.getElementById('docPreviewModalViewport');
+    var modalTitle = document.getElementById('docPreviewModalTitle');
+    var modalClose = document.getElementById('btnDocPreviewClose');
+    var modalPrev = document.getElementById('btnModalPagePrev');
+    var modalNext = document.getElementById('btnModalPageNext');
+    var modalDl = document.getElementById('btnModalDownloadDocx');
+
+    function closeModal() {
+      if (modal) modal.hidden = true;
+      activeModalPreviewDocId = '';
+    }
+
+    var expandBtns = document.querySelectorAll('[data-preview-expand]');
+    for (var eb = 0; eb < expandBtns.length; eb++) {
+      expandBtns[eb].addEventListener('click', function () {
+        var docId = this.getAttribute('data-preview-expand');
+        if (!modal || !modalVp || !global.DocPreview) return;
+        activeModalPreviewDocId = docId;
+        if (modalTitle) {
+          modalTitle.textContent = PREVIEW_DOC_LABELS[docId] || 'Попередній перегляд (А4)';
+        }
+        modal.hidden = false;
+        global.requestAnimationFrame(function () {
+          var res = global.DocPreview.render(docId, modalVp, state.caseData, state.profile);
+          modalVp.scrollTop = 0;
+          updateModalPageIndicatorUi(1, res.pageCount);
+        });
+      });
+    }
+
+    if (modalVp) {
+      var mScrollRaf = 0;
+      modalVp.addEventListener('scroll', function () {
+        if (mScrollRaf) return;
+        mScrollRaf = global.requestAnimationFrame(function () {
+          mScrollRaf = 0;
+          if (!global.DocPreview) return;
+          var total = modalVp.querySelectorAll('.a4-page-slot').length || 1;
+          updateModalPageIndicatorUi(global.DocPreview.getCurrentPage(modalVp), total);
+        });
+      });
+    }
+
+    if (modalPrev && modalVp) {
+      modalPrev.addEventListener('click', function () {
+        if (!global.DocPreview) return;
+        var cur = global.DocPreview.getCurrentPage(modalVp);
+        var dest = global.DocPreview.scrollToPage(modalVp, cur - 1);
+        var total = modalVp.querySelectorAll('.a4-page-slot').length || 1;
+        updateModalPageIndicatorUi(dest, total);
+      });
+    }
+    if (modalNext && modalVp) {
+      modalNext.addEventListener('click', function () {
+        if (!global.DocPreview) return;
+        var cur = global.DocPreview.getCurrentPage(modalVp);
+        var dest = global.DocPreview.scrollToPage(modalVp, cur + 1);
+        var total = modalVp.querySelectorAll('.a4-page-slot').length || 1;
+        updateModalPageIndicatorUi(dest, total);
+      });
+    }
+    if (modalDl) {
+      modalDl.addEventListener('click', function () {
+        if (!activeModalPreviewDocId) return;
+        var drawerBtn = document.querySelector('.doc-selector-drawer [data-download-doc="' + activeModalPreviewDocId + '"]');
+        if (drawerBtn) drawerBtn.click();
+      });
+    }
+    if (modalClose) {
+      modalClose.addEventListener('click', closeModal);
+    }
+    if (modal) {
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeModal();
       });
     }
   }
@@ -1390,6 +1632,7 @@
             updateAnketaCardsState();
           }
           scheduleSave();
+          scheduleDocPreviewUpdate(evt === 'change');
         });
       })(els[i]);
     }
@@ -1427,6 +1670,7 @@
         updateWorkingDaysHint();
         updateTitulPreview();
         scheduleSave();
+        scheduleDocPreviewUpdate(true);
       });
     }
 
@@ -1453,6 +1697,7 @@
         flashChip(this);
         updateTitulPreview();
         scheduleSave();
+        scheduleDocPreviewUpdate(true);
       });
     }
 
@@ -1476,6 +1721,7 @@
           renderTableByKey('providedDocs');
           flashChip(this);
           scheduleSave();
+          scheduleDocPreviewUpdate(true);
         } else if (kind === 'p2Doc') {
           var pages = this.getAttribute('data-doc-pages') || '';
           var notes = this.getAttribute('data-doc-notes') || '';
@@ -1493,6 +1739,7 @@
           renderTableByKey('p2Docs');
           flashChip(this);
           scheduleSave();
+          scheduleDocPreviewUpdate(true);
         }
       });
     }
@@ -1517,6 +1764,7 @@
         renderTableByKey('nextActions');
         flashChip(this);
         scheduleSave();
+        scheduleDocPreviewUpdate(true);
       });
     }
   }
@@ -1600,6 +1848,7 @@
       state.caseData.dodatok2.docs = existing.length > 0 ? existing : [{ name: '', pages: '', notes: '' }];
       renderTableByKey('p2Docs');
       scheduleSave();
+      scheduleDocPreviewUpdate(true);
       showToast(added > 0 ? ('Перенесено документів: ' + added) : 'Усі документи вже є в Акті.', 'success');
     });
 
@@ -1741,6 +1990,11 @@
       if (e.key === 'Escape') {
         closeCasesModal();
         closeValidationModal();
+        var pm = document.getElementById('docPreviewModal');
+        if (pm && !pm.hidden) {
+          pm.hidden = true;
+          activeModalPreviewDocId = '';
+        }
       }
     });
 
@@ -1909,6 +2163,7 @@
     setupTheme();
     setupTabs();
     setupMobileControls();
+    setupDocPreviews();
     setupBindings();
     setupSnippetsAndToday();
     setupButtons();

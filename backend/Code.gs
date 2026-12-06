@@ -7,7 +7,7 @@
 
 var SHEET_SCHEMAS = {
   Bureaus: ['id', 'name', 'short_name', 'address', 'mail_address', 'phone', 'shelter_address', 'is_active', 'inactive_from_date', 'inactive_to_date', 'inactive_time_from', 'inactive_time_to', 'inactive_reason'],
-  Staff: ['id', 'full_name', 'position', 'short_position', 'bureau_id', 'email', 'phone', 'role', 'telegram_chat_id', 'is_active'],
+  Staff: ['id', 'full_name', 'position', 'short_position', 'bureau_id', 'email', 'phone', 'role', 'telegram_chat_id', 'is_active', 'acting_head_mode', 'acting_head_from', 'acting_head_to'],
   Tasks: ['id', 'created_at', 'author_id', 'bureau_id', 'assignee_id', 'title', 'description', 'priority', 'deadline', 'deadline_time', 'status', 'report_text', 'closed_at', 'overdue_notified'],
   Directives: ['id', 'created_at', 'initiator', 'askod_ref', 'summary', 'bureau_id', 'assignee_id', 'intermediate_date', 'deadline', 'deadline_time', 'status', 'result_text'],
   Appointments: ['id', 'ticket_number', 'bureau_id', 'staff_id', 'visit_date', 'visit_time', 'duration_min', 'client_name', 'client_phone', 'internal_note', 'is_repeat', 'status', 'created_by', 'reminded_30m'],
@@ -62,17 +62,17 @@ function setupDatabase() {
   var staffSheet = ss.getSheetByName('Staff');
   if (staffSheet.getLastRow() <= 1) {
     var initialStaff = [
-      ['S01', 'Туровський Ігор Сергійович', 'Начальник Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги', 'Начальник Одеського відділу', 'DEPT', 'ihor.turovskyi@legalaid.od.ua', '(048) 726-14-45', 'ADMIN', '', true],
-      ['S02', 'Пучкова Інна Василівна', 'Заступник начальника Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги', 'Заст. начальника відділу', 'DEPT', 'inna.puchkova@legalaid.od.ua', '(048) 726-14-45', 'ADMIN', '', true],
-      ['S03', 'Кононенко Марина Олександрівна', 'Юрист', 'Юрист', 'B1', 'maryna.kononenko@legalaid.od.ua', '(048) 763-05-75', 'USER', '', true],
-      ['S04', 'Антоновська Богдана Вячеславівна', 'Юрист', 'Юрист', 'B3', 'bohdana.antonovska@legalaid.od.ua', '(048) 758-05-13', 'USER', '', true],
-      ['S05', 'Пихтін Максим Олегович', 'Начальник бюро', 'Начальник бюро', 'B4', 'maksym.pykhtin@legalaid.od.ua', '(048) 726-14-45', 'BUREAU_HEAD', '', true],
-      ['S06', 'Кривопиша Анастасія Олександрівна', 'Юрист', 'Юрист', 'B4', 'anastasiia.kryvopysha@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
-      ['S07', 'Гой Ірина Михайлівна', 'Юрист', 'Юрист', 'B4', 'iryna.hoi@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
-      ['S08', 'Віюк Валерія Юріївна', 'Помічник юриста', 'Помічник юриста', 'B4', 'valeriia.viiuk@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
-      ['S09', 'Кіцнак Катерина Миколаївна', 'Помічник юриста', 'Помічник юриста', 'B4', 'kateryna.kitsnak@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true],
-      ['S10', 'Олефір Вікторія Миколаївна', 'Юрист', 'Юрист', 'BIL', 'viktoriia.olefir@legalaid.od.ua', '(04852) 2-12-22', 'USER', '', true],
-      ['S11', 'Мацуєва Ірина Леонідівна', 'Помічник юриста', 'Помічник юриста', 'DOB', 'iryna.matsuieva@legalaid.od.ua', '(04855) 9-16-16', 'USER', '', true]
+      ['S01', 'Туровський Ігор Сергійович', 'Начальник Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги', 'Начальник Одеського відділу', 'DEPT', 'ihor.turovskyi@legalaid.od.ua', '(048) 726-14-45', 'ADMIN', '', true, '', '', ''],
+      ['S02', 'Пучкова Інна Василівна', 'Заступник начальника Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги', 'Заст. начальника відділу', 'DEPT', 'inna.puchkova@legalaid.od.ua', '(048) 726-14-45', 'ADMIN', '', true, '', '', ''],
+      ['S03', 'Кононенко Марина Олександрівна', 'Юрист', 'Юрист', 'B1', 'maryna.kononenko@legalaid.od.ua', '(048) 763-05-75', 'USER', '', true, '', '', ''],
+      ['S04', 'Антоновська Богдана Вячеславівна', 'Юрист', 'Юрист', 'B3', 'bohdana.antonovska@legalaid.od.ua', '(048) 758-05-13', 'USER', '', true, '', '', ''],
+      ['S05', 'Пихтін Максим Олегович', 'Начальник бюро', 'Начальник бюро', 'B4', 'maksym.pykhtin@legalaid.od.ua', '(048) 726-14-45', 'BUREAU_HEAD', '', true, '', '', ''],
+      ['S06', 'Кривопиша Анастасія Олександрівна', 'Юрист', 'Юрист', 'B4', 'anastasiia.kryvopysha@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true, '', '', ''],
+      ['S07', 'Гой Ірина Михайлівна', 'Юрист', 'Юрист', 'B4', 'iryna.hoi@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true, '', '', ''],
+      ['S08', 'Віюк Валерія Юріївна', 'Помічник юриста', 'Помічник юриста', 'B4', 'valeriia.viiuk@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true, '', '', ''],
+      ['S09', 'Кіцнак Катерина Миколаївна', 'Помічник юриста', 'Помічник юриста', 'B4', 'kateryna.kitsnak@legalaid.od.ua', '(048) 726-14-45', 'USER', '', true, '', '', ''],
+      ['S10', 'Олефір Вікторія Миколаївна', 'Юрист', 'Юрист', 'BIL', 'viktoriia.olefir@legalaid.od.ua', '(04852) 2-12-22', 'USER', '', true, '', '', ''],
+      ['S11', 'Мацуєва Ірина Леонідівна', 'Помічник юриста', 'Помічник юриста', 'DOB', 'iryna.matsuieva@legalaid.od.ua', '(04855) 9-16-16', 'USER', '', true, '', '', '']
     ];
     staffSheet.getRange(2, 1, initialStaff.length, SHEET_SCHEMAS.Staff.length).setValues(initialStaff);
   }

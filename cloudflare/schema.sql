@@ -27,7 +27,10 @@ CREATE TABLE IF NOT EXISTS staff (
   role TEXT NOT NULL DEFAULT 'USER',
   telegram_chat_id TEXT NOT NULL DEFAULT '',
   pin_code TEXT NOT NULL DEFAULT '1111',
-  is_active INTEGER NOT NULL DEFAULT 1
+  is_active INTEGER NOT NULL DEFAULT 1,
+  acting_head_mode TEXT NOT NULL DEFAULT '',
+  acting_head_from TEXT NOT NULL DEFAULT '',
+  acting_head_to TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS tasks (

@@ -438,7 +438,9 @@
 
     return {
       Bureaus: INITIAL_BUREAUS.map(function (b) { return Object.assign({}, b); }),
-      Staff: INITIAL_STAFF.map(function (s) { return Object.assign({}, s); }),
+      Staff: INITIAL_STAFF.map(function (s) {
+        return Object.assign({ acting_head_mode: '', acting_head_from: '', acting_head_to: '' }, s);
+      }),
       Tasks: [
         {
           id: 'TSK-101',

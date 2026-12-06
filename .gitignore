@@ -6,6 +6,7 @@ Thumbs.db
 __audit_temp__/
 stitch_workspace/
 stitch_workspace1/
+stitch_main/
 *.docx
 *.pdf
 !brnadbook-bpd/**/*.pdf

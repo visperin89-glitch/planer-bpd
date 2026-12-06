@@ -26,6 +26,20 @@ function escTg(str) {
   return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function isActingHeadActive(st, todayIso) {
+  if (!st || !st.acting_head_mode) return false;
+  if (st.acting_head_mode === 'permanent') return true;
+  if (st.acting_head_mode === 'term') {
+    const d = todayIso || kyivNow().date;
+    return Boolean(st.acting_head_from && st.acting_head_to && d >= st.acting_head_from && d <= st.acting_head_to);
+  }
+  return false;
+}
+
+function hasAdminPowers(st, todayIso) {
+  return Boolean(st && (st.role === 'ADMIN' || isActingHeadActive(st, todayIso)));
+}
+
 function kyivNow() {
   const now = new Date();
   const dParts = new Intl.DateTimeFormat('en-CA', {
@@ -352,7 +366,7 @@ async function handleCallbackQuery(env, cq) {
 
   const [kind, act, entityId] = parts;
   const staff = chatId
-    ? await env.DB.prepare('SELECT id, full_name, role, bureau_id FROM staff WHERE telegram_chat_id = ? AND is_active = 1 LIMIT 1').bind(chatId).first()
+    ? await env.DB.prepare('SELECT id, full_name, role, bureau_id, acting_head_mode, acting_head_from, acting_head_to FROM staff WHERE telegram_chat_id = ? AND is_active = 1 LIMIT 1').bind(chatId).first()
     : null;
   if (!staff) {
     await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Доступ заборонено: профіль не прив\'язано' });
@@ -361,7 +375,7 @@ async function handleCallbackQuery(env, cq) {
 
   const actorId = staff.id;
   const actorName = staff.full_name;
-  const isAdm = staff.role === 'ADMIN';
+  const isAdm = hasAdminPowers(staff, kyivNow().date);
   const isHead = staff.role === 'BUREAU_HEAD';
   let toast = 'Оновлено';
   let statusBadge = '';
@@ -516,7 +530,7 @@ async function handleUpdate(env, update) {
   }
 
   if (cmd === '/status') {
-    if (user.role !== 'ADMIN' && user.role !== 'BUREAU_HEAD') {
+    if (!hasAdminPowers(user, nowInfo.date) && user.role !== 'BUREAU_HEAD') {
       await sendTelegram(env, chatId, 'Команда /status доступна керівництву відділу та начальникам бюро.');
       return;
     }
@@ -624,7 +638,7 @@ async function sendSundayNextWeekBriefings(env, todayStr) {
   adminLines.push('', `<b>Всього по відділу:</b> завдань ${tasks.length}, доручень ${dirs.length}, записів клієнтів ${appts.length}.`);
   const adminSummary = adminLines.join('\n');
 
-  for (const adm of activeStaff.filter((x) => x.role === 'ADMIN' && x.telegram_chat_id)) {
+  for (const adm of activeStaff.filter((x) => hasAdminPowers(x, todayStr) && x.telegram_chat_id)) {
     await sendTelegram(env, adm.telegram_chat_id, adminSummary);
   }
 }
@@ -674,7 +688,7 @@ async function handleScheduled(env) {
       }
       const period = nowInfo.hour < 12 ? 'РАНКОВИЙ' : (nowInfo.hour < 15 ? 'ДЕННИЙ' : 'ПІСЛЯОБІДНІЙ');
       const adminText = await buildAdminSummaryText(env, nowInfo, `ЗВЕДЕНИЙ ${period}`);
-      for (const adm of activeStaff.filter((s) => s.role === 'ADMIN' && s.telegram_chat_id)) {
+      for (const adm of activeStaff.filter((s) => hasAdminPowers(s, todayStr) && s.telegram_chat_id)) {
         await sendTelegram(env, adm.telegram_chat_id, adminText);
       }
     });
@@ -714,7 +728,7 @@ async function handleScheduled(env) {
     await runCronOnce(env, `cron:backup:${todayStr}`, async () => {
       const [bRes, sRes, tRes, dRes, aRes, avRes, logRes, clRes, ccRes, n10Res] = await env.DB.batch([
         env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
-        env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active FROM staff ORDER BY id'),
+        env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active, acting_head_mode, acting_head_from, acting_head_to FROM staff ORDER BY id'),
         env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC'),
         env.DB.prepare('SELECT * FROM directives ORDER BY created_at DESC'),
         env.DB.prepare('SELECT * FROM appointments ORDER BY visit_date, visit_time'),

@@ -183,8 +183,22 @@ function generateTelegramCodeString() {
   return code;
 }
 
+function isActingHeadActive(st, todayIso) {
+  if (!st || !st.acting_head_mode) return false;
+  if (st.acting_head_mode === 'permanent') return true;
+  if (st.acting_head_mode === 'term') {
+    const d = todayIso || kyivNow().date;
+    return Boolean(st.acting_head_from && st.acting_head_to && d >= st.acting_head_from && d <= st.acting_head_to);
+  }
+  return false;
+}
+
+function hasAdminPowers(st, todayIso) {
+  return Boolean(st && (st.role === 'ADMIN' || isActingHeadActive(st, todayIso)));
+}
+
 function isActorAdmin(actor) {
-  return Boolean(actor && actor.staff && actor.staff.role === 'ADMIN');
+  return Boolean(actor && actor.staff && hasAdminPowers(actor.staff, kyivNow().date));
 }
 
 function isActorHead(actor) {
@@ -272,6 +286,9 @@ function mapBureauRow(r) {
 }
 
 function mapStaffRow(r) {
+  const mode = String(r.acting_head_mode || '');
+  const dFrom = String(r.acting_head_from || '');
+  const dTo = String(r.acting_head_to || '');
   return {
     id: r.id,
     full_name: r.full_name,
@@ -282,7 +299,11 @@ function mapStaffRow(r) {
     phone: r.phone || '',
     role: r.role || 'USER',
     telegram_chat_id: r.telegram_chat_id || '',
-    is_active: Boolean(r.is_active)
+    is_active: Boolean(r.is_active),
+    acting_head_mode: mode,
+    acting_head_from: dFrom,
+    acting_head_to: dTo,
+    is_acting_head: isActingHeadActive({ acting_head_mode: mode, acting_head_from: dFrom, acting_head_to: dTo }, kyivNow().date)
   };
 }
 
@@ -326,10 +347,12 @@ async function resolveAccessActor(request, env) {
     if (st) {
       const mapped = mapStaffRow(st);
       const stEmail = String(mapped.email || '').trim().toLowerCase();
+      const today = kyivNow().date;
       return {
         email: stEmail || accessEmail,
         staff: mapped,
-        role: mapped.role || 'USER',
+        role: hasAdminPowers(mapped, today) ? 'ADMIN' : (mapped.role || 'USER'),
+        isActingHead: isActingHeadActive(mapped, today),
         isOwner: (accessEmail && accessEmail === ownerEmail) || (stEmail && stEmail === ownerEmail),
         authMethod: 'pin_cookie'
       };
@@ -342,10 +365,12 @@ async function resolveAccessActor(request, env) {
       st = await env.DB.prepare("SELECT * FROM staff WHERE id = 'S01' AND is_active = 1 LIMIT 1").first();
     }
     const mapped = st ? mapStaffRow(st) : null;
+    const today = kyivNow().date;
     return {
       email: accessEmail,
       staff: mapped,
-      role: mapped ? (mapped.role || 'USER') : '',
+      role: mapped ? (hasAdminPowers(mapped, today) ? 'ADMIN' : (mapped.role || 'USER')) : '',
+      isActingHead: mapped ? isActingHeadActive(mapped, today) : false,
       isOwner: accessEmail === ownerEmail,
       authMethod: 'cf_access'
     };
@@ -407,7 +432,7 @@ async function recalculateOverdueInD1(env, ctx) {
 async function readAllData(env) {
   const [bRes, sRes, tRes, dRes, aRes, avRes, logRes, clRes, ccRes] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
-    env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active FROM staff ORDER BY id'),
+    env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active, acting_head_mode, acting_head_from, acting_head_to FROM staff ORDER BY id'),
     env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM directives ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM appointments ORDER BY visit_date, visit_time'),
@@ -659,7 +684,7 @@ function filterDataByActor(data, actor) {
   const me = actor && actor.staff ? actor.staff : null;
   if (!me) return null;
   const role = me.role || 'USER';
-  const isAdm = role === 'ADMIN';
+  const isAdm = hasAdminPowers(me, kyivNow().date);
   const isHead = role === 'BUREAU_HEAD';
 
   const staffFiltered = (data.Staff || []).map((s) => {
@@ -706,9 +731,10 @@ async function handleApiGet(request, url, env, ctx) {
   }
 
   if (action === 'loginDirectory') {
+    const today = kyivNow().date;
     const [bRes, sRes] = await env.DB.batch([
       env.DB.prepare('SELECT id, name, short_name, is_active FROM bureaus ORDER BY rowid'),
-      env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, role, is_active FROM staff WHERE is_active = 1 ORDER BY id')
+      env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, role, is_active, acting_head_mode, acting_head_from, acting_head_to FROM staff WHERE is_active = 1 ORDER BY id')
     ]);
     return jsonResponse({
       ok: true,
@@ -727,7 +753,11 @@ async function handleApiGet(request, url, env, ctx) {
           short_position: s.short_position || s.position || '',
           bureau_id: s.bureau_id || 'DEPT',
           role: s.role || 'USER',
-          is_active: Boolean(s.is_active)
+          is_active: Boolean(s.is_active),
+          acting_head_mode: s.acting_head_mode || '',
+          acting_head_from: s.acting_head_from || '',
+          acting_head_to: s.acting_head_to || '',
+          is_acting_head: isActingHeadActive(s, today)
         }))
       }
     });
@@ -759,6 +789,7 @@ async function handleApiGet(request, url, env, ctx) {
       email: actor.email || '',
       staffId: actor.staff ? actor.staff.id : '',
       role: actor.role || 'USER',
+      isActingHead: Boolean(actor.isActingHead),
       isOwner: Boolean(actor.isOwner),
       authMethod: actor.authMethod || 'none'
     },
@@ -883,6 +914,39 @@ async function handleApiPost(request, env, ctx) {
     await env.DB.prepare('UPDATE staff SET pin_code = ? WHERE id = ?').bind(defaultHash, st.id).run();
     await logAudit(env, actor, 'reset_pin', 'Staff', st.id, `Скинуто PIN на 1111 для ${st.full_name}`);
     return jsonResponse({ ok: true });
+  }
+
+  if (action === 'setActingHead') {
+    if (!isAdm) {
+      return jsonResponse({ ok: false, error: 'Призначення В.о. начальника відділу доступне лише керівнику' }, 403);
+    }
+    const targetStaffId = String(body.staffId || '').trim();
+    const st = await env.DB.prepare('SELECT * FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(targetStaffId).first();
+    if (!st) return jsonResponse({ ok: false, error: 'Працівника не знайдено або деактивовано' }, 404);
+    const mode = String(body.mode || '').trim();
+    if (mode !== '' && mode !== 'term' && mode !== 'permanent') {
+      return jsonResponse({ ok: false, error: 'Некоректний режим В.о.' }, 400);
+    }
+    let dateFrom = '';
+    let dateTo = '';
+    if (mode === 'term') {
+      dateFrom = String(body.date_from || '').trim();
+      dateTo = String(body.date_to || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) || !/^\d{4}-\d{2}-\d{2}$/.test(dateTo) || dateFrom > dateTo) {
+        return jsonResponse({ ok: false, error: 'Вкажіть коректний період (дата початку має бути не пізніше дати завершення)' }, 400);
+      }
+    }
+    await env.DB.prepare(
+      'UPDATE staff SET acting_head_mode = ?, acting_head_from = ?, acting_head_to = ? WHERE id = ?'
+    ).bind(mode, dateFrom, dateTo, st.id).run();
+    const updated = await env.DB.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(st.id).first();
+    const summaryText = mode === 'permanent'
+      ? `Призначено постійним В.о. начальника відділу: ${st.full_name}`
+      : (mode === 'term'
+          ? `Призначено В.о. начальника відділу на строк ${dateFrom} – ${dateTo}: ${st.full_name}`
+          : `Знято повноваження В.о. начальника відділу: ${st.full_name}`);
+    await logAudit(env, actor, 'set_acting_head', 'Staff', st.id, summaryText);
+    return jsonResponse({ ok: true, staff: mapStaffRow(updated || st) });
   }
 
   if (action === 'backupToSheets') {
@@ -1037,37 +1101,54 @@ async function handleApiPost(request, env, ctx) {
       if (!isAdm) {
         return jsonResponse({ ok: false, error: 'Управління штатом доступне лише адміністратору' }, 403);
       }
-      const existing = await env.DB.prepare('SELECT pin_code FROM staff WHERE id = ?').bind(record.id).first();
+      const existing = await env.DB.prepare('SELECT pin_code, acting_head_mode, acting_head_from, acting_head_to FROM staff WHERE id = ?').bind(record.id).first();
       const pinCode = (record.reset_pin || !existing) ? (await hashPin('1111')) : (existing.pin_code || (await hashPin('1111')));
+      const ahMode = record.acting_head_mode !== undefined ? String(record.acting_head_mode || '') : (existing ? (existing.acting_head_mode || '') : '');
+      const ahFrom = ahMode === 'term' ? (record.acting_head_from !== undefined ? String(record.acting_head_from || '') : (existing ? (existing.acting_head_from || '') : '')) : '';
+      const ahTo = ahMode === 'term' ? (record.acting_head_to !== undefined ? String(record.acting_head_to || '') : (existing ? (existing.acting_head_to || '') : '')) : '';
       await env.DB.prepare(
-        `INSERT INTO staff (id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, pin_code, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO staff (id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, pin_code, is_active, acting_head_mode, acting_head_from, acting_head_to)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            full_name=excluded.full_name, position=excluded.position, short_position=excluded.short_position,
            bureau_id=excluded.bureau_id, email=excluded.email, phone=excluded.phone, role=excluded.role,
-           telegram_chat_id=excluded.telegram_chat_id, pin_code=excluded.pin_code, is_active=excluded.is_active`
+           telegram_chat_id=excluded.telegram_chat_id, pin_code=excluded.pin_code, is_active=excluded.is_active,
+           acting_head_mode=excluded.acting_head_mode, acting_head_from=excluded.acting_head_from, acting_head_to=excluded.acting_head_to`
       ).bind(
         record.id, record.full_name || '', record.position || '', record.short_position || record.position || '',
         record.bureau_id || 'DEPT', record.email || '', record.phone || '', record.role || 'USER',
-        String(record.telegram_chat_id || ''), pinCode, toBoolInt(record.is_active, 1)
+        String(record.telegram_chat_id || ''), pinCode, toBoolInt(record.is_active, 1),
+        ahMode, ahFrom, ahTo
       ).run();
       await logAudit(env, actor, action, 'Staff', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} працівника ${record.full_name}`);
-      return jsonResponse({ ok: true, record });
+      return jsonResponse({ ok: true, record: Object.assign({}, record, { acting_head_mode: ahMode, acting_head_from: ahFrom, acting_head_to: ahTo }) });
     }
 
     if (sheet === 'Tasks') {
       const prevTask = await env.DB.prepare('SELECT * FROM tasks WHERE id = ?').bind(record.id).first();
       if (action === 'create' || !prevTask) {
-        if (!isAdm && !(isHead && record.bureau_id === me.bureau_id)) {
-          return jsonResponse({ ok: false, error: 'Недостатньо прав для створення завдання' }, 403);
+        const isSelfCreate = record.assignee_id === me.id && (!record.bureau_id || record.bureau_id === me.bureau_id);
+        if (!isAdm && !(isHead && record.bureau_id === me.bureau_id) && !isSelfCreate) {
+          return jsonResponse({ ok: false, error: 'Недостатньо прав для створення завдання іншому працівнику' }, 403);
+        }
+        if (!isAdm && !isHead) {
+          record.author_id = me.id;
+          record.assignee_id = me.id;
+          record.bureau_id = me.bureau_id;
         }
       } else {
         const canFullEdit = isAdm || (isHead && prevTask.bureau_id === me.bureau_id);
+        const canSelfEdit = prevTask.author_id === me.id && prevTask.assignee_id === me.id;
         const canReport = prevTask.assignee_id === me.id || prevTask.author_id === me.id;
         if (!canFullEdit && !canReport) {
           return jsonResponse({ ok: false, error: 'Недостатньо прав для редагування цього завдання' }, 403);
         }
-        if (!canFullEdit) {
+        if (!canFullEdit && canSelfEdit) {
+          record.created_at = prevTask.created_at;
+          record.author_id = prevTask.author_id;
+          record.bureau_id = prevTask.bureau_id;
+          record.assignee_id = prevTask.assignee_id;
+        } else if (!canFullEdit) {
           record.created_at = prevTask.created_at;
           record.author_id = prevTask.author_id;
           record.bureau_id = prevTask.bureau_id;
@@ -1315,7 +1396,7 @@ async function handleApiPost(request, env, ctx) {
     let allowed = isAdm;
     if (!allowed) {
       if (sheet === 'Tasks') {
-        allowed = isHead && existing.bureau_id === me.bureau_id;
+        allowed = (isHead && existing.bureau_id === me.bureau_id) || (existing.author_id === me.id && existing.assignee_id === me.id);
       } else if (sheet === 'Availability') {
         const avSt = await env.DB.prepare('SELECT bureau_id FROM staff WHERE id = ? LIMIT 1').bind(existing.staff_id || '').first();
         allowed = isHead && avSt && avSt.bureau_id === me.bureau_id;

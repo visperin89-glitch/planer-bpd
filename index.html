@@ -112,6 +112,7 @@
           },
           fontSize: {
             'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+            'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
             'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
             'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
             'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
@@ -123,7 +124,8 @@
             'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
             'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
             'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
-            'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }]
+            'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+            'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }]
           },
           transitionDuration: {
             'state-change': '100ms',
@@ -228,7 +230,12 @@
         </div>
 
         <!-- Головне меню -->
-        <nav aria-label="Головна навігація" class="flex flex-col gap-gutter-xs">
+        <nav aria-label="Головна навігація" class="p-gutter-sm flex flex-col gap-gutter-xs">
+          <button type="button" data-nav-view="home" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">home</span>
+            <span class="sidebar-label truncate">Головна</span>
+          </button>
+
           <button type="button" data-nav-view="dashboard" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">dashboard</span>
             <span class="sidebar-label truncate">Огляд відділу</span>
@@ -345,7 +352,7 @@
             <img src="./brnadbook-bpd/main_logo/svg/white.svg" alt="БПД" class="bpd-logo-dark md:hidden h-8 w-auto shrink-0">
             <div class="min-w-0">
               <div class="flex items-center gap-gutter-sm flex-wrap">
-                <h1 id="header-title" class="font-headline text-title-lg md:text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">Огляд відділу</h1>
+                <h1 id="header-title" class="font-headline text-title-lg md:text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">Головна</h1>
                 <span id="sync-status-badge" class="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   <span class="w-2 h-2 rounded-full bg-light-warning dark:bg-dark-warning"></span>
                   <span>Локальний режим</span>
@@ -395,9 +402,9 @@
 
   <!-- Фіксоване 5-кнопкове нижнє навігаційне меню для телефонів -->
   <nav id="mobile-bottom-nav" aria-label="Нижня навігація" class="hidden md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface dark:bg-dark-surface border-t border-light-outline dark:border-dark-outline grid grid-cols-5 py-gutter-xs">
-    <button type="button" data-nav-view="dashboard" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs">
-      <span class="material-symbols-outlined text-[20px]">dashboard</span>
-      <span class="font-label text-label-sm">Огляд</span>
+    <button type="button" data-nav-view="home" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs">
+      <span class="material-symbols-outlined text-[20px]">home</span>
+      <span class="font-label text-label-sm">Головна</span>
     </button>
     <button type="button" data-nav-view="appointments" class="mobile-nav-item flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs">
       <span class="material-symbols-outlined text-[20px]">calendar_month</span>
@@ -429,6 +436,10 @@
           <span class="material-symbols-outlined text-[18px]">close</span>
         </button>
       </div>
+      <button type="button" data-nav-view="dashboard" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">dashboard</span>
+        <span>Огляд відділу</span>
+      </button>
       <button type="button" data-nav-view="clients" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
         <span class="material-symbols-outlined text-[20px]">contacts</span>
         <span>База клієнтів</span>

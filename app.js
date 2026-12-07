@@ -9101,9 +9101,10 @@
         }
       } else if (event.data.type === 'bpd:bvpd-save-client' && event.data.payload) {
         var bp = event.data.payload;
+        var isAutoBvpd = Boolean(event.data.auto);
         var bName = String(bp.full_name || bp.clientName || '').trim();
         if (!bName) {
-          showToast('Введіть ПІБ заявника у формі БВПД перед збереженням', 'warning');
+          if (!isAutoBvpd) showToast('Введіть ПІБ заявника у формі БВПД перед збереженням', 'warning');
           return;
         }
         if (!state.db.Clients) state.db.Clients = [];
@@ -9111,24 +9112,31 @@
         var dups = findDuplicateClients({ full_name: bName, phone: bp.phone || '', rnokpp: bp.rnokpp || '' }, '');
         if (dups.length) {
           var targetCl = dups[0].client;
-          var updatedCl = Object.assign({}, targetCl, {
-            full_name: bName || targetCl.full_name,
+          var mergedFields = {
+            full_name: bName || targetCl.full_name || '',
             phone: bp.phone || targetCl.phone || '',
             email: bp.email || targetCl.email || '',
             address: bp.address || targetCl.address || '',
             passport_info: bp.passport_info || targetCl.passport_info || '',
             rnokpp: bp.rnokpp || targetCl.rnokpp || '',
             category: normalizeClientCategory(bp.category) || targetCl.category || '',
-            notes: targetCl.notes || bp.notes || '',
-            updated_at: nowBvpdIso
+            notes: targetCl.notes || bp.notes || ''
+          };
+          var hasFieldChanges = Object.keys(mergedFields).some(function (k) {
+            return String(mergedFields[k] || '') !== String(targetCl[k] || '');
           });
+          if (isAutoBvpd && !hasFieldChanges) {
+            state.filters.selectedClientId = targetCl.id;
+            return;
+          }
+          var updatedCl = Object.assign({}, targetCl, mergedFields, { updated_at: nowBvpdIso });
           var tIdx = state.db.Clients.findIndex(function (c) { return c.id === targetCl.id; });
           if (tIdx !== -1) state.db.Clients[tIdx] = updatedCl;
           state.filters.selectedClientId = updatedCl.id;
           saveDbToCache();
           syncMutationToCloud('update', 'Clients', { record: updatedCl });
           updateNavBadges();
-          showToast('Оновлено існуючу картку клієнта «' + updatedCl.full_name + '» (' + dups[0].reasons.join(', ') + ')', 'safe');
+          showToast((isAutoBvpd ? 'Автооновлено' : 'Оновлено') + ' картку клієнта «' + updatedCl.full_name + '» у Базі клієнтів (' + dups[0].reasons.join(', ') + ')', 'safe');
         } else {
           var newCl = {
             id: genId('CLN'),
@@ -9152,7 +9160,7 @@
           saveDbToCache();
           syncMutationToCloud('create', 'Clients', { record: newCl });
           updateNavBadges();
-          showToast('Клієнта «' + newCl.full_name + '» збережено в Базі клієнтів', 'safe');
+          showToast((isAutoBvpd ? 'Автозбережено клієнта' : 'Клієнта') + ' «' + newCl.full_name + '» у Базі клієнтів', 'safe');
         }
       } else if (event.data.type === 'bpd:nakaz10-sync-case' && event.data.payload) {
         var np = event.data.payload;

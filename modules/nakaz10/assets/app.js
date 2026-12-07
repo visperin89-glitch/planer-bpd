@@ -44,6 +44,8 @@
 
   function createDefaultCase() {
     return {
+      planerClientId: '',
+      planerCaseId: '',
       clientPib: '',
       kiasNumber: '',
       orderDate: '',
@@ -423,6 +425,9 @@
     if (!skipCloud) {
       var activeCase = state.casesStore.items.find(function (it) { return it.id === state.casesStore.activeId; });
       if (activeCase) scheduleCloudUpsert(activeCase);
+      if (typeof global.__postNakaz10SyncToPlaner === 'function') {
+        global.__postNakaz10SyncToPlaner(false);
+      }
     }
   }
 
@@ -882,6 +887,7 @@
           var inp = document.createElement('input');
           inp.type = col.type || 'text';
           inp.value = row[col.key] || '';
+          if (col.key === 'authority') inp.setAttribute('list', 'bpdDirectoryOrgsList');
           if (col.placeholder) inp.placeholder = col.placeholder;
           inp.addEventListener(col.type === 'date' ? 'change' : 'input', function () {
             row[col.key] = inp.value;
@@ -2277,6 +2283,8 @@
         }
       }
 
+      state.caseData.planerClientId = String(handoff.clientId || state.caseData.planerClientId || '');
+      state.caseData.planerCaseId = String(handoff.caseId || state.caseData.planerCaseId || '');
       state.caseData.clientPib = handoff.clientName;
       if (handoff.clientPhone) state.caseData.clientPhone = handoff.clientPhone;
       if (handoff.clientEmail) state.caseData.clientEmail = handoff.clientEmail;
@@ -2433,12 +2441,103 @@
       });
     }
 
+    function updateDirectoryOrgsDatalist(orgs) {
+      var dl = document.getElementById('bpdDirectoryOrgsList');
+      if (!dl || !Array.isArray(orgs)) return;
+      dl.innerHTML = '';
+      orgs.forEach(function (o) {
+        if (!o || !o.name) return;
+        var opt = document.createElement('option');
+        opt.value = o.name;
+        var labelParts = [o.short_name && o.short_name !== o.name ? o.short_name : '', o.address || '', o.edrpou ? ('ЄДРПОУ ' + o.edrpou) : ''].filter(Boolean);
+        if (labelParts.length) opt.label = labelParts.join(' · ');
+        dl.appendChild(opt);
+      });
+    }
+
+    function isoToUaDateStr(iso) {
+      var s = String(iso || '').trim();
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      return m ? (m[3] + '.' + m[2] + '.' + m[1]) : s;
+    }
+
+    function buildPlanerCaseSyncPayload() {
+      var c = state.caseData || {};
+      var d1 = c.dodatok1 || {};
+      var d2 = c.dodatok2 || {};
+      var d3 = c.dodatok3 || {};
+      var d4 = c.dodatok4 || {};
+      var hasPrepDocs = Array.isArray(d4.preparedDocs) && d4.preparedDocs.some(function (r) { return r && String(r.name || '').trim(); });
+      var hasActDocs = Array.isArray(d2.docs) && d2.docs.some(function (r) { return r && String(r.name || '').trim(); });
+      var firstMeet = String(d4.firstMeetingDate || c.meetingDate || '').trim();
+
+      return {
+        planerClientId: c.planerClientId || '',
+        planerCaseId: c.planerCaseId || '',
+        clientPib: String(c.clientPib || '').trim(),
+        clientPhone: String(c.clientPhone || '').trim(),
+        clientEmail: String(c.clientEmail || '').trim(),
+        clientAddress: String(c.clientPost || '').trim(),
+        kiasNumber: String(c.kiasNumber || '').trim(),
+        issueSummary: String((c.titul && c.titul.disputeSubject) || c.issueSummary || '').trim(),
+        grantOrderNum: String((c.titul && c.titul.orderGrantNumber) || '').trim(),
+        grantOrderDate: isoToUaDateStr(c.titul && c.titul.orderGrantDate),
+        authOrderNum: String(c.orderNumber || '').trim(),
+        authOrderDate: isoToUaDateStr(c.orderDate),
+        firstMeetingDate: firstMeet,
+        checklist: {
+          grant_order: Boolean(c.titul && String(c.titul.orderGrantNumber || '').trim()),
+          auth_order: Boolean(String(c.orderNumber || '').trim()),
+          protocol_meeting: Boolean(c.meetingDate || d1.agreedPositionText || d1.desiredResult),
+          act_docs: Boolean(d2.actDate || hasActDocs),
+          procedural_doc: Boolean((c.titul && c.titul.caseNumber) || hasPrepDocs),
+          anketa: Boolean(d3.satisfaction || d3.informing || d3.clarity),
+          zvit: Boolean(d4.resultSummary || d4.decisions || d4.firstMeetingDate || d4.fbFact)
+        }
+      };
+    }
+
+    var lastPlanerSyncAt = 0;
+    function postCaseSyncToPlaner(manual) {
+      var c = state.caseData || {};
+      if (!manual && !c.planerCaseId && !String(c.kiasNumber || '').trim()) return;
+      if (!manual && (Date.now() - lastPlanerSyncAt) < 1200) return;
+      if (!(global.parent && global.parent !== global)) {
+        if (manual) showToast('Синхронізація доступна при роботі всередині Планера', 'warning');
+        return;
+      }
+      lastPlanerSyncAt = Date.now();
+      try {
+        var targetOrigin = global.location.protocol === 'file:' ? '*' : global.location.origin;
+        global.parent.postMessage({
+          type: 'bpd:nakaz10-sync-case',
+          payload: buildPlanerCaseSyncPayload(),
+          manual: Boolean(manual)
+        }, targetOrigin);
+      } catch (e) {}
+    }
+    global.__postNakaz10SyncToPlaner = postCaseSyncToPlaner;
+
+    var btnSyncPlaner = document.getElementById('btnSyncToPlanerClients');
+    if (btnSyncPlaner) {
+      btnSyncPlaner.addEventListener('click', function () { postCaseSyncToPlaner(true); });
+    }
+
+    try {
+      var rawOrgs = global.localStorage.getItem('bpd_directory_orgs_v1');
+      if (rawOrgs) {
+        var parsedOrgs = JSON.parse(rawOrgs);
+        if (Array.isArray(parsedOrgs)) updateDirectoryOrgsDatalist(parsedOrgs);
+      }
+    } catch (e) {}
+
     try {
       var rawCtx = global.localStorage.getItem('bpd_active_context_v1');
       if (rawCtx) {
         var parsedCtx = JSON.parse(rawCtx);
         if (parsedCtx && typeof parsedCtx === 'object' && !Array.isArray(parsedCtx)) {
           syncPlanerProfile(parsedCtx);
+          if (Array.isArray(parsedCtx.directoryOrgs)) updateDirectoryOrgsDatalist(parsedCtx.directoryOrgs);
         }
       }
     } catch (e) {}
@@ -2464,12 +2563,15 @@
         applyExternalTheme(event.data.theme);
       } else if (event.data.type === 'bpd:context' && event.data.payload) {
         syncPlanerProfile(event.data.payload);
+        if (Array.isArray(event.data.payload.directoryOrgs)) updateDirectoryOrgsDatalist(event.data.payload.directoryOrgs);
       } else if (event.data.type === 'bpd:prefill-client' && event.data.payload) {
         try { global.sessionStorage.removeItem('bpd_handoff_client_v1'); } catch (e) {}
         applyPlanerClientHandoff(event.data.payload);
       } else if (event.data.type === 'bpd:nakaz10-action') {
         var nAct = event.data.action;
-        if (nAct === 'open-cases') {
+        if (nAct === 'sync-to-clients') {
+          postCaseSyncToPlaner(true);
+        } else if (nAct === 'open-cases') {
           openCasesModal();
         } else if (nAct === 'new-case') {
           var newCaseBtn = document.getElementById('btnNewCase');

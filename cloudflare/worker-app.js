@@ -337,6 +337,24 @@ function mapRecurringRow(r) {
   };
 }
 
+function mapDirectoryOrgRow(r) {
+  return {
+    id: r.id,
+    category: r.category || 'Суд',
+    name: r.name || '',
+    short_name: r.short_name || r.name || '',
+    district: r.district || '',
+    address: r.address || '',
+    edrpou: r.edrpou || '',
+    email: r.email || '',
+    phone: r.phone || '',
+    court_fee_info: r.court_fee_info || '',
+    notes: r.notes || '',
+    is_active: r.is_active === undefined ? true : Boolean(r.is_active),
+    updated_at: r.updated_at || ''
+  };
+}
+
 async function resolveAccessActor(request, env) {
   const ownerEmail = String(env.OWNER_EMAIL || 'visperin89@gmail.com').trim().toLowerCase();
   const accessEmail = (request.headers.get('Cf-Access-Authenticated-User-Email') || '').trim().toLowerCase();
@@ -442,6 +460,14 @@ async function readAllData(env) {
     env.DB.prepare('SELECT * FROM client_cases ORDER BY updated_at DESC, created_at DESC')
   ]);
 
+  let directoryOrgs = [];
+  try {
+    const dirRes = await env.DB.prepare('SELECT * FROM directory_orgs ORDER BY category, name').all();
+    directoryOrgs = (dirRes.results || []).map(mapDirectoryOrgRow);
+  } catch (ignore) {
+    directoryOrgs = [];
+  }
+
   return {
     Bureaus: (bRes.results || []).map(mapBureauRow),
     Staff: (sRes.results || []).map(mapStaffRow),
@@ -452,7 +478,8 @@ async function readAllData(env) {
     RecurringTemplates: [],
     AuditLog: logRes.results || [],
     Clients: clRes.results || [],
-    ClientCases: ccRes.results || []
+    ClientCases: ccRes.results || [],
+    DirectoryOrgs: directoryOrgs
   };
 }
 
@@ -720,7 +747,8 @@ function filterDataByActor(data, actor) {
     RecurringTemplates: data.RecurringTemplates || [],
     AuditLog: auditFiltered,
     Clients: data.Clients || [],
-    ClientCases: data.ClientCases || []
+    ClientCases: data.ClientCases || [],
+    DirectoryOrgs: data.DirectoryOrgs || []
   };
 }
 
@@ -1067,7 +1095,7 @@ async function handleApiPost(request, env, ctx) {
 
   if (action === 'create' || action === 'update') {
     if (!record.id) {
-      const prefixMap = { Bureaus: 'B', Staff: 'S', Tasks: 'TSK', Directives: 'DIR', Appointments: 'APT', RecurringTemplates: 'REC', Clients: 'CLN', ClientCases: 'CAS' };
+      const prefixMap = { Bureaus: 'B', Staff: 'S', Tasks: 'TSK', Directives: 'DIR', Appointments: 'APT', RecurringTemplates: 'REC', Clients: 'CLN', ClientCases: 'CAS', DirectoryOrgs: 'ORG' };
       record.id = genServerId(prefixMap[sheet] || 'REC');
     }
 
@@ -1339,14 +1367,18 @@ async function handleApiPost(request, env, ctx) {
         ? record.extra_orders_json
         : (Array.isArray(record.extra_orders) ? JSON.stringify(record.extra_orders) : '[]');
       record.extra_orders_json = extraOrdersJson;
+      const dossierChecklistJson = typeof record.dossier_checklist_json === 'string'
+        ? record.dossier_checklist_json
+        : (record.dossier_checklist && typeof record.dossier_checklist === 'object' ? JSON.stringify(record.dossier_checklist) : '{}');
+      record.dossier_checklist_json = dossierChecklistJson;
       await env.DB.prepare(
         `INSERT INTO client_cases (
            id, client_id, kias_number, case_title, bureau_id, staff_id, status,
            grant_order_num, grant_order_date, auth_order_num, auth_order_date,
            auth_bureau_id, auth_staff_id,
            replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
-           extra_orders_json, notes, created_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           extra_orders_json, dossier_checklist_json, notes, created_by, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            client_id=excluded.client_id, kias_number=excluded.kias_number, case_title=excluded.case_title,
            bureau_id=excluded.bureau_id, staff_id=excluded.staff_id, status=excluded.status,
@@ -1355,7 +1387,7 @@ async function handleApiPost(request, env, ctx) {
            auth_bureau_id=excluded.auth_bureau_id, auth_staff_id=excluded.auth_staff_id,
            replace_order_num=excluded.replace_order_num, replace_order_date=excluded.replace_order_date,
            terminate_order_num=excluded.terminate_order_num, terminate_order_date=excluded.terminate_order_date,
-           extra_orders_json=excluded.extra_orders_json, notes=excluded.notes, updated_at=excluded.updated_at`
+           extra_orders_json=excluded.extra_orders_json, dossier_checklist_json=excluded.dossier_checklist_json, notes=excluded.notes, updated_at=excluded.updated_at`
       ).bind(
         record.id, record.client_id || '', record.kias_number || '', record.case_title || '',
         record.bureau_id || '', record.staff_id || '', record.status || 'Активна',
@@ -1364,9 +1396,30 @@ async function handleApiPost(request, env, ctx) {
         record.auth_bureau_id || '', record.auth_staff_id || '',
         record.replace_order_num || '', record.replace_order_date || '',
         record.terminate_order_num || '', record.terminate_order_date || '',
-        extraOrdersJson, record.notes || '', record.created_by || me.id, record.created_at, record.updated_at
+        extraOrdersJson, dossierChecklistJson, record.notes || '', record.created_by || me.id, record.created_at, record.updated_at
       ).run();
       await logAudit(env, actor, action, 'ClientCases', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} справу БВПД: ${record.kias_number || record.case_title || record.id}`);
+      return jsonResponse({ ok: true, record });
+    }
+
+    if (sheet === 'DirectoryOrgs') {
+      if (!isAdm) {
+        return jsonResponse({ ok: false, error: 'Редагування довідника доступне лише керівництву (ADMIN / В.о.)' }, 403);
+      }
+      record.updated_at = now.iso;
+      await env.DB.prepare(
+        `INSERT INTO directory_orgs (id, category, name, short_name, district, address, edrpou, email, phone, court_fee_info, notes, is_active, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           category=excluded.category, name=excluded.name, short_name=excluded.short_name, district=excluded.district,
+           address=excluded.address, edrpou=excluded.edrpou, email=excluded.email, phone=excluded.phone,
+           court_fee_info=excluded.court_fee_info, notes=excluded.notes, is_active=excluded.is_active, updated_at=excluded.updated_at`
+      ).bind(
+        record.id, record.category || 'Суд', record.name || '', record.short_name || record.name || '',
+        record.district || '', record.address || '', record.edrpou || '', record.email || '', record.phone || '',
+        record.court_fee_info || '', record.notes || '', toBoolInt(record.is_active, 1), record.updated_at
+      ).run();
+      await logAudit(env, actor, action, 'DirectoryOrgs', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} установу в довіднику: ${record.name || record.id}`);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1383,7 +1436,8 @@ async function handleApiPost(request, env, ctx) {
       Availability: 'availability',
       RecurringTemplates: 'recurring_templates',
       Clients: 'clients',
-      ClientCases: 'client_cases'
+      ClientCases: 'client_cases',
+      DirectoryOrgs: 'directory_orgs'
     };
     const tbl = tableMap[sheet];
     if (!tbl) return jsonResponse({ ok: false, error: `Невідомий аркуш БД: ${sheet}` }, 400);

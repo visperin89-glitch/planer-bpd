@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS client_cases (
   terminate_order_num TEXT NOT NULL DEFAULT '',
   terminate_order_date TEXT NOT NULL DEFAULT '',
   extra_orders_json TEXT NOT NULL DEFAULT '[]',
+  dossier_checklist_json TEXT NOT NULL DEFAULT '{}',
   notes TEXT NOT NULL DEFAULT '',
   created_by TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT '',
@@ -188,3 +189,21 @@ CREATE TABLE IF NOT EXISTS client_cases (
 CREATE INDEX IF NOT EXISTS idx_client_cases_client ON client_cases(client_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_client_cases_kias ON client_cases(kias_number);
 CREATE INDEX IF NOT EXISTS idx_client_cases_updated ON client_cases(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS directory_orgs (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL DEFAULT 'Суд',
+  name TEXT NOT NULL,
+  short_name TEXT NOT NULL DEFAULT '',
+  district TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  edrpou TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  court_fee_info TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_directory_orgs_cat ON directory_orgs(category, district);

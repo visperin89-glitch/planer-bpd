@@ -83,6 +83,10 @@
           <svg class="ic icon-moon"><use href="#ic-moon"/></svg>
         </button>
 
+        <button type="button" class="btn btn-primary btn-sm desktop-only-action" id="btnSyncToPlanerClients" title="Синхронізувати справу та чек-лист у Базу клієнтів">
+          <span>Синхронізувати у Базу</span>
+        </button>
+
         <button type="button" class="btn btn-secondary btn-sm" id="btnCasesModal">
           <svg class="ic ic-sm"><use href="#ic-folder"/></svg>
           <span>Мої справи</span>
@@ -372,8 +376,9 @@
             </div>
             <div class="field">
               <label for="titul_courtName">Орган, в якому перебуває провадження</label>
-              <input type="text" id="titul_courtName" data-bind="case.titul.courtName" placeholder="Назва суду або органу">
+              <input type="text" id="titul_courtName" list="bpdDirectoryOrgsList" data-bind="case.titul.courtName" placeholder="Назва суду або органу (почніть вводити для підказки)">
             </div>
+            <datalist id="bpdDirectoryOrgsList"></datalist>
             <div class="grid-2">
               <div class="field">
                 <label for="titul_caseNumber">№ справи</label>

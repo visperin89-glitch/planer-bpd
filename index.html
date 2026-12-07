@@ -307,6 +307,16 @@
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">folder_shared</span>
             <span class="sidebar-label truncate">Досьє</span>
           </button>
+
+          <button type="button" data-nav-view="calculators" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">calculate</span>
+            <span class="sidebar-label truncate">Юридичні калькулятори</span>
+          </button>
+
+          <button type="button" data-nav-view="directory" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">account_balance</span>
+            <span class="sidebar-label truncate">Довідник судів та органів</span>
+          </button>
         </nav>
       </div>
 
@@ -473,6 +483,14 @@
         <span class="material-symbols-outlined text-[20px]">folder_shared</span>
         <span>Досьє (Документи)</span>
       </button>
+      <button type="button" data-nav-view="calculators" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">calculate</span>
+        <span>Юридичні калькулятори</span>
+      </button>
+      <button type="button" data-nav-view="directory" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
+        <span class="material-symbols-outlined text-[20px]">account_balance</span>
+        <span>Довідник судів та органів</span>
+      </button>
       <button type="button" id="mobile-btn-export" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
         <span class="material-symbols-outlined text-[20px]">download</span>
         <span>Експорт звітів (.xlsx / .csv)</span>
@@ -499,6 +517,8 @@
   <!-- Модулі додатку -->
   <script src="./config.js"></script>
   <script src="./ticket-generator.js"></script>
+  <script src="./legal-calculators.js"></script>
+  <script src="./legal-directory.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

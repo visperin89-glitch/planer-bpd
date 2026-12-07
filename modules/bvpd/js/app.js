@@ -1643,6 +1643,51 @@ document.addEventListener('DOMContentLoaded', function () {
         showToast('Дані клієнта «' + handoff.clientName + '» підставлено з ' + sourceLabel, true);
     }
 
+    function sendClientToPlanerClients() {
+        const fullName = (document.getElementById('applicantName')?.value || '').trim();
+        if (!fullName) {
+            showToast('Введіть ПІБ заявника перед збереженням у Базу клієнтів', false);
+            return;
+        }
+        const passportRaw = (document.getElementById('applicantPassport')?.value || '').trim();
+        const rnokppMatch = /\b(\d{10})\b/.exec(passportRaw);
+        const rnokpp = rnokppMatch ? rnokppMatch[1] : '';
+        const bureauRaw = (document.getElementById('letterBureau')?.value || '').toLowerCase();
+        let bureauId = '';
+        if (bureauRaw.includes('№ 1') || bureauRaw.includes('№1')) bureauId = 'B1';
+        else if (bureauRaw.includes('№ 3') || bureauRaw.includes('№3')) bureauId = 'B3';
+        else if (bureauRaw.includes('№ 4') || bureauRaw.includes('№4')) bureauId = 'B4';
+        else if (bureauRaw.includes('біляїв')) bureauId = 'BIL';
+        else if (bureauRaw.includes('доброслав')) bureauId = 'DOB';
+        else if (bureauRaw.includes('овідіопол')) bureauId = 'B6';
+
+        const payload = {
+            full_name: fullName,
+            phone: (document.getElementById('applicantPhone')?.value || '').trim(),
+            email: (document.getElementById('applicantEmail')?.value || '').trim(),
+            address: (document.getElementById('applicantAddress')?.value || '').trim(),
+            passport_info: passportRaw,
+            rnokpp: rnokpp,
+            category: (document.getElementById('lawPointSearch')?.value || '').trim(),
+            notes: (document.getElementById('caseDetails')?.value || '').trim(),
+            bureau_id: bureauId
+        };
+
+        if (window.parent && window.parent !== window) {
+            try {
+                const targetOrigin = window.location.protocol === 'file:' ? '*' : window.location.origin;
+                window.parent.postMessage({ type: 'bpd:bvpd-save-client', payload }, targetOrigin);
+            } catch (e) {}
+        } else {
+            showToast('Збереження у Базу клієнтів доступне при роботі всередині Планера', false);
+        }
+    }
+
+    const saveToClientsBtn = document.getElementById('btnSaveToPlanerClients');
+    if (saveToClientsBtn) {
+        saveToClientsBtn.addEventListener('click', sendClientToPlanerClients);
+    }
+
     try {
         const rawCtx = localStorage.getItem('bpd_active_context_v1');
         if (rawCtx) {
@@ -1677,7 +1722,9 @@ document.addEventListener('DOMContentLoaded', function () {
             applyPlanerClientHandoff(event.data.payload);
         } else if (event.data.type === 'bpd:bvpd-action') {
             const act = event.data.action;
-            if (act === 'import-profile') {
+            if (act === 'save-to-clients') {
+                sendClientToPlanerClients();
+            } else if (act === 'import-profile') {
                 document.getElementById('importProfileInput')?.click();
             } else if (act === 'export-profile') {
                 document.getElementById('btnExportProfile')?.click();

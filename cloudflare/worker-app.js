@@ -427,24 +427,14 @@ async function recalculateOverdueInD1(env, ctx) {
   }
 
   const { date: today, time: nowTime } = kyivNow();
-  const [tasksUpdRes] = await env.DB.batch([
+  await env.DB.batch([
     env.DB.prepare(
-      "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено') RETURNING *"
+      "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(today, today, nowTime),
     env.DB.prepare(
       "UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(today, today, nowTime)
   ]);
-
-  const newlyOverdue = (tasksUpdRes && tasksUpdRes.results) || [];
-  if (newlyOverdue.length) {
-    const notifyWork = Promise.all(newlyOverdue.map((t) => notifyTelegramTaskOverdue(env, t)));
-    if (ctx && typeof ctx.waitUntil === 'function') {
-      ctx.waitUntil(notifyWork);
-    } else {
-      await notifyWork;
-    }
-  }
 }
 
 async function readAllData(env) {
@@ -1205,8 +1195,7 @@ async function handleApiPost(request, env, ctx) {
         record.title || '', record.description || '', record.priority || 'Звичайний', record.deadline || '',
         record.deadline_time || '', record.status || 'Нове', record.report_text || '', record.closed_at || '', nextOverdueNotified
       ).run();
-      if (becameOverdue) ctx.waitUntil(notifyTelegramTaskOverdue(env, record));
-      if (action === 'create' && !becameOverdue) ctx.waitUntil(notifyTelegramOnCreate(env, 'Tasks', record));
+      if (action === 'create') ctx.waitUntil(notifyTelegramOnCreate(env, 'Tasks', record));
       await logAudit(env, actor, action, 'Tasks', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} завдання: ${record.title} (${record.status})`);
       return jsonResponse({ ok: true, record });
     }

@@ -182,19 +182,14 @@ async function recalculateOverdue(env, nowInfo) {
   const todayIso = typeof nowInfo === 'string' ? nowInfo : nowInfo.date;
   const nowTime = (typeof nowInfo === 'object' && nowInfo.time) ? nowInfo.time : '00:00';
 
-  const [tasksUpdRes] = await env.DB.batch([
+  await env.DB.batch([
     env.DB.prepare(
-      "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено') RETURNING *"
+      "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(todayIso, todayIso, nowTime),
     env.DB.prepare(
       "UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(todayIso, todayIso, nowTime)
   ]);
-
-  const newlyOverdue = (tasksUpdRes && tasksUpdRes.results) || [];
-  for (const t of newlyOverdue) {
-    await notifyTelegramTaskOverdue(env, t);
-  }
 }
 
 function fmtDeadlineTg(dDate, dTime) {
@@ -649,77 +644,19 @@ async function handleScheduled(env) {
   await recalculateOverdue(env, nowInfo);
 
   const isWeekday = nowInfo.dow >= 1 && nowInfo.dow <= 5;
-  const isMonToThu = nowInfo.dow >= 1 && nowInfo.dow <= 4;
   const staffRes = await env.DB.prepare('SELECT * FROM staff WHERE is_active = 1').all();
   const activeStaff = staffRes.results || [];
 
-  // 1. Будні дні (Пн–Пт): нагадування за 30 хв до прийому
-  if (isWeekday) {
-    const apptsRes = await env.DB.prepare("SELECT * FROM appointments WHERE visit_date = ? AND status = 'Записаний' AND reminded_30m = 0").bind(todayStr).all();
-    for (const a of (apptsRes.results || [])) {
-      const diff = timeToMinutes(a.visit_time) - nowInfo.minutesTotal;
-      if (diff >= 15 && diff <= 38) {
-        const recipients = a.staff_id
-          ? activeStaff.filter((s) => s.id === a.staff_id && s.telegram_chat_id)
-          : activeStaff.filter((s) => s.bureau_id === a.bureau_id && s.telegram_chat_id);
-        for (const rec of recipients) {
-          await sendTelegram(
-            env,
-            rec.telegram_chat_id,
-            `<b>⏰ Нагадування: прийом через ~${diff} хв (${escTg(a.visit_time)})</b>\nКлієнт: <b>${escTg(a.client_name)}</b> (${escTg(a.client_phone || 'без телефону')})`,
-            {
-              inline_keyboard: [[
-                { text: '✅ Прийшов', callback_data: `apt:done:${a.id}` },
-                { text: "❌ Не з'явився", callback_data: `apt:noshow:${a.id}` }
-              ]]
-            }
-          );
-        }
-        await env.DB.prepare('UPDATE appointments SET reminded_30m = 1 WHERE id = ?').bind(a.id).run();
-      }
-    }
-  }
-
-  // 2. Будні дні (Пн–Пт) 09:00 / 12:00 / 15:00 — дайджести та зведений звіт керівництву
-  if (isWeekday && (nowInfo.hour === 9 || nowInfo.hour === 12 || nowInfo.hour === 15)) {
+  // Будні дні (Пн–Пт) 09:00 — ранкові дайджести та зведений звіт керівництву
+  if (isWeekday && nowInfo.hour === 9) {
     await runCronOnce(env, `cron:digest:${todayStr}:${nowInfo.hour}`, async () => {
       for (const s of activeStaff) {
         if (s.telegram_chat_id) await sendPersonalDigest(env, s, nowInfo, false);
       }
-      const period = nowInfo.hour < 12 ? 'РАНКОВИЙ' : (nowInfo.hour < 15 ? 'ДЕННИЙ' : 'ПІСЛЯОБІДНІЙ');
-      const adminText = await buildAdminSummaryText(env, nowInfo, `ЗВЕДЕНИЙ ${period}`);
+      const adminText = await buildAdminSummaryText(env, nowInfo, 'ЗВЕДЕНИЙ РАНКОВИЙ');
       for (const adm of activeStaff.filter((s) => hasAdminPowers(s, todayStr) && s.telegram_chat_id)) {
         await sendTelegram(env, adm.telegram_chat_id, adminText);
       }
-    });
-  }
-
-  // 3. Пн–Чт 17:00 — нагадування про завтрашні (робочий день) дедлайни
-  if (isMonToThu && nowInfo.hour === 17) {
-    await runCronOnce(env, `cron:tomorrow:${todayStr}`, async () => {
-      const tomorrow = shiftIsoDate(todayStr, 1);
-      const [tRes, dRes] = await env.DB.batch([
-        env.DB.prepare("SELECT * FROM tasks WHERE deadline = ? AND status <> 'Виконано'").bind(tomorrow),
-        env.DB.prepare("SELECT * FROM directives WHERE deadline = ? AND status <> 'Виконано'").bind(tomorrow)
-      ]);
-      const tRows = tRes.results || [];
-      const dRows = dRes.results || [];
-      for (const s of activeStaff.filter((x) => x.telegram_chat_id)) {
-        const myT = tRows.filter((t) => t.assignee_id === s.id);
-        const myD = dRows.filter((d) => d.assignee_id === s.id);
-        if (!myT.length && !myD.length) continue;
-        const lines = [`<b>Нагадування на завтра (${tomorrow}):</b>`];
-        myT.forEach((t) => lines.push(`• Завдання: ${escTg(t.title)}${t.deadline_time ? ' (до ' + escTg(t.deadline_time) + ')' : ''}`));
-        myD.forEach((d) => lines.push(`• Доручення: ${escTg(d.summary)}${d.deadline_time ? ' (до ' + escTg(d.deadline_time) + ')' : ''}`));
-        await sendTelegram(env, s.telegram_chat_id, lines.join('\n'));
-      }
-    });
-  }
-
-  // 4. Неділя 19:00 — огляд планів на наступний робочий тиждень (Пн–Пт)
-  if (nowInfo.dow === 0 && nowInfo.hour === 19) {
-    await runCronOnce(env, `cron:sunday_week:${todayStr}`, async () => {
-      await sendSundayNextWeekBriefings(env, todayStr);
     });
   }
 

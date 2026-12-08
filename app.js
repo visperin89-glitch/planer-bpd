@@ -549,19 +549,27 @@
 
     var clientCasesList = (Array.isArray(data.ClientCases) ? data.ClientCases : []).map(function (cc) {
       var parsedExtra = parseCaseExtraOrders(cc);
+      var assignedType = cc.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
       var rawAuthBur = String(cc.auth_bureau_id || '');
       var rawAuthStf = String(cc.auth_staff_id || '');
-      if (!rawAuthBur && !rawAuthStf && (cc.bureau_id || cc.staff_id)) {
+      var rawAuthLawyer = String(cc.auth_lawyer_name || '');
+      if (assignedType !== 'Адвокат' && !rawAuthBur && !rawAuthStf && (cc.bureau_id || cc.staff_id)) {
         rawAuthBur = String(cc.bureau_id || '');
         rawAuthStf = String(cc.staff_id || '');
+      }
+      if (assignedType === 'Адвокат' && !rawAuthLawyer && cc.lawyer_name) {
+        rawAuthLawyer = String(cc.lawyer_name || '');
       }
       return {
         id: String(cc.id || ''),
         client_id: String(cc.client_id || ''),
         kias_number: String(cc.kias_number || ''),
+        service_type: String(cc.service_type || ''),
         case_title: String(cc.case_title || ''),
+        assigned_type: assignedType,
         bureau_id: String(cc.bureau_id || ''),
         staff_id: String(cc.staff_id || ''),
+        lawyer_name: String(cc.lawyer_name || ''),
         status: String(cc.status || 'Активна'),
         grant_order_num: String(cc.grant_order_num || ''),
         grant_order_date: String(cc.grant_order_date || ''),
@@ -569,6 +577,7 @@
         auth_order_date: String(cc.auth_order_date || ''),
         auth_bureau_id: rawAuthBur,
         auth_staff_id: rawAuthStf,
+        auth_lawyer_name: rawAuthLawyer,
         replace_order_num: String(cc.replace_order_num || ''),
         replace_order_date: String(cc.replace_order_date || ''),
         terminate_order_num: String(cc.terminate_order_num || ''),
@@ -1588,7 +1597,7 @@
     var latestCase = clientCases.length ? clientCases[0] : null;
     var chron = latestCase ? getCaseChronology(latestCase) : null;
     var effBureauId = (chron && chron.effectiveBureauId) || a.bureau_id || (matchedClient ? matchedClient.bureau_id : '') || '';
-    var b = effBureauId ? getBureauById(effBureauId) : null;
+    var b = (effBureauId && effBureauId !== 'DEPT') ? getBureauById(effBureauId) : null;
     var effStaffId = (chron && chron.activeAuth)
       ? (chron.effectiveStaffId || '')
       : (chron ? '' : (a.staff_id || (matchedClient ? matchedClient.staff_id : '') || (state.currentUser ? state.currentUser.id : '')));
@@ -1606,13 +1615,14 @@
       visitDate: a.visit_date || todayIso(),
       visitTime: a.visit_time || '',
       bureauId: effBureauId,
-      bureauName: b ? (b.name || '') : '',
+      bureauName: effBureauId === 'DEPT' ? 'Одеський відділ' : (b ? (b.name || '') : ''),
       bureauAddress: b ? (b.address || '') : '',
       bureauMailAddress: b ? (b.mail_address || '') : '',
       bureauPhone: b ? (b.phone || '') : '',
       staffId: effStaffId,
       caseId: latestCase ? latestCase.id : '',
       kiasNumber: latestCase ? (latestCase.kias_number || '') : '',
+      serviceType: latestCase ? (latestCase.service_type || '') : '',
       issueSummary: latestCase ? (latestCase.case_title || '') : '',
       grantOrderNum: latestCase ? (latestCase.grant_order_num || '') : '',
       grantOrderDate: latestCase ? (latestCase.grant_order_date || '') : '',
@@ -1637,7 +1647,7 @@
     if (!client) return;
     var chron = clientCase ? getCaseChronology(clientCase) : null;
     var burId = (chron && chron.effectiveBureauId) || (!chron && client.bureau_id) || ((!chron && state.currentUser) ? state.currentUser.bureau_id : '') || '';
-    var b = burId ? getBureauById(burId) : null;
+    var b = (burId && burId !== 'DEPT') ? getBureauById(burId) : null;
     var effStaffId = (chron && chron.activeAuth)
       ? (chron.effectiveStaffId || '')
       : (chron ? '' : (client.staff_id || (state.currentUser ? state.currentUser.id : '')));
@@ -1655,13 +1665,14 @@
       visitDate: todayIso(),
       visitTime: '',
       bureauId: burId,
-      bureauName: b ? (b.name || '') : '',
+      bureauName: burId === 'DEPT' ? 'Одеський відділ' : (b ? (b.name || '') : ''),
       bureauAddress: b ? (b.address || '') : '',
       bureauMailAddress: b ? (b.mail_address || '') : '',
       bureauPhone: b ? (b.phone || '') : '',
       staffId: effStaffId,
       caseId: clientCase ? (clientCase.id || '') : '',
       kiasNumber: clientCase ? (clientCase.kias_number || '') : '',
+      serviceType: clientCase ? (clientCase.service_type || '') : '',
       issueSummary: clientCase ? (clientCase.case_title || '') : '',
       grantOrderNum: clientCase ? (clientCase.grant_order_num || '') : '',
       grantOrderDate: clientCase ? (clientCase.grant_order_date || '') : '',
@@ -2121,17 +2132,30 @@
   }
 
   // ==================== МОДУЛЬ 2.5: БАЗА КЛІЄНТІВ ТА СПРАВИ БВПД ====================
+  function buildCaseUnitOptions(selectedUnitId) {
+    var html = '<option value="">— Оберіть підрозділ —</option>';
+    var hasDept = ((state.db && state.db.Bureaus) || []).some(function (b) { return b.id === 'DEPT'; });
+    if (!hasDept) {
+      html += '<option value="DEPT"' + (selectedUnitId === 'DEPT' ? ' selected' : '') + '>Одеський відділ</option>';
+    }
+    ((state.db && state.db.Bureaus) || []).forEach(function (b) {
+      html += '<option value="' + esc(b.id) + '"' + (selectedUnitId === b.id ? ' selected' : '') + '>' +
+        esc(b.short_name || b.name) +
+      '</option>';
+    });
+    return html;
+  }
+
   function buildCaseStaffOptions(selectedStaffId, bureauFilterId) {
+    if (!bureauFilterId) {
+      return '<option value="">— Спочатку оберіть підрозділ —</option>';
+    }
     var allStaff = (state.db && state.db.Staff) || [];
     var filteredStaff = allStaff.filter(function (s) {
-      if (s.is_active === false) return s.id === selectedStaffId;
-      if (s.id === selectedStaffId) return true;
-      if (bureauFilterId && bureauFilterId !== 'DEPT' && bureauFilterId !== 'ALL') {
-        return s.bureau_id === bureauFilterId || s.bureau_id === 'DEPT';
-      }
-      return true;
+      if (s.bureau_id !== bureauFilterId) return false;
+      return s.is_active !== false || s.id === selectedStaffId;
     });
-    var html = '<option value="">— Не призначено —</option>';
+    var html = '<option value="">— Оберіть працівника —</option>';
     filteredStaff.forEach(function (s) {
       html += '<option value="' + esc(s.id) + '"' + (selectedStaffId === s.id ? ' selected' : '') + '>' +
         esc(s.full_name) + ' (' + esc(getBureauShortName(s.bureau_id)) + ')' +
@@ -2142,29 +2166,48 @@
 
   function isStaffCompatibleWithBureau(staffId, bureauId) {
     if (!staffId) return true;
+    if (!bureauId) return false;
     var st = getStaffById(staffId);
     if (!st) return false;
-    if (!bureauId || bureauId === 'DEPT' || bureauId === 'ALL') return true;
-    return st.bureau_id === bureauId || st.bureau_id === 'DEPT';
+    return st.bureau_id === bureauId;
   }
 
-  function computeCaseChronology(primaryAuth, extraDocs) {
+  function hasAuthOrderRequisites(entry) {
+    if (!entry) return false;
+    return Boolean(String(entry.num || '').trim() || String(entry.date || '').trim());
+  }
+
+  function isAuthEntryCompleteExecutor(entry, assignedType) {
+    if (!hasAuthOrderRequisites(entry)) return false;
+    if (assignedType === 'Адвокат') {
+      return Boolean(String(entry.lawyer_name || '').trim());
+    }
+    if (!entry.bureau_id || !entry.staff_id) return false;
+    var st = getStaffById(entry.staff_id);
+    return Boolean(st && st.bureau_id === entry.bureau_id);
+  }
+
+  function computeCaseChronology(primaryAuth, extraDocs, assignedType) {
+    var mode = assignedType === 'Адвокат' ? 'Адвокат' : 'Працівник';
+    var isLawyerMode = mode === 'Адвокат';
     var pAuth = {
       id: '__PRIMARY_AUTH__',
       orderNo: 2,
-      label: '2. Наказ про уповноваження працівника',
+      label: isLawyerMode ? '2. Доручення' : '2. Наказ про уповноваження працівника',
       num: String((primaryAuth && primaryAuth.num) || ''),
       date: String((primaryAuth && primaryAuth.date) || ''),
-      bureau_id: String((primaryAuth && primaryAuth.bureau_id) || ''),
-      staff_id: String((primaryAuth && primaryAuth.staff_id) || '')
+      bureau_id: isLawyerMode ? '' : String((primaryAuth && primaryAuth.bureau_id) || ''),
+      staff_id: isLawyerMode ? '' : String((primaryAuth && primaryAuth.staff_id) || ''),
+      lawyer_name: isLawyerMode ? String((primaryAuth && primaryAuth.lawyer_name) || '').trim() : ''
     };
 
     var authEntries = [pAuth];
     var authById = {};
     authById[pAuth.id] = pAuth;
-    var activeAuth = pAuth;
+    var activeAuth = hasAuthOrderRequisites(pAuth) ? pAuth : null;
+    var lastAuthEntry = pAuth;
     var replacedAuthIds = {};
-    var lastEventType = 'auth';
+    var lastEventType = hasAuthOrderRequisites(pAuth) ? 'auth' : 'none';
     var hasTerminateWithRequisites = false;
 
     (extraDocs || []).forEach(function (doc, idx) {
@@ -2174,6 +2217,8 @@
         if (hasReplaceReq) {
           if (activeAuth) {
             replacedAuthIds[activeAuth.id] = true;
+          } else if (lastAuthEntry && hasAuthOrderRequisites(lastAuthEntry)) {
+            replacedAuthIds[lastAuthEntry.id] = true;
           }
           activeAuth = null;
           lastEventType = 'replace';
@@ -2182,16 +2227,20 @@
         var entry = {
           id: String(doc.id || ('ORD_AUTH_' + idx)),
           orderNo: idx + 3,
-          label: (idx + 3) + '. Наказ про уповноваження',
+          label: (idx + 3) + '. ' + (isLawyerMode ? 'Доручення' : 'Наказ про уповноваження'),
           num: String(doc.num || ''),
           date: String(doc.date || ''),
-          bureau_id: String(doc.bureau_id || ''),
-          staff_id: String(doc.staff_id || '')
+          bureau_id: isLawyerMode ? '' : String(doc.bureau_id || ''),
+          staff_id: isLawyerMode ? '' : String(doc.staff_id || ''),
+          lawyer_name: isLawyerMode ? String(doc.lawyer_name || '').trim() : ''
         };
         authEntries.push(entry);
         authById[entry.id] = entry;
-        activeAuth = entry;
-        lastEventType = 'auth';
+        lastAuthEntry = entry;
+        if (hasAuthOrderRequisites(entry)) {
+          activeAuth = entry;
+          lastEventType = 'auth';
+        }
       } else if (doc.type === 'terminate') {
         if (String(doc.num || '').trim() && String(doc.date || '').trim()) {
           hasTerminateWithRequisites = true;
@@ -2201,7 +2250,7 @@
     });
 
     var effectivePoa = null;
-    if (activeAuth) {
+    if (!isLawyerMode && activeAuth) {
       var fallbackPoa = null;
       (extraDocs || []).forEach(function (doc) {
         if (doc && doc.type === 'poa' && String(doc.linked_auth_id || '') === activeAuth.id) {
@@ -2214,15 +2263,20 @@
       if (!effectivePoa) effectivePoa = fallbackPoa;
     }
 
+    var hasValidActiveExecutor = Boolean(activeAuth && isAuthEntryCompleteExecutor(activeAuth, mode));
+
     return {
+      assignedType: mode,
       authEntries: authEntries,
       authById: authById,
       replacedAuthIds: replacedAuthIds,
       activeAuth: activeAuth,
+      hasValidActiveExecutor: hasValidActiveExecutor,
       lastEventType: lastEventType,
       hasTerminateWithRequisites: hasTerminateWithRequisites,
-      effectiveBureauId: activeAuth ? activeAuth.bureau_id : '',
-      effectiveStaffId: activeAuth ? activeAuth.staff_id : '',
+      effectiveBureauId: (!isLawyerMode && hasValidActiveExecutor) ? activeAuth.bureau_id : '',
+      effectiveStaffId: (!isLawyerMode && hasValidActiveExecutor) ? activeAuth.staff_id : '',
+      effectiveLawyerName: (isLawyerMode && hasValidActiveExecutor) ? activeAuth.lawyer_name : '',
       effectiveAuthNum: activeAuth ? activeAuth.num : '',
       effectiveAuthDate: activeAuth ? activeAuth.date : '',
       effectivePoa: effectivePoa,
@@ -2244,20 +2298,27 @@
   }
 
   function getCaseChronology(cc) {
-    if (!cc) return computeCaseChronology({}, []);
+    if (!cc) return computeCaseChronology({}, [], 'Працівник');
     var extra = parseCaseExtraOrders(cc);
-    var pBur = (cc.auth_bureau_id !== undefined && cc.auth_bureau_id !== '')
-      ? cc.auth_bureau_id
-      : ((cc.status !== 'Замінено' || cc.bureau_id) ? (cc.bureau_id || '') : '');
-    var pStf = (cc.auth_staff_id !== undefined && cc.auth_staff_id !== '')
-      ? cc.auth_staff_id
-      : ((cc.status !== 'Замінено' || cc.staff_id) ? (cc.staff_id || '') : '');
+    var assignedType = cc.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
+    var pBur = (assignedType !== 'Адвокат')
+      ? ((cc.auth_bureau_id !== undefined && cc.auth_bureau_id !== '')
+          ? cc.auth_bureau_id
+          : ((cc.status !== 'Замінено' && cc.bureau_id) ? cc.bureau_id : ''))
+      : '';
+    var pStf = (assignedType !== 'Адвокат')
+      ? ((cc.auth_staff_id !== undefined && cc.auth_staff_id !== '')
+          ? cc.auth_staff_id
+          : ((cc.status !== 'Замінено' && cc.staff_id) ? cc.staff_id : ''))
+      : '';
+    var pLawyer = assignedType === 'Адвокат' ? (cc.auth_lawyer_name || cc.lawyer_name || '') : '';
     return computeCaseChronology({
       num: cc.auth_order_num || '',
       date: cc.auth_order_date || '',
       bureau_id: pBur,
-      staff_id: pStf
-    }, extra);
+      staff_id: pStf,
+      lawyer_name: pLawyer
+    }, extra, assignedType);
   }
 
   function getClientCasesList(clientId) {
@@ -2302,8 +2363,8 @@
     return Object.prototype.hasOwnProperty.call(LEGACY_CLIENT_CATEGORY_MAP, s) ? LEGACY_CLIENT_CATEGORY_MAP[s] : s;
   }
 
-  function getExtraDocTypeLabel(docType) {
-    if (docType === 'auth') return 'Наказ про уповноваження';
+  function getExtraDocTypeLabel(docType, assignedType) {
+    if (docType === 'auth') return assignedType === 'Адвокат' ? 'Доручення' : 'Наказ про уповноваження';
     if (docType === 'replace') return 'Наказ про заміну';
     if (docType === 'poa') return 'Довіреність';
     if (docType === 'terminate') return 'Наказ про припинення';
@@ -2334,6 +2395,7 @@
           date: String(item.date || ''),
           bureau_id: String(item.bureau_id || ''),
           staff_id: String(item.staff_id || ''),
+          lawyer_name: String(item.lawyer_name || ''),
           linked_auth_id: String(item.linked_auth_id || '')
         });
       });
@@ -2433,8 +2495,9 @@
             '<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>' +
             '<input id="client-search-input" type="search" value="' + esc(state.filters.clientSearch) + '" placeholder="Пошук за ПІБ, телефоном, РНОКПП, № КІАС чи № наказу..." class="w-full pl-9 pr-3 py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md">' +
           '</div>' +
-          '<select id="client-bureau-filter" aria-label="Фільтр за бюро" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
-            '<option value="ALL">Усі бюро (' + allClients.length + ')</option>' +
+          '<select id="client-bureau-filter" aria-label="Фільтр за підрозділом" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+            '<option value="ALL">Усі підрозділи (' + allClients.length + ')</option>' +
+            '<option value="DEPT"' + ((state.filters.clientBureau || 'ALL') === 'DEPT' ? ' selected' : '') + '>Одеський відділ</option>' +
             state.db.Bureaus.map(function (b) {
               return '<option value="' + esc(b.id) + '"' + ((state.filters.clientBureau || 'ALL') === b.id ? ' selected' : '') + '>' + esc(b.short_name || b.name) + '</option>';
             }).join('') +
@@ -2494,10 +2557,10 @@
           c.full_name, c.phone, c.email, c.address, c.passport_info, c.rnokpp, c.category, c.notes
         ].concat(clientCases.map(function (cc) {
           var extraText = parseCaseExtraOrders(cc).map(function (d) {
-            return [getExtraDocTypeLabel(d.type), d.num, d.date].join(' ');
+            return [getExtraDocTypeLabel(d.type, cc.assigned_type), d.num, d.date, d.lawyer_name].join(' ');
           }).join(' ');
           return [
-            cc.kias_number, cc.case_title, cc.notes,
+            cc.kias_number, cc.service_type, cc.case_title, cc.assigned_type, cc.lawyer_name, cc.auth_lawyer_name, cc.notes,
             cc.grant_order_num, cc.grant_order_date,
             cc.auth_order_num, cc.auth_order_date,
             cc.replace_order_num, cc.replace_order_date,
@@ -2588,11 +2651,13 @@
             '</div>';
         } else {
           casesHtml = clCases.map(function (cc) {
+            var isLawyerCase = cc.assigned_type === 'Адвокат';
             var extraList = parseCaseExtraOrders(cc);
             var chron = getCaseChronology(cc);
             var ccStaff = chron.effectiveStaffId ? getStaffById(chron.effectiveStaffId) : null;
             var pAuthStaff = chron.authEntries[0] && chron.authEntries[0].staff_id ? getStaffById(chron.authEntries[0].staff_id) : null;
             var pAuthBur = chron.authEntries[0] ? chron.authEntries[0].bureau_id : '';
+            var pAuthLawyer = chron.authEntries[0] ? chron.authEntries[0].lawyer_name : '';
             var pAuthReplaced = Boolean(chron.replacedAuthIds['__PRIMARY_AUTH__']);
             var isReplacedUnassigned = !chron.activeAuth && chron.lastEventType === 'replace';
             var chkEval = evaluateCaseChecklist(cc);
@@ -2603,12 +2668,25 @@
                 : (chkEval.doneCount >= 4
                   ? 'bg-light-warning-container dark:bg-dark-warning-container border-light-warning dark:border-dark-warning text-light-on-warning-container dark:text-dark-on-warning-container'
                   : 'bg-light-surface dark:bg-dark-surface border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'));
+            var activeExecHtml = '';
+            if (chron.hasValidActiveExecutor) {
+              if (isLawyerCase) {
+                activeExecHtml = '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Адвокат · ' + esc(chron.effectiveLawyerName) + '</span>';
+              } else {
+                activeExecHtml =
+                  (chron.effectiveBureauId ? '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(chron.effectiveBureauId)) + '</span>' : '') +
+                  (ccStaff ? '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">· ' + esc(shortName(ccStaff.full_name)) + '</span>' : '');
+              }
+            } else if (isReplacedUnassigned) {
+              activeExecHtml = '<span class="font-body text-body-sm text-light-warning dark:text-dark-warning">· ' + (isLawyerCase ? 'Адвоката замінено (очікує нового доручення)' : 'Уповноваженого замінено (очікує нового наказу)') + '</span>';
+            }
             return (
               '<div class="p-gutter-md rounded-md border border-light-outline dark:border-dark-outline bg-light-surface-variant/40 dark:bg-dark-surface-variant/40 flex flex-col gap-gutter-md">' +
                 '<div class="flex flex-wrap items-start justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline dark:border-dark-outline">' +
                   '<div class="flex flex-col gap-1 min-w-0">' +
                     '<div class="flex flex-wrap items-center gap-2">' +
                       '<span class="px-2 py-0.5 rounded-full border font-label text-label-sm ' + getCaseStatusBadgeClass(cc.status) + '">' + esc(cc.status || 'Активна') + '</span>' +
+                      '<span class="px-2 py-0.5 rounded-full border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-label text-label-sm">' + (isLawyerCase ? 'Адвокат' : 'Працівник') + '</span>' +
                       '<span class="px-2 py-0.5 rounded-full border font-label text-label-sm tabular-nums ' + chkBadgeClass + '" title="Комплектність досьє за Наказом №10">Досьє ' + chkEval.doneCount + '/' + chkEval.total + '</span>' +
                       (chkEval.isOver7WorkDays
                         ? '<span class="px-2 py-0.5 rounded-full border border-light-critical bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-[11px]">Зустріч через ' + chkEval.workingDaysDiff + ' роб. дн. (&gt; 7)</span>'
@@ -2616,9 +2694,9 @@
                           ? '<span class="px-2 py-0.5 rounded-full border border-light-critical bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-[11px]">Прострочено 1-у зустріч (&gt; 7 роб. дн.)</span>'
                           : (chkEval.workingDaysDiff !== null ? '<span class="px-2 py-0.5 rounded-full bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container font-label text-[11px]">1-а зустріч: ' + chkEval.workingDaysDiff + ' роб. дн.</span>' : ''))) +
                       (cc.kias_number ? '<span class="px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-label-sm tabular-nums">КІАС: ' + esc(cc.kias_number) + '</span>' : '') +
-                      (chron.effectiveBureauId ? '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(chron.effectiveBureauId)) + '</span>' : '') +
-                      (ccStaff ? '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">· ' + esc(shortName(ccStaff.full_name)) + '</span>' : (isReplacedUnassigned ? '<span class="font-body text-body-sm text-light-warning dark:text-dark-warning">· Уповноваженого замінено (очікує нового наказу)</span>' : '')) +
+                      activeExecHtml +
                     '</div>' +
+                    (cc.service_type ? '<p class="font-label text-label-sm text-light-primary dark:text-dark-primary">' + esc(cc.service_type) + '</p>' : '') +
                     '<h4 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">' + esc(cc.case_title || 'Справа БВПД без назви') + '</h4>' +
                   '</div>' +
                   '<div class="flex items-center gap-gutter-xs shrink-0">' +
@@ -2640,21 +2718,29 @@
                   '</div>' +
                   '<div class="p-2.5 rounded border ' + (pAuthReplaced ? 'border-light-outline dark:border-dark-outline opacity-80' : 'border-light-outline dark:border-dark-outline') + ' bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
                     '<div class="flex items-center justify-between gap-1">' +
-                      '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2. Наказ про уповноваження працівника</span>' +
+                      '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + (isLawyerCase ? '2. Доручення' : '2. Наказ про уповноваження працівника') + '</span>' +
                       (pAuthReplaced ? '<span class="px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[10px]">Замінено</span>' : '') +
                     '</div>' +
                     '<div class="text-body-sm">' + formatOrderMeta(cc.auth_order_num, cc.auth_order_date) + '</div>' +
-                    ((pAuthBur || pAuthStaff) ? '<div class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc([pAuthBur ? getBureauShortName(pAuthBur) : '', pAuthStaff ? shortName(pAuthStaff.full_name) : ''].filter(Boolean).join(' · ')) + '</div>' : '') +
+                    (isLawyerCase
+                      ? (pAuthLawyer ? '<div class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Адвокат: ' + esc(pAuthLawyer) + '</div>' : '')
+                      : ((pAuthBur || pAuthStaff) ? '<div class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc([pAuthBur ? getBureauShortName(pAuthBur) : '', pAuthStaff ? shortName(pAuthStaff.full_name) : ''].filter(Boolean).join(' · ')) + '</div>' : '')) +
                   '</div>' +
                   extraList.map(function (doc, docIdx) {
                     var extraSub = '';
                     var isDocReplaced = doc.type === 'auth' && Boolean(chron.replacedAuthIds[doc.id]);
                     if (doc.type === 'auth') {
-                      var dSt = doc.staff_id ? getStaffById(doc.staff_id) : null;
-                      if (doc.bureau_id || dSt) {
-                        extraSub = '<div class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
-                          esc([doc.bureau_id ? getBureauShortName(doc.bureau_id) : '', dSt ? shortName(dSt.full_name) : ''].filter(Boolean).join(' · ')) +
-                        '</div>';
+                      if (isLawyerCase) {
+                        if (doc.lawyer_name) {
+                          extraSub = '<div class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Адвокат: ' + esc(doc.lawyer_name) + '</div>';
+                        }
+                      } else {
+                        var dSt = doc.staff_id ? getStaffById(doc.staff_id) : null;
+                        if (doc.bureau_id || dSt) {
+                          extraSub = '<div class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+                            esc([doc.bureau_id ? getBureauShortName(doc.bureau_id) : '', dSt ? shortName(dSt.full_name) : ''].filter(Boolean).join(' · ')) +
+                          '</div>';
+                        }
                       }
                     } else if (doc.type === 'poa') {
                       var linkedEntry = doc.linked_auth_id ? chron.authById[doc.linked_auth_id] : null;
@@ -2668,7 +2754,7 @@
                     return (
                       '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
                         '<div class="flex items-center justify-between gap-1">' +
-                          '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + (docIdx + 3) + '. ' + esc(getExtraDocTypeLabel(doc.type)) + '</span>' +
+                          '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + (docIdx + 3) + '. ' + esc(getExtraDocTypeLabel(doc.type, cc.assigned_type)) + '</span>' +
                           (isDocReplaced ? '<span class="px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[10px]">Замінено</span>' : '') +
                         '</div>' +
                         '<div class="text-body-sm">' + formatOrderMeta(doc.num, doc.date) + '</div>' +
@@ -2691,12 +2777,13 @@
                   '<div class="flex flex-wrap gap-1.5">' +
                     chkEval.schema.map(function (it) {
                       var checked = Boolean(chkEval.items[it.key]);
+                      var chipLabel = (it.key === 'auth_order' && isLawyerCase) ? 'Доручення' : it.shortLabel;
                       return '<button type="button" data-toggle-checklist="' + esc(cc.id) + '" data-check-key="' + esc(it.key) + '" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border font-label text-[11px] transition-colors ' +
                         (checked
                           ? 'bg-light-safe-container dark:bg-dark-safe-container border-light-safe dark:border-dark-safe text-light-on-safe-container dark:text-dark-on-safe-container'
                           : 'bg-light-surface-variant/60 dark:bg-dark-surface-variant/60 border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant') + '">' +
                         '<span class="material-symbols-outlined text-[13px]">' + (checked ? 'check_circle' : 'radio_button_unchecked') + '</span>' +
-                        '<span>' + esc(it.shortLabel) + '</span>' +
+                        '<span>' + esc(chipLabel) + '</span>' +
                       '</button>';
                     }).join('') +
                   '</div>' +
@@ -3202,15 +3289,16 @@
   function openClientCaseModal(client, existingCase) {
     if (!client) return;
     var isEdit = Boolean(existingCase && existingCase.id);
-    var defaultBur = client.bureau_id || (state.currentUser && state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4');
-    var defaultStf = client.staff_id || (state.currentUser ? state.currentUser.id : '');
     var rec = Object.assign({
       id: '',
       client_id: client.id,
       kias_number: '',
+      service_type: '',
       case_title: '',
-      bureau_id: defaultBur,
-      staff_id: defaultStf,
+      assigned_type: 'Працівник',
+      bureau_id: '',
+      staff_id: '',
+      lawyer_name: '',
       status: 'Активна',
       grant_order_num: '',
       grant_order_date: '',
@@ -3218,6 +3306,7 @@
       auth_order_date: '',
       auth_bureau_id: '',
       auth_staff_id: '',
+      auth_lawyer_name: '',
       replace_order_num: '',
       replace_order_date: '',
       terminate_order_num: '',
@@ -3230,24 +3319,50 @@
       updated_at: ''
     }, existingCase || {});
 
-    var initPrimaryBureau = (rec.auth_bureau_id !== undefined && rec.auth_bureau_id !== '')
-      ? rec.auth_bureau_id
-      : ((rec.status !== 'Замінено' || rec.bureau_id) ? (rec.bureau_id || '') : '');
-    var initPrimaryStaff = (rec.auth_staff_id !== undefined && rec.auth_staff_id !== '')
-      ? rec.auth_staff_id
-      : ((rec.status !== 'Замінено' || rec.staff_id) ? (rec.staff_id || '') : '');
+    var initAssignedType = rec.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
+    var initIsLawyer = initAssignedType === 'Адвокат';
+    var initPrimaryBureau = (isEdit && !initIsLawyer)
+      ? ((rec.auth_bureau_id !== undefined && rec.auth_bureau_id !== '')
+          ? rec.auth_bureau_id
+          : (rec.status !== 'Замінено' ? (rec.bureau_id || '') : ''))
+      : '';
+    var initPrimaryStaff = (isEdit && !initIsLawyer)
+      ? ((rec.auth_staff_id !== undefined && rec.auth_staff_id !== '')
+          ? rec.auth_staff_id
+          : (rec.status !== 'Замінено' ? (rec.staff_id || '') : ''))
+      : '';
+    if (initPrimaryStaff && !isStaffCompatibleWithBureau(initPrimaryStaff, initPrimaryBureau)) {
+      initPrimaryStaff = '';
+    }
+    var initPrimaryLawyer = (isEdit && initIsLawyer)
+      ? String(rec.auth_lawyer_name || rec.lawyer_name || '')
+      : '';
 
     var extraDocs = parseCaseExtraOrders(rec).map(function (d) {
-      return Object.assign({ bureau_id: '', staff_id: '', linked_auth_id: '' }, d);
+      return Object.assign({ bureau_id: '', staff_id: '', lawyer_name: '', linked_auth_id: '' }, d);
     });
 
     function buildBureauDropdownHtml(selectedId) {
-      return '<option value="">— Не вказано —</option>' +
-        state.db.Bureaus.map(function (b) {
-          return '<option value="' + esc(b.id) + '"' + (selectedId === b.id ? ' selected' : '') + '>' + esc(b.short_name || b.name) + '</option>';
-        }).join('');
+      return buildCaseUnitOptions(selectedId);
     }
 
+    var serviceTypes = (Array.isArray(CFG.LEGAL_SERVICE_TYPES) ? CFG.LEGAL_SERVICE_TYPES : [
+      'здійснення представництва інтересів в суді',
+      'здійснення представництва інтересів',
+      'складення документів процесуального характеру',
+      'здійснення представництва інтересів в інших державних органах, органах місцевого самоврядування, перед іншими особами',
+      'здійснення представництва інтересів потерпілого',
+      'з питання захисту'
+    ]).slice();
+    if (rec.service_type && serviceTypes.indexOf(rec.service_type) === -1) {
+      serviceTypes.push(rec.service_type);
+    }
+    var serviceTypeOptionsHtml = '<option value="">— Оберіть вид послуги —</option>' +
+      serviceTypes.map(function (st) {
+        return '<option value="' + esc(st) + '"' + (rec.service_type === st ? ' selected' : '') + '>' + esc(st) + '</option>';
+      }).join('');
+
+    var assignedTypes = Array.isArray(CFG.CLIENT_CASE_ASSIGNED_TYPES) ? CFG.CLIENT_CASE_ASSIGNED_TYPES : ['Працівник', 'Адвокат'];
     var docTypes = Array.isArray(CFG.CLIENT_CASE_EXTRA_DOC_TYPES) ? CFG.CLIENT_CASE_EXTRA_DOC_TYPES : [
       { value: 'auth', label: 'Наказ про уповноваження' },
       { value: 'replace', label: 'Наказ про заміну' },
@@ -3261,7 +3376,7 @@
 
         '<div class="p-gutter-sm rounded bg-light-primary-tint/50 dark:bg-dark-primary-tint/50 border border-light-primary/30 dark:border-dark-primary/30 font-body text-body-sm flex flex-wrap items-center justify-between gap-2">' +
           '<span>Клієнт: <strong>' + esc(client.full_name) + '</strong></span>' +
-          '<span id="m-cc-active-worker-summary" class="font-label text-label-sm"></span>' +
+          '<span id="m-cc-active-worker-summary" class="hidden"></span>' +
         '</div>' +
 
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
@@ -3278,6 +3393,20 @@
               (CFG.CLIENT_CASE_STATUSES || ['Активна', 'Замінено', 'Припинено', 'Завершено']).map(function (st) {
                 return '<option value="' + esc(st) + '"' + (rec.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
               }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<label class="font-label text-label-md" for="m-cc-assigned-type">Призначено</label>' +
+            '<select id="m-cc-assigned-type" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              assignedTypes.map(function (at) {
+                return '<option value="' + esc(at) + '"' + (initAssignedType === at ? ' selected' : '') + '>' + esc(at) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs sm:col-span-3">' +
+            '<label class="font-label text-label-md" for="m-cc-service-type">Вид правничої послуги</label>' +
+            '<select id="m-cc-service-type" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              serviceTypeOptionsHtml +
             '</select>' +
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs sm:col-span-3">' +
@@ -3305,22 +3434,22 @@
 
           '<div id="m-cc-primary-auth-card" class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant/40 dark:bg-dark-surface-variant/40 flex flex-col gap-gutter-xs">' +
             '<div class="flex items-center justify-between gap-2">' +
-              '<p class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">2. Наказ про уповноваження працівника</p>' +
-              '<span id="m-cc-primary-auth-badge" class="px-2 py-0.5 rounded font-label text-[11px]"></span>' +
+              '<p id="m-cc-primary-auth-title" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">' + (initIsLawyer ? '2. Доручення' : '2. Наказ про уповноваження працівника') + '</p>' +
+              '<span id="m-cc-primary-auth-badge" class="hidden px-2 py-0.5 rounded font-label text-[11px]"></span>' +
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
               '<div class="flex flex-col gap-1">' +
-                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="m-cc-auth-num">№ наказу</label>' +
-                '<input id="m-cc-auth-num" type="text" value="' + esc(rec.auth_order_num) + '" placeholder="Напр. 140-б" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+                '<label id="m-cc-auth-num-label" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="m-cc-auth-num">' + (initIsLawyer ? '№ доручення' : '№ наказу') + '</label>' +
+                '<input id="m-cc-auth-num" type="text" value="' + esc(rec.auth_order_num) + '" placeholder="' + (initIsLawyer ? 'Напр. 015-0001234' : 'Напр. 140-б') + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
               '</div>' +
               '<div class="flex flex-col gap-1">' +
                 '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="m-cc-auth-date">Дата (дд.мм.рррр)</label>' +
                 '<input id="m-cc-auth-date" type="text" inputmode="numeric" maxlength="10" value="' + esc(rec.auth_order_date) + '" placeholder="дд.мм.рррр" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
               '</div>' +
             '</div>' +
-            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm pt-1">' +
+            '<div id="m-cc-auth-staff-fields" class="' + (initIsLawyer ? 'hidden ' : '') + 'grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm pt-1">' +
               '<div class="flex flex-col gap-1">' +
-                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="m-cc-auth-bureau">Бюро</label>' +
+                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="m-cc-auth-bureau">Підрозділ</label>' +
                 '<select id="m-cc-auth-bureau" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
                   buildBureauDropdownHtml(initPrimaryBureau) +
                 '</select>' +
@@ -3332,6 +3461,10 @@
                 '</select>' +
               '</div>' +
             '</div>' +
+            '<div id="m-cc-auth-lawyer-fields" class="' + (initIsLawyer ? '' : 'hidden ') + 'flex flex-col gap-1 pt-1">' +
+              '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="m-cc-auth-lawyer">ПІБ адвоката</label>' +
+              '<input id="m-cc-auth-lawyer" type="text" value="' + esc(initPrimaryLawyer) + '" placeholder="Прізвище Ім\'я По батькові" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            '</div>' +
           '</div>' +
 
           '<div id="m-cc-extra-orders-list" class="flex flex-col gap-gutter-sm"></div>' +
@@ -3339,10 +3472,12 @@
             '<p class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Додати документ у справу:</p>' +
             '<div class="flex flex-wrap gap-gutter-xs">' +
               docTypes.map(function (dt) {
+                var btnLabel = (dt.value === 'auth' && initIsLawyer) ? 'Доручення' : dt.label;
+                var btnHide = (dt.value === 'poa' && initIsLawyer) ? ' hidden' : '';
                 return (
-                  '<button type="button" data-add-extra-doc="' + esc(dt.value) + '" class="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary bg-light-surface dark:bg-dark-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm transition-colors duration-state-change">' +
+                  '<button type="button" data-add-extra-doc="' + esc(dt.value) + '" class="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary bg-light-surface dark:bg-dark-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm transition-colors duration-state-change' + btnHide + '">' +
                     '<span class="material-symbols-outlined text-[15px]">add</span>' +
-                    '<span>' + esc(dt.label) + '</span>' +
+                    '<span data-add-extra-label="' + esc(dt.value) + '">' + esc(btnLabel) + '</span>' +
                   '</button>'
                 );
               }).join('') +
@@ -3362,9 +3497,10 @@
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">' +
             evaluateCaseChecklist(rec).schema.map(function (it) {
               var ev = evaluateCaseChecklist(rec);
+              var itemLbl = (it.key === 'auth_order' && initIsLawyer) ? 'Доручення' : it.label;
               return '<label class="inline-flex items-center gap-2 font-body text-body-sm cursor-pointer">' +
                 '<input type="checkbox" data-modal-chk="' + esc(it.key) + '" ' + (ev.items[it.key] ? 'checked' : '') + ' class="w-4 h-4">' +
-                '<span>' + esc(it.label) + '</span>' +
+                '<span data-modal-chk-label="' + esc(it.key) + '">' + esc(itemLbl) + '</span>' +
               '</label>';
             }).join('') +
           '</div>' +
@@ -3389,6 +3525,13 @@
     var authDateEl = document.getElementById('m-cc-auth-date');
     var authBureauEl = document.getElementById('m-cc-auth-bureau');
     var authStaffEl = document.getElementById('m-cc-auth-staff');
+    var authLawyerEl = document.getElementById('m-cc-auth-lawyer');
+    var assignedTypeEl = document.getElementById('m-cc-assigned-type');
+    var serviceTypeEl = document.getElementById('m-cc-service-type');
+    var primaryAuthTitleEl = document.getElementById('m-cc-primary-auth-title');
+    var authNumLabelEl = document.getElementById('m-cc-auth-num-label');
+    var authStaffFieldsEl = document.getElementById('m-cc-auth-staff-fields');
+    var authLawyerFieldsEl = document.getElementById('m-cc-auth-lawyer-fields');
     var statusSel = document.getElementById('m-cc-status');
     var statusHintEl = document.getElementById('m-cc-status-hint');
     var workerSummaryEl = document.getElementById('m-cc-active-worker-summary');
@@ -3396,6 +3539,32 @@
     var extraListEl = document.getElementById('m-cc-extra-orders-list');
     var firstMeetingEl = document.getElementById('m-cc-first-meeting-date');
     var workdaysHintEl = document.getElementById('m-cc-workdays-hint');
+
+    function getCurrentAssignedType() {
+      return (assignedTypeEl && assignedTypeEl.value === 'Адвокат') ? 'Адвокат' : 'Працівник';
+    }
+
+    function syncAssignedTypeModeUI() {
+      var isLawyerMode = getCurrentAssignedType() === 'Адвокат';
+      if (primaryAuthTitleEl) {
+        primaryAuthTitleEl.textContent = isLawyerMode ? '2. Доручення' : '2. Наказ про уповноваження працівника';
+      }
+      if (authNumLabelEl) {
+        authNumLabelEl.textContent = isLawyerMode ? '№ доручення' : '№ наказу';
+      }
+      if (authNumEl) {
+        authNumEl.placeholder = isLawyerMode ? 'Напр. 015-0001234' : 'Напр. 140-б';
+      }
+      if (authStaffFieldsEl) authStaffFieldsEl.classList.toggle('hidden', isLawyerMode);
+      if (authLawyerFieldsEl) authLawyerFieldsEl.classList.toggle('hidden', !isLawyerMode);
+
+      var addAuthLbl = document.querySelector('#case-modal-form [data-add-extra-label="auth"]');
+      if (addAuthLbl) addAuthLbl.textContent = isLawyerMode ? 'Доручення' : 'Наказ про уповноваження';
+      var addPoaBtn = document.querySelector('#case-modal-form [data-add-extra-doc="poa"]');
+      if (addPoaBtn) addPoaBtn.classList.toggle('hidden', isLawyerMode);
+      var chkAuthLbl = document.querySelector('#case-modal-form [data-modal-chk-label="auth_order"]');
+      if (chkAuthLbl) chkAuthLbl.textContent = isLawyerMode ? 'Доручення' : 'Наказ про уповноваження';
+    }
 
     if (grantNumEl) {
       grantNumEl.addEventListener('input', function () {
@@ -3438,34 +3607,55 @@
         num: authNumEl ? authNumEl.value : '',
         date: authDateEl ? authDateEl.value : '',
         bureau_id: authBureauEl ? authBureauEl.value : '',
-        staff_id: authStaffEl ? authStaffEl.value : ''
+        staff_id: authStaffEl ? authStaffEl.value : '',
+        lawyer_name: authLawyerEl ? authLawyerEl.value : ''
       };
     }
 
     var lastAutoAppliedStatus = null;
 
     function syncCaseDerivedUI(shouldAutoStatus) {
-      var chron = computeCaseChronology(readPrimaryAuthState(), extraDocs);
+      var mode = getCurrentAssignedType();
+      var isLawyerMode = mode === 'Адвокат';
+      var pState = readPrimaryAuthState();
+      var chron = computeCaseChronology(pState, extraDocs, mode);
 
       if (workerSummaryEl) {
-        if (chron.activeAuth) {
-          var actSt = chron.effectiveStaffId ? getStaffById(chron.effectiveStaffId) : null;
-          var actBur = chron.effectiveBureauId ? getBureauShortName(chron.effectiveBureauId) : '';
-          var lbl = [actBur, actSt ? shortName(actSt.full_name) : 'працівник не призначений'].filter(Boolean).join(' · ');
+        if (chron.hasValidActiveExecutor) {
+          var lbl = '';
+          if (isLawyerMode) {
+            lbl = 'Адвокат · ' + chron.effectiveLawyerName;
+          } else {
+            var actSt = chron.effectiveStaffId ? getStaffById(chron.effectiveStaffId) : null;
+            var actBur = chron.effectiveBureauId ? getBureauShortName(chron.effectiveBureauId) : '';
+            lbl = [actBur, actSt ? shortName(actSt.full_name) : ''].filter(Boolean).join(' · ');
+          }
           workerSummaryEl.className = 'font-label text-label-sm text-light-primary dark:text-dark-primary';
           workerSummaryEl.textContent = 'Чинний виконавець: ' + lbl;
-        } else {
+        } else if (!chron.activeAuth && chron.lastEventType === 'replace') {
           workerSummaryEl.className = 'font-label text-label-sm text-light-warning dark:text-dark-warning';
-          workerSummaryEl.textContent = 'Уповноваженого замінено — додайте новий наказ про уповноваження';
+          workerSummaryEl.textContent = isLawyerMode
+            ? 'Адвоката замінено — додайте нове доручення'
+            : 'Уповноваженого замінено — додайте новий наказ про уповноваження';
+        } else {
+          workerSummaryEl.className = 'hidden';
+          workerSummaryEl.textContent = '';
         }
       }
 
       if (primaryBadgeEl) {
+        var pHasReq = hasAuthOrderRequisites(pState);
         var pRep = Boolean(chron.replacedAuthIds['__PRIMARY_AUTH__']);
-        primaryBadgeEl.textContent = pRep ? 'Замінено (не відноситься до справи)' : 'Чинний';
-        primaryBadgeEl.className = 'px-2 py-0.5 rounded font-label text-[11px] ' + (pRep
-          ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
-          : 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container');
+        if (pRep) {
+          primaryBadgeEl.textContent = 'Замінено (не відноситься до справи)';
+          primaryBadgeEl.className = 'px-2 py-0.5 rounded font-label text-[11px] bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container';
+        } else if (pHasReq && chron.activeAuth && chron.activeAuth.id === '__PRIMARY_AUTH__') {
+          primaryBadgeEl.textContent = isLawyerMode ? 'Чинне' : 'Чинний';
+          primaryBadgeEl.className = 'px-2 py-0.5 rounded font-label text-[11px] bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container';
+        } else {
+          primaryBadgeEl.textContent = '';
+          primaryBadgeEl.className = 'hidden';
+        }
       }
 
       if (shouldAutoStatus !== false && statusSel) {
@@ -3499,10 +3689,17 @@
             var bEl = extraListEl.querySelector('[data-auth-badge-idx="' + idx + '"]');
             if (bEl) {
               var isRep = Boolean(chron.replacedAuthIds[doc.id]);
-              bEl.textContent = isRep ? 'Замінено (не відноситься до справи)' : (chron.activeAuth && chron.activeAuth.id === doc.id ? 'Чинний' : 'Уповноваження');
-              bEl.className = 'px-2 py-0.5 rounded font-label text-[11px] ' + (isRep
-                ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
-                : 'bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container');
+              var docHasReq = hasAuthOrderRequisites(doc);
+              if (isRep) {
+                bEl.textContent = 'Замінено (не відноситься до справи)';
+                bEl.className = 'px-2 py-0.5 rounded font-label text-[11px] bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container';
+              } else if (docHasReq && chron.activeAuth && chron.activeAuth.id === doc.id) {
+                bEl.textContent = isLawyerMode ? 'Чинне' : 'Чинний';
+                bEl.className = 'px-2 py-0.5 rounded font-label text-[11px] bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container';
+              } else {
+                bEl.textContent = '';
+                bEl.className = 'hidden';
+              }
             }
           } else if (doc.type === 'poa') {
             var pEl = extraListEl.querySelector('[data-poa-summary-idx="' + idx + '"]');
@@ -3558,7 +3755,8 @@
 
     function refreshPoaSelectOptionsInDom() {
       if (!extraListEl) return;
-      var chron = computeCaseChronology(readPrimaryAuthState(), extraDocs);
+      var mode = getCurrentAssignedType();
+      var chron = computeCaseChronology(readPrimaryAuthState(), extraDocs, mode);
       extraDocs.forEach(function (doc, idx) {
         if (doc.type !== 'poa') return;
         var sel = extraListEl.querySelector('[data-extra-linked-auth="' + idx + '"]');
@@ -3575,39 +3773,60 @@
 
     function renderExtraDocsList(focusLast) {
       if (!extraListEl) return;
+      var mode = getCurrentAssignedType();
+      var isLawyerMode = mode === 'Адвокат';
       if (!extraDocs.length) {
         extraListEl.innerHTML = '';
         syncCaseDerivedUI(true);
         return;
       }
-      var chron = computeCaseChronology(readPrimaryAuthState(), extraDocs);
+      var chron = computeCaseChronology(readPrimaryAuthState(), extraDocs, mode);
       extraListEl.innerHTML = extraDocs.map(function (doc, idx) {
-        var title = (idx + 3) + '. ' + getExtraDocTypeLabel(doc.type);
+        if (doc.type === 'poa' && isLawyerMode) return '';
+        var title = (idx + 3) + '. ' + getExtraDocTypeLabel(doc.type, mode);
         var numId = 'm-cc-extra-num-' + idx;
         var dateId = 'm-cc-extra-date-' + idx;
+        var numLabel = doc.type === 'poa'
+          ? '№ довіреності'
+          : ((doc.type === 'auth' && isLawyerMode) ? '№ доручення' : '№ наказу');
+        var numPlaceholder = (doc.type === 'auth' && isLawyerMode) ? 'Напр. 015-0001234' : 'Напр. 140-б';
         var extraBody = '';
 
         if (doc.type === 'auth') {
-          var burId = 'm-cc-extra-bur-' + idx;
-          var stfId = 'm-cc-extra-stf-' + idx;
-          extraBody =
-            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm pt-1">' +
-              '<div class="flex flex-col gap-1">' +
-                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + burId + '">Бюро</label>' +
-                '<select id="' + burId + '" data-extra-bureau="' + idx + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
-                  buildBureauDropdownHtml(doc.bureau_id || '') +
-                '</select>' +
-              '</div>' +
-              '<div class="flex flex-col gap-1">' +
-                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + stfId + '">Уповноважений працівник</label>' +
-                '<select id="' + stfId + '" data-extra-staff="' + idx + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
-                  buildCaseStaffOptions(doc.staff_id || '', doc.bureau_id || '') +
-                '</select>' +
-              '</div>' +
-            '</div>';
+          if (isLawyerMode) {
+            var lawId = 'm-cc-extra-lawyer-' + idx;
+            extraBody =
+              '<div class="flex flex-col gap-1 pt-1">' +
+                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + lawId + '">ПІБ адвоката</label>' +
+                '<input id="' + lawId + '" data-extra-lawyer="' + idx + '" type="text" value="' + esc(doc.lawyer_name || '') + '" placeholder="Прізвище Ім\'я По батькові" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              '</div>';
+          } else {
+            var burId = 'm-cc-extra-bur-' + idx;
+            var stfId = 'm-cc-extra-stf-' + idx;
+            var compatSt = isStaffCompatibleWithBureau(doc.staff_id || '', doc.bureau_id || '') ? (doc.staff_id || '') : '';
+            extraBody =
+              '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm pt-1">' +
+                '<div class="flex flex-col gap-1">' +
+                  '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + burId + '">Підрозділ</label>' +
+                  '<select id="' + burId + '" data-extra-bureau="' + idx + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                    buildBureauDropdownHtml(doc.bureau_id || '') +
+                  '</select>' +
+                '</div>' +
+                '<div class="flex flex-col gap-1">' +
+                  '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + stfId + '">Уповноважений працівник</label>' +
+                  '<select id="' + stfId + '" data-extra-staff="' + idx + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                    buildCaseStaffOptions(compatSt, doc.bureau_id || '') +
+                  '</select>' +
+                '</div>' +
+              '</div>';
+          }
         } else if (doc.type === 'replace') {
           extraBody =
-            '<p class="font-body text-[11px] text-light-warning dark:text-dark-warning">Після заміни попередній уповноважений працівник більше не відноситься до справи, доки не буде додано новий «Наказ про уповноваження».</p>';
+            '<p class="font-body text-[11px] text-light-warning dark:text-dark-warning">' +
+              (isLawyerMode
+                ? 'Після заміни попередній адвокат більше не відноситься до справи, доки не буде додано нове «Доручення».'
+                : 'Після заміни попередній уповноважений працівник більше не відноситься до справи, доки не буде додано новий «Наказ про уповноваження».') +
+            '</p>';
         } else if (doc.type === 'poa') {
           var linkId = 'm-cc-extra-link-' + idx;
           var prec = getPrecedingAuthEntries(idx);
@@ -3637,7 +3856,7 @@
             '<div class="flex items-center justify-between gap-gutter-xs">' +
               '<div class="flex items-center gap-2 min-w-0">' +
                 '<p class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">' + esc(title) + '</p>' +
-                (doc.type === 'auth' ? '<span data-auth-badge-idx="' + idx + '" class="px-2 py-0.5 rounded font-label text-[11px]"></span>' : '') +
+                (doc.type === 'auth' ? '<span data-auth-badge-idx="' + idx + '" class="hidden px-2 py-0.5 rounded font-label text-[11px]"></span>' : '') +
               '</div>' +
               '<button type="button" data-remove-extra-doc="' + idx + '" title="Видалити документ" aria-label="Видалити документ" class="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical bg-light-surface dark:bg-dark-surface shrink-0">' +
                 '<span class="material-symbols-outlined text-[16px]">delete</span>' +
@@ -3645,8 +3864,8 @@
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
               '<div class="flex flex-col gap-1">' +
-                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + numId + '">' + (doc.type === 'poa' ? '№ довіреності' : '№ наказу') + '</label>' +
-                '<input id="' + numId + '" data-extra-num="' + idx + '" type="text" value="' + esc(doc.num) + '" placeholder="Напр. 140-б" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+                '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + numId + '">' + numLabel + '</label>' +
+                '<input id="' + numId + '" data-extra-num="' + idx + '" type="text" value="' + esc(doc.num) + '" placeholder="' + numPlaceholder + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
               '</div>' +
               '<div class="flex flex-col gap-1">' +
                 '<label class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" for="' + dateId + '">Дата (дд.мм.рррр)</label>' +
@@ -3672,6 +3891,14 @@
         inp.addEventListener('input', function () {
           var i = Number(inp.getAttribute('data-extra-date'));
           if (extraDocs[i]) extraDocs[i].date = inp.value;
+          syncCaseDerivedUI(true);
+        });
+      });
+
+      extraListEl.querySelectorAll('[data-extra-lawyer]').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          var i = Number(inp.getAttribute('data-extra-lawyer'));
+          if (extraDocs[i]) extraDocs[i].lawyer_name = inp.value;
           syncCaseDerivedUI(true);
         });
       });
@@ -3737,6 +3964,11 @@
         syncCaseDerivedUI(true);
       });
     }
+    if (authLawyerEl) {
+      authLawyerEl.addEventListener('input', function () {
+        syncCaseDerivedUI(true);
+      });
+    }
     if (authBureauEl && authStaffEl) {
       authBureauEl.addEventListener('change', function () {
         var curSt = authStaffEl.value;
@@ -3752,13 +3984,21 @@
         syncCaseDerivedUI(true);
       });
     }
+    if (assignedTypeEl) {
+      assignedTypeEl.addEventListener('change', function () {
+        syncAssignedTypeModeUI();
+        renderExtraDocsList(false);
+      });
+    }
 
+    syncAssignedTypeModeUI();
     renderExtraDocsList(false);
 
     document.querySelectorAll('#case-modal-form [data-add-extra-doc]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var docType = btn.getAttribute('data-add-extra-doc') || 'replace';
-        var curChron = computeCaseChronology(readPrimaryAuthState(), extraDocs);
+        var curMode = getCurrentAssignedType();
+        var curChron = computeCaseChronology(readPrimaryAuthState(), extraDocs, curMode);
         var newDoc = {
           id: genId('ORD'),
           type: docType,
@@ -3766,11 +4006,10 @@
           date: '',
           bureau_id: '',
           staff_id: '',
+          lawyer_name: '',
           linked_auth_id: ''
         };
-        if (docType === 'auth') {
-          newDoc.bureau_id = curChron.effectiveBureauId || defaultBur || '';
-        } else if (docType === 'poa') {
+        if (docType === 'poa') {
           newDoc.linked_auth_id = curChron.activeAuth
             ? curChron.activeAuth.id
             : (curChron.authEntries.length ? curChron.authEntries[curChron.authEntries.length - 1].id : '__PRIMARY_AUTH__');
@@ -3791,9 +4030,12 @@
         return;
       }
 
+      var finalAssignedType = getCurrentAssignedType();
+      var isLawyerMode = finalAssignedType === 'Адвокат';
+
       var dateChecks = [
         [grantDateEl, '1. Наказ про надання БВПД'],
-        [authDateEl, '2. Наказ про уповноваження працівника']
+        [authDateEl, isLawyerMode ? '2. Доручення' : '2. Наказ про уповноваження працівника']
       ];
       for (var i = 0; i < dateChecks.length; i++) {
         if (!isValidUaDateStr(dateChecks[i][0].value.trim())) {
@@ -3805,9 +4047,10 @@
       }
 
       for (var j = 0; j < extraDocs.length; j++) {
+        if (extraDocs[j].type === 'poa' && isLawyerMode) continue;
         var dVal = String(extraDocs[j].date || '').trim();
         if (!isValidUaDateStr(dVal)) {
-          errEl.textContent = 'Некоректна дата у полі «' + (j + 3) + '. ' + getExtraDocTypeLabel(extraDocs[j].type) + '». Введіть у форматі дд.мм.рррр.';
+          errEl.textContent = 'Некоректна дата у полі «' + (j + 3) + '. ' + getExtraDocTypeLabel(extraDocs[j].type, finalAssignedType) + '». Введіть у форматі дд.мм.рррр.';
           errEl.classList.remove('hidden');
           var badDateInput = extraListEl ? extraListEl.querySelector('[data-extra-date="' + j + '"]') : null;
           if (badDateInput) badDateInput.focus();
@@ -3832,8 +4075,15 @@
           date: String(d.date || '').trim()
         };
         if (obj.type === 'auth') {
-          obj.bureau_id = String(d.bureau_id || '');
-          obj.staff_id = String(d.staff_id || '');
+          if (isLawyerMode) {
+            obj.bureau_id = '';
+            obj.staff_id = '';
+            obj.lawyer_name = String(d.lawyer_name || '').trim();
+          } else {
+            obj.bureau_id = String(d.bureau_id || '');
+            obj.staff_id = isStaffCompatibleWithBureau(d.staff_id || '', obj.bureau_id) ? String(d.staff_id || '') : '';
+            obj.lawyer_name = '';
+          }
         } else if (obj.type === 'poa') {
           obj.linked_auth_id = String(d.linked_auth_id || '__PRIMARY_AUTH__');
         }
@@ -3847,7 +4097,15 @@
       });
 
       var primaryAuth = readPrimaryAuthState();
-      var finalChron = computeCaseChronology(primaryAuth, cleanedExtra);
+      if (isLawyerMode) {
+        primaryAuth.bureau_id = '';
+        primaryAuth.staff_id = '';
+        primaryAuth.lawyer_name = String(primaryAuth.lawyer_name || '').trim();
+      } else {
+        primaryAuth.staff_id = isStaffCompatibleWithBureau(primaryAuth.staff_id, primaryAuth.bureau_id) ? primaryAuth.staff_id : '';
+        primaryAuth.lawyer_name = '';
+      }
+      var finalChron = computeCaseChronology(primaryAuth, cleanedExtra, finalAssignedType);
       var finalStatus = statusSel.value;
       if (finalChron.hasTerminateWithRequisites) {
         finalStatus = 'Припинено';
@@ -3884,16 +4142,20 @@
         id: isEdit ? rec.id : genId('CAS'),
         client_id: client.id,
         kias_number: document.getElementById('m-cc-kias').value.trim(),
+        service_type: serviceTypeEl ? serviceTypeEl.value.trim() : '',
         case_title: titleVal,
+        assigned_type: finalAssignedType,
         bureau_id: finalChron.effectiveBureauId,
         staff_id: finalChron.effectiveStaffId,
+        lawyer_name: finalChron.effectiveLawyerName,
         status: finalStatus,
         grant_order_num: document.getElementById('m-cc-grant-num').value.trim(),
         grant_order_date: grantDateEl.value.trim(),
         auth_order_num: primaryAuth.num.trim(),
         auth_order_date: authDateEl.value.trim(),
-        auth_bureau_id: primaryAuth.bureau_id,
-        auth_staff_id: primaryAuth.staff_id,
+        auth_bureau_id: isLawyerMode ? '' : primaryAuth.bureau_id,
+        auth_staff_id: isLawyerMode ? '' : primaryAuth.staff_id,
+        auth_lawyer_name: isLawyerMode ? primaryAuth.lawyer_name : '',
         replace_order_num: lastReplace ? lastReplace.num : '',
         replace_order_date: lastReplace ? lastReplace.date : '',
         terminate_order_num: lastTerminate ? lastTerminate.num : '',
@@ -4932,21 +5194,27 @@
     });
     activeCases.forEach(function (cc) {
       var cl = clientsById[cc.client_id];
-      var st = (cc.staff_id || cc.auth_staff_id) ? getStaffById(cc.staff_id || cc.auth_staff_id) : null;
+      var isLawyerCase = cc.assigned_type === 'Адвокат';
+      var st = (!isLawyerCase && (cc.staff_id || cc.auth_staff_id)) ? getStaffById(cc.staff_id || cc.auth_staff_id) : null;
       var caseLabel = 'Справа ' + (cc.kias_number ? ('КІАС ' + cc.kias_number) : (cc.case_title || cc.id)) + (cl ? (' (' + shortName(cl.full_name) + ')') : '');
-      var ownerLabel = 'Відповідальний: ' + (st ? st.full_name : getBureauShortName(cc.bureau_id));
+      var unitTxt = cc.bureau_id ? getBureauShortName(cc.bureau_id) : '';
+      var ownerLabel = isLawyerCase
+        ? ('Адвокат: ' + (cc.lawyer_name || cc.auth_lawyer_name || 'не вказано'))
+        : ('Відповідальний: ' + (st ? st.full_name : (unitTxt || 'не призначено')));
 
       if (!String(cc.auth_order_num || '').trim()) {
         alerts.push({
           type: 'missing-order',
           icon: 'gavel',
           iconClass: 'text-light-critical dark:text-dark-critical',
-          text: caseLabel + ' — відсутній наказ про уповноваження · ' + getBureauShortName(cc.bureau_id),
+          text: caseLabel + (isLawyerCase ? ' — відсутнє доручення' : (' — відсутній наказ про уповноваження' + (unitTxt ? ' · ' + unitTxt : ''))),
           owner: ownerLabel,
           actionKind: 'client',
           actionId: cc.client_id || ''
         });
       }
+
+      if (isLawyerCase) return;
 
       var chk = evaluateCaseChecklist(cc);
       if (chk.isOver7WorkDays || chk.isMeetingOverdueNoProtocol) {
@@ -4954,7 +5222,7 @@
           type: 'dossier',
           icon: 'rule_folder',
           iconClass: 'text-light-critical dark:text-dark-critical',
-          text: caseLabel + ' — ' + (chk.isOver7WorkDays ? ('1-а зустріч через ' + chk.workingDaysDiff + ' роб. дн. (> 7)') : ('прострочено протокол 1-ї зустрічі (' + chk.daysSinceAuth + ' роб. дн.)')) + ' · ' + getBureauShortName(cc.bureau_id),
+          text: caseLabel + ' — ' + (chk.isOver7WorkDays ? ('1-а зустріч через ' + chk.workingDaysDiff + ' роб. дн. (> 7)') : ('прострочено протокол 1-ї зустрічі (' + chk.daysSinceAuth + ' роб. дн.)')) + (unitTxt ? ' · ' + unitTxt : ''),
           owner: ownerLabel,
           actionKind: 'client',
           actionId: cc.client_id || ''
@@ -4964,7 +5232,7 @@
           type: 'dossier',
           icon: 'folder_off',
           iconClass: 'text-light-warning dark:text-dark-warning',
-          text: caseLabel + ' — неповне досьє (' + chk.doneCount + '/' + chk.total + ') · ' + getBureauShortName(cc.bureau_id),
+          text: caseLabel + ' — неповне досьє (' + chk.doneCount + '/' + chk.total + ')' + (unitTxt ? ' · ' + unitTxt : ''),
           owner: ownerLabel,
           actionKind: 'client',
           actionId: cc.client_id || ''
@@ -9101,6 +9369,7 @@
         }
       } else if (event.data.type === 'bpd:bvpd-save-client' && event.data.payload) {
         var bp = event.data.payload;
+        var cp = (event.data.casePayload && typeof event.data.casePayload === 'object') ? event.data.casePayload : null;
         var isAutoBvpd = Boolean(event.data.auto);
         var bName = String(bp.full_name || bp.clientName || '').trim();
         if (!bName) {
@@ -9110,8 +9379,15 @@
         if (!state.db.Clients) state.db.Clients = [];
         var nowBvpdIso = new Date().toISOString().slice(0, 19);
         var dups = findDuplicateClients({ full_name: bName, phone: bp.phone || '', rnokpp: bp.rnokpp || '' }, '');
+        var targetClientObj = null;
+        var clientSyncPromise = Promise.resolve();
+        var clientUpdated = false;
+        var clientCreated = false;
+        var clientDupReason = '';
+
         if (dups.length) {
           var targetCl = dups[0].client;
+          clientDupReason = dups[0].reasons.join(', ');
           var mergedFields = {
             full_name: bName || targetCl.full_name || '',
             phone: bp.phone || targetCl.phone || '',
@@ -9125,18 +9401,20 @@
           var hasFieldChanges = Object.keys(mergedFields).some(function (k) {
             return String(mergedFields[k] || '') !== String(targetCl[k] || '');
           });
-          if (isAutoBvpd && !hasFieldChanges) {
+          if (hasFieldChanges || !isAutoBvpd) {
+            var updatedCl = Object.assign({}, targetCl, mergedFields, { updated_at: nowBvpdIso });
+            var tIdx = state.db.Clients.findIndex(function (c) { return c.id === targetCl.id; });
+            if (tIdx !== -1) state.db.Clients[tIdx] = updatedCl;
+            targetClientObj = updatedCl;
+            clientUpdated = true;
+            state.filters.selectedClientId = updatedCl.id;
+            saveDbToCache();
+            clientSyncPromise = syncMutationToCloud('update', 'Clients', { record: updatedCl });
+            updateNavBadges();
+          } else {
+            targetClientObj = targetCl;
             state.filters.selectedClientId = targetCl.id;
-            return;
           }
-          var updatedCl = Object.assign({}, targetCl, mergedFields, { updated_at: nowBvpdIso });
-          var tIdx = state.db.Clients.findIndex(function (c) { return c.id === targetCl.id; });
-          if (tIdx !== -1) state.db.Clients[tIdx] = updatedCl;
-          state.filters.selectedClientId = updatedCl.id;
-          saveDbToCache();
-          syncMutationToCloud('update', 'Clients', { record: updatedCl });
-          updateNavBadges();
-          showToast((isAutoBvpd ? 'Автооновлено' : 'Оновлено') + ' картку клієнта «' + updatedCl.full_name + '» у Базі клієнтів (' + dups[0].reasons.join(', ') + ')', 'safe');
         } else {
           var newCl = {
             id: genId('CLN'),
@@ -9156,11 +9434,108 @@
             updated_at: nowBvpdIso
           };
           state.db.Clients.unshift(newCl);
+          targetClientObj = newCl;
+          clientCreated = true;
           state.filters.selectedClientId = newCl.id;
           saveDbToCache();
-          syncMutationToCloud('create', 'Clients', { record: newCl });
+          clientSyncPromise = syncMutationToCloud('create', 'Clients', { record: newCl });
           updateNavBadges();
-          showToast((isAutoBvpd ? 'Автозбережено клієнта' : 'Клієнта') + ' «' + newCl.full_name + '» у Базі клієнтів', 'safe');
+        }
+
+        var caseToastMsg = '';
+        if (cp && targetClientObj) {
+          if (!state.db.ClientCases) state.db.ClientCases = [];
+          var cpAssignedType = cp.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
+          var cpKias = String(cp.kias_number || '').trim();
+          var cpServiceType = String(cp.service_type || '').trim();
+          var cpTitle = String(cp.case_title || cpServiceType || 'Справа БВПД').trim();
+
+          var matchBvpdCase = null;
+          if (cpKias) {
+            var cpKiasLower = cpKias.toLowerCase();
+            matchBvpdCase = state.db.ClientCases.find(function (cc) {
+              return cc.client_id === targetClientObj.id && String(cc.kias_number || '').trim().toLowerCase() === cpKiasLower;
+            });
+          }
+          if (!matchBvpdCase && cpTitle) {
+            var cpTitleLower = cpTitle.toLowerCase();
+            matchBvpdCase = state.db.ClientCases.find(function (cc) {
+              var existingKias = String(cc.kias_number || '').trim().toLowerCase();
+              if (cpKias && existingKias && existingKias !== cpKias.toLowerCase()) return false;
+              return cc.client_id === targetClientObj.id && String(cc.case_title || '').trim().toLowerCase() === cpTitleLower;
+            });
+          }
+
+          if (matchBvpdCase) {
+            var isSwitchingToLawyer = cpAssignedType === 'Адвокат';
+            var updatedCase = Object.assign({}, matchBvpdCase, {
+              kias_number: cpKias || matchBvpdCase.kias_number || '',
+              service_type: cpServiceType || matchBvpdCase.service_type || '',
+              case_title: matchBvpdCase.case_title || cpTitle,
+              assigned_type: cpAssignedType,
+              bureau_id: isSwitchingToLawyer ? '' : (matchBvpdCase.bureau_id || ''),
+              staff_id: isSwitchingToLawyer ? '' : (matchBvpdCase.staff_id || ''),
+              auth_bureau_id: isSwitchingToLawyer ? '' : (matchBvpdCase.auth_bureau_id || ''),
+              auth_staff_id: isSwitchingToLawyer ? '' : (matchBvpdCase.auth_staff_id || ''),
+              lawyer_name: isSwitchingToLawyer ? (matchBvpdCase.lawyer_name || '') : '',
+              auth_lawyer_name: isSwitchingToLawyer ? (matchBvpdCase.auth_lawyer_name || '') : '',
+              updated_at: nowBvpdIso
+            });
+            var mcIdx = state.db.ClientCases.findIndex(function (cc) { return cc.id === matchBvpdCase.id; });
+            if (mcIdx !== -1) state.db.ClientCases[mcIdx] = updatedCase;
+            saveDbToCache();
+            Promise.resolve(clientSyncPromise).then(function () {
+              return syncMutationToCloud('update', 'ClientCases', { record: updatedCase });
+            });
+            updateNavBadges();
+            caseToastMsg = 'Оновлено справу клієнта «' + targetClientObj.full_name + '» (Призначено: ' + cpAssignedType + ')';
+          } else {
+            var newBvpdCase = {
+              id: genId('CAS'),
+              client_id: targetClientObj.id,
+              kias_number: cpKias,
+              service_type: cpServiceType,
+              case_title: cpTitle,
+              assigned_type: cpAssignedType,
+              bureau_id: '',
+              staff_id: '',
+              lawyer_name: '',
+              status: 'Активна',
+              grant_order_num: '',
+              grant_order_date: '',
+              auth_order_num: '',
+              auth_order_date: '',
+              auth_bureau_id: '',
+              auth_staff_id: '',
+              auth_lawyer_name: '',
+              replace_order_num: '',
+              replace_order_date: '',
+              terminate_order_num: '',
+              terminate_order_date: '',
+              extra_orders: [],
+              extra_orders_json: '[]',
+              dossier_checklist_json: '{}',
+              notes: '',
+              created_by: state.currentUser ? state.currentUser.id : '',
+              created_at: nowBvpdIso,
+              updated_at: nowBvpdIso
+            };
+            state.db.ClientCases.unshift(newBvpdCase);
+            saveDbToCache();
+            Promise.resolve(clientSyncPromise).then(function () {
+              return syncMutationToCloud('create', 'ClientCases', { record: newBvpdCase });
+            });
+            updateNavBadges();
+            caseToastMsg = 'Додано справу клієнта «' + targetClientObj.full_name + '» (Призначено: ' + cpAssignedType + ')';
+          }
+        }
+
+        if (caseToastMsg) {
+          showToast(caseToastMsg, 'safe');
+        } else if (clientCreated) {
+          showToast((isAutoBvpd ? 'Автозбережено клієнта' : 'Клієнта') + ' «' + targetClientObj.full_name + '» у Базі клієнтів', 'safe');
+        } else if (clientUpdated) {
+          showToast((isAutoBvpd ? 'Автооновлено' : 'Оновлено') + ' картку клієнта «' + targetClientObj.full_name + '» у Базі клієнтів (' + clientDupReason + ')', 'safe');
         }
       } else if (event.data.type === 'bpd:nakaz10-sync-case' && event.data.payload) {
         var np = event.data.payload;
@@ -9229,20 +9604,27 @@
             state.db.Clients.unshift(linkedCl);
             syncMutationToCloud('create', 'Clients', { record: linkedCl });
           }
+          var hasN10Auth = Boolean(np.authOrderNum || np.authOrderDate);
+          var n10Bur = hasN10Auth ? (linkedCl.bureau_id || (state.currentUser ? state.currentUser.bureau_id : '')) : '';
+          var n10Stf = hasN10Auth ? (state.currentUser && state.currentUser.bureau_id === n10Bur ? state.currentUser.id : '') : '';
           var newCaseRec = {
             id: genId('CAS'),
             client_id: linkedCl.id,
             kias_number: String(np.kiasNumber || ''),
+            service_type: String(np.serviceType || ''),
             case_title: String(np.issueSummary || 'Справа БВПД (з Досьє)'),
-            bureau_id: linkedCl.bureau_id || (state.currentUser && state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4'),
-            staff_id: state.currentUser ? state.currentUser.id : '',
+            assigned_type: 'Працівник',
+            bureau_id: n10Bur,
+            staff_id: n10Stf,
+            lawyer_name: '',
             status: 'Активна',
             grant_order_num: String(np.grantOrderNum || ''),
             grant_order_date: String(np.grantOrderDate || ''),
             auth_order_num: String(np.authOrderNum || ''),
             auth_order_date: String(np.authOrderDate || ''),
-            auth_bureau_id: linkedCl.bureau_id || '',
-            auth_staff_id: state.currentUser ? state.currentUser.id : '',
+            auth_bureau_id: n10Bur,
+            auth_staff_id: n10Stf,
+            auth_lawyer_name: '',
             replace_order_num: '',
             replace_order_date: '',
             terminate_order_num: '',

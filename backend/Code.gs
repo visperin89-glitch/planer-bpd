@@ -15,7 +15,7 @@ var SHEET_SCHEMAS = {
   RecurringTemplates: ['id', 'title', 'description', 'frequency', 'day_trigger', 'target_bureau_ids', 'is_active'],
   AuditLog: ['id', 'created_at', 'actor_id', 'actor_name', 'actor_email', 'action', 'entity', 'entity_id', 'summary'],
   Clients: ['id', 'full_name', 'phone', 'email', 'address', 'passport_info', 'rnokpp', 'birth_date', 'category', 'bureau_id', 'staff_id', 'notes', 'created_by', 'created_at', 'updated_at'],
-  ClientCases: ['id', 'client_id', 'kias_number', 'case_title', 'bureau_id', 'staff_id', 'status', 'grant_order_num', 'grant_order_date', 'auth_order_num', 'auth_order_date', 'auth_bureau_id', 'auth_staff_id', 'replace_order_num', 'replace_order_date', 'terminate_order_num', 'terminate_order_date', 'extra_orders_json', 'dossier_checklist_json', 'notes', 'created_by', 'created_at', 'updated_at'],
+  ClientCases: ['id', 'client_id', 'kias_number', 'service_type', 'case_title', 'assigned_type', 'bureau_id', 'staff_id', 'lawyer_name', 'status', 'grant_order_num', 'grant_order_date', 'auth_order_num', 'auth_order_date', 'auth_bureau_id', 'auth_staff_id', 'auth_lawyer_name', 'replace_order_num', 'replace_order_date', 'terminate_order_num', 'terminate_order_date', 'extra_orders_json', 'dossier_checklist_json', 'notes', 'created_by', 'created_at', 'updated_at'],
   DirectoryOrgs: ['id', 'category', 'name', 'short_name', 'district', 'address', 'edrpou', 'email', 'phone', 'court_fee_info', 'notes', 'is_active', 'updated_at'],
   Nakaz10Cases: ['id', 'staff_id', 'bureau_id', 'client_pib', 'kias_number', 'updated_at', 'deleted_at', 'payload_json']
 };

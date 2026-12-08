@@ -1330,8 +1330,11 @@ document.addEventListener('DOMContentLoaded', function () {
             await ensureAllNamesDeclined();
             isFormDirty = false;
             await actionFn();
-            if (opts && opts.autoSyncClient) {
-                sendClientToPlanerClients({ silent: true });
+            if (opts && (opts.autoSyncClient || opts.autoSyncCase)) {
+                const casePayload = opts.autoSyncCase
+                    ? collectCasePayloadForPlaner(opts.autoSyncCase.assigned_type)
+                    : null;
+                sendClientToPlanerClients({ silent: true, casePayload });
             }
         } finally {
             document.body.style.cursor = 'default';
@@ -1350,8 +1353,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // Слухачі кнопок генерації DOCX
     document.getElementById('btnGenerateDoc')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true }));
     document.getElementById('btnGenerateTalon')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateTalon(), { autoSyncClient: true }));
-    document.getElementById('btnGenerateOrderLawyer')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateOrder(true), { autoSyncClient: true }));
-    document.getElementById('btnGenerateOrderEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateOrder(false), { autoSyncClient: true }));
+    document.getElementById('btnGenerateOrderLawyer')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateOrder(true), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Адвокат' } }));
+    document.getElementById('btnGenerateOrderEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateOrder(false), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Працівник' } }));
     document.getElementById('btnGenerateLetterLawyer')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateServiceLetter(true), { autoSyncClient: true }));
     document.getElementById('btnGenerateLetterEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateServiceLetter(false), { autoSyncClient: true }));
 
@@ -1379,7 +1382,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const st = window._lastPreviewState || { type: 'zayava', isLawyer: false };
         if (st.type === 'zayava') handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true });
         else if (st.type === 'talon') handleAction(() => window.DocxGenerator.generateTalon(), { autoSyncClient: true });
-        else if (st.type === 'order') handleAction(() => window.DocxGenerator.generateOrder(!!st.isLawyer), { autoSyncClient: true });
+        else if (st.type === 'order') handleAction(() => window.DocxGenerator.generateOrder(!!st.isLawyer), { autoSyncClient: true, autoSyncCase: { assigned_type: st.isLawyer ? 'Адвокат' : 'Працівник' } });
         else if (st.type === 'letter') handleAction(() => window.DocxGenerator.generateServiceLetter(!!st.isLawyer), { autoSyncClient: true });
     });
 
@@ -1618,6 +1621,22 @@ document.addEventListener('DOMContentLoaded', function () {
             caseDetailsEl.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
+        if (handoff.serviceType) {
+            const qSel = document.getElementById('questionDetails');
+            if (qSel && Array.from(qSel.options).some(opt => opt.value === handoff.serviceType)) {
+                qSel.value = handoff.serviceType;
+                qSel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        if (handoff.kiasNumber) {
+            const rkzkEl = document.getElementById('rkzkNum');
+            if (rkzkEl && !rkzkEl.value.trim()) {
+                rkzkEl.value = handoff.kiasNumber;
+                rkzkEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
         if (handoff.clientCategory) {
             const catEl = document.getElementById('lawPointSearch');
             if (catEl) {
@@ -1646,8 +1665,60 @@ document.addEventListener('DOMContentLoaded', function () {
         showToast('Дані клієнта «' + handoff.clientName + '» підставлено з ' + sourceLabel, true);
     }
 
+    function collectCasePayloadForPlaner(assignedType) {
+        const gV = (id) => (document.getElementById(id)?.value || '').trim();
+        const caseType = document.querySelector('input[name="caseType"]:checked')?.value || 'civil';
+        const kiasNumber = gV('rkzkNum');
+        let serviceType = '';
+        let caseTitle = '';
+
+        if (caseType === 'civil') {
+            serviceType = gV('questionDetails');
+            caseTitle = gV('caseDetails');
+        } else if (caseType === 'criminal') {
+            serviceType = 'здійснення представництва інтересів потерпілого';
+            const erdr = gV('erdrNum');
+            const article = gV('criminalArticle');
+            const courtNum = gV('courtCaseNum');
+            const parts = [];
+            if (courtNum) parts.push('справа № ' + courtNum);
+            if (erdr) parts.push('ЄРДР № ' + erdr);
+            if (article) parts.push(article);
+            caseTitle = parts.join(', ');
+        } else if (caseType === 'admin') {
+            const adminService = gV('adminServiceType');
+            if (adminService === 'representation_appeal') serviceType = 'здійснення представництва інтересів в суді';
+            else if (adminService === 'representation_court') serviceType = 'здійснення представництва інтересів';
+            else if (adminService === 'defense') serviceType = 'з питання захисту';
+            const article = gV('adminArticle');
+            const courtNum = gV('adminCourtCaseNum');
+            const postSeries = gV('adminPostanovaSeries');
+            const postNum = gV('adminPostanovaNumber');
+            const parts = [];
+            if (adminService === 'representation_appeal' && (postSeries || postNum)) {
+                parts.push('постанова ' + [postSeries, postNum ? ('№' + postNum) : ''].filter(Boolean).join(' '));
+            } else if (courtNum) {
+                parts.push('справа № ' + courtNum);
+            }
+            if (article) parts.push(article);
+            caseTitle = parts.join(', ');
+        }
+
+        if (!caseTitle) {
+            caseTitle = serviceType || 'Справа БВПД';
+        }
+
+        return {
+            kias_number: kiasNumber,
+            service_type: serviceType,
+            case_title: caseTitle,
+            assigned_type: assignedType === 'Адвокат' ? 'Адвокат' : 'Працівник'
+        };
+    }
+
     function sendClientToPlanerClients(opts) {
         const silent = Boolean(opts && opts.silent);
+        const casePayload = (opts && opts.casePayload) ? opts.casePayload : null;
         const applicantName = (document.getElementById('applicantName')?.value || '').trim();
         const receiverName = (document.getElementById('helpReceiverName')?.value || '').trim();
         const fullName = receiverName || applicantName;
@@ -1688,7 +1759,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.parent && window.parent !== window) {
             try {
                 const targetOrigin = window.location.protocol === 'file:' ? '*' : window.location.origin;
-                window.parent.postMessage({ type: 'bpd:bvpd-save-client', payload, auto: silent }, targetOrigin);
+                window.parent.postMessage({ type: 'bpd:bvpd-save-client', payload, auto: silent, casePayload }, targetOrigin);
             } catch (e) {}
         } else if (!silent) {
             showToast('Збереження у Базу клієнтів доступне при роботі всередині Планера', false);

@@ -1352,6 +1352,8 @@ async function handleApiPost(request, env, ctx) {
       if (!record.created_at) record.created_at = now.iso;
       record.updated_at = now.iso;
       if (!record.created_by) record.created_by = me.id;
+      const assignedType = record.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
+      record.assigned_type = assignedType;
       const extraOrdersJson = typeof record.extra_orders_json === 'string'
         ? record.extra_orders_json
         : (Array.isArray(record.extra_orders) ? JSON.stringify(record.extra_orders) : '[]');
@@ -1362,27 +1364,28 @@ async function handleApiPost(request, env, ctx) {
       record.dossier_checklist_json = dossierChecklistJson;
       await env.DB.prepare(
         `INSERT INTO client_cases (
-           id, client_id, kias_number, case_title, bureau_id, staff_id, status,
+           id, client_id, kias_number, service_type, case_title, assigned_type, bureau_id, staff_id, lawyer_name, status,
            grant_order_num, grant_order_date, auth_order_num, auth_order_date,
-           auth_bureau_id, auth_staff_id,
+           auth_bureau_id, auth_staff_id, auth_lawyer_name,
            replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
            extra_orders_json, dossier_checklist_json, notes, created_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
-           client_id=excluded.client_id, kias_number=excluded.kias_number, case_title=excluded.case_title,
-           bureau_id=excluded.bureau_id, staff_id=excluded.staff_id, status=excluded.status,
+           client_id=excluded.client_id, kias_number=excluded.kias_number, service_type=excluded.service_type,
+           case_title=excluded.case_title, assigned_type=excluded.assigned_type,
+           bureau_id=excluded.bureau_id, staff_id=excluded.staff_id, lawyer_name=excluded.lawyer_name, status=excluded.status,
            grant_order_num=excluded.grant_order_num, grant_order_date=excluded.grant_order_date,
            auth_order_num=excluded.auth_order_num, auth_order_date=excluded.auth_order_date,
-           auth_bureau_id=excluded.auth_bureau_id, auth_staff_id=excluded.auth_staff_id,
+           auth_bureau_id=excluded.auth_bureau_id, auth_staff_id=excluded.auth_staff_id, auth_lawyer_name=excluded.auth_lawyer_name,
            replace_order_num=excluded.replace_order_num, replace_order_date=excluded.replace_order_date,
            terminate_order_num=excluded.terminate_order_num, terminate_order_date=excluded.terminate_order_date,
            extra_orders_json=excluded.extra_orders_json, dossier_checklist_json=excluded.dossier_checklist_json, notes=excluded.notes, updated_at=excluded.updated_at`
       ).bind(
-        record.id, record.client_id || '', record.kias_number || '', record.case_title || '',
-        record.bureau_id || '', record.staff_id || '', record.status || 'Активна',
+        record.id, record.client_id || '', record.kias_number || '', record.service_type || '', record.case_title || '',
+        assignedType, record.bureau_id || '', record.staff_id || '', record.lawyer_name || '', record.status || 'Активна',
         record.grant_order_num || '', record.grant_order_date || '',
         record.auth_order_num || '', record.auth_order_date || '',
-        record.auth_bureau_id || '', record.auth_staff_id || '',
+        record.auth_bureau_id || '', record.auth_staff_id || '', record.auth_lawyer_name || '',
         record.replace_order_num || '', record.replace_order_date || '',
         record.terminate_order_num || '', record.terminate_order_date || '',
         extraOrdersJson, dossierChecklistJson, record.notes || '', record.created_by || me.id, record.created_at, record.updated_at

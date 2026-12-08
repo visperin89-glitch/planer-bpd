@@ -504,19 +504,26 @@
 
   <!-- Контейнер модальних вікон -->
   <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md overflow-y-auto"></div>
+  <!-- Окреме вікно генерації наказу УПП (поверх картки або редагування справи) -->
+  <div id="auth-order-modal-root" class="hidden fixed inset-0 z-[55] bg-black/60 flex items-center justify-center p-gutter-md overflow-y-auto"></div>
 
   <!-- Контейнер сповіщень (Toast) -->
   <div id="toast-container" class="fixed top-4 right-4 z-[60] flex flex-col gap-gutter-sm max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
 
-  <!-- Сторонні бібліотеки для QR-коду, Word (.docx), PDF та Excel (.xlsx) -->
+  <!-- Сторонні бібліотеки для QR-коду, Word (.docx), PDF, Excel (.xlsx) та відмінювання ПІБ -->
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script type="module">
+    import * as shevchenkoModule from 'https://esm.sh/shevchenko';
+    window.shevchenko = shevchenkoModule.default || shevchenkoModule;
+  </script>
 
   <!-- Модулі додатку -->
   <script src="./config.js"></script>
   <script src="./ticket-generator.js"></script>
+  <script src="./auth-order-generator.js"></script>
   <script src="./legal-calculators.js"></script>
   <script src="./legal-directory.js"></script>
   <script src="./app.js"></script>

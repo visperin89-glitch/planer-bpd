@@ -714,10 +714,11 @@
           showToast('Дані синхронізовано з ' + (state.storageMode === 'd1' ? 'Cloudflare D1' : 'Google Таблицями'), 'safe');
         } else if (dataChanged && state.currentUser && !EMBEDDED_MODULES[state.activeView]) {
           var mr = document.getElementById('modal-root');
+          var aor = document.getElementById('auth-order-modal-root');
           var ae = document.activeElement;
           var vc = document.getElementById('main-view-container') || document.getElementById('view-container');
           var isTypingInView = Boolean(ae && vc && vc.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
-          if (!isTypingInView && (!mr || mr.classList.contains('hidden'))) {
+          if (!isTypingInView && (!mr || mr.classList.contains('hidden')) && (!aor || aor.classList.contains('hidden'))) {
             var scrollSaved = vc ? vc.scrollTop : 0;
             renderCurrentView();
             var vcAfter = document.getElementById('main-view-container') || document.getElementById('view-container');
@@ -1999,6 +2000,380 @@
     }, 4200);
   }
 
+  function closeAuthOrderModal() {
+    var root = document.getElementById('auth-order-modal-root');
+    if (root) {
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+  }
+
+  function openAuthOrderGeneratorModal(opts) {
+    opts = opts || {};
+    if (!isAdmin()) {
+      showToast('Генерація наказу про уповноваження доступна лише адміністраторам та В.о. начальника відділу', 'warning');
+      return;
+    }
+    var client = opts.client;
+    var clientCase = opts.clientCase || null;
+    var liveDraft = opts.liveDraft || null;
+    var targetAuthId = opts.targetAuthId || '__PRIMARY_AUTH__';
+    if (!client) {
+      showToast('Не вказано картку клієнта', 'warning');
+      return;
+    }
+    var effectiveAssigned = (liveDraft && liveDraft.assigned_type) || (clientCase && clientCase.assigned_type) || 'Працівник';
+    if (effectiveAssigned === 'Адвокат') {
+      showToast('Для справ із призначеним адвокатом формується Доручення, а не наказ УПП', 'warning');
+      return;
+    }
+    if (!global.AuthOrderGenerator) {
+      showToast('Модуль генерації наказу УПП не завантажено', 'error');
+      return;
+    }
+
+    var src = Object.assign({}, clientCase || {}, liveDraft || {});
+    var initBur = '';
+    var initStf = '';
+    if (targetAuthId === '__PRIMARY_AUTH__') {
+      initBur = String(src.auth_bureau_id || '');
+      initStf = String(src.auth_staff_id || '');
+      if (!initBur && !initStf && src.status !== 'Замінено' && (src.bureau_id || src.staff_id)) {
+        initBur = String(src.bureau_id || '');
+        initStf = String(src.staff_id || '');
+      }
+    } else {
+      var targetDoc = Array.isArray(src.extra_orders)
+        ? src.extra_orders.find(function (d) { return d && d.id === targetAuthId; })
+        : null;
+      if (targetDoc) {
+        initBur = String(targetDoc.bureau_id || '');
+        initStf = String(targetDoc.staff_id || '');
+      }
+    }
+    if (initStf && !isStaffCompatibleWithBureau(initStf, initBur)) {
+      initStf = '';
+    }
+
+    var savedSigner = 'Сергій МЕРЗЛЯКОВ';
+    try {
+      var storedSigner = localStorage.getItem('bpd_auth_order_signer_v1');
+      if (storedSigner && global.AuthOrderGenerator.SIGNERS[storedSigner]) {
+        savedSigner = storedSigner;
+      }
+    } catch (e) {}
+
+    var initGrantNum = String(src.grant_order_num || '').trim();
+    var initGrantDate = String(src.grant_order_date || '').trim();
+    var initActionPhrase = global.AuthOrderGenerator.buildServiceAndCasePhrase(src.service_type || '', src.case_title || '');
+    var initClientFullDative = String(client.full_name || '').trim();
+    var initClientInitialsDative = global.AuthOrderGenerator.formatInitialsDative(initClientFullDative);
+
+    var root = document.getElementById('auth-order-modal-root');
+    if (!root) return;
+
+    var signerOptionsHtml = Object.keys(global.AuthOrderGenerator.SIGNERS).map(function (key) {
+      var lbl = key === 'Сергій МЕРЗЛЯКОВ' ? 'Сергій МЕРЗЛЯКОВ (Начальник управління)' : 'Сергій КУДРЯВЦЕВ (Заступник начальника)';
+      return '<option value="' + esc(key) + '"' + (savedSigner === key ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+    }).join('');
+
+    root.innerHTML =
+      '<div class="w-full max-w-5xl bg-light-surface dark:bg-dark-surface-elevated border border-light-outline dark:border-dark-outline rounded-md overflow-hidden my-auto flex flex-col max-h-[92vh]">' +
+        '<div class="px-gutter-lg py-gutter-md border-b border-light-outline dark:border-dark-outline flex items-center justify-between gap-gutter-sm shrink-0">' +
+          '<div class="min-w-0">' +
+            '<h2 class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">Генератор наказу про уповноваження працівника (УПП)</h2>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Клієнт: <strong>' + esc(client.full_name) + '</strong>' + (src.kias_number ? (' · КІАС ' + esc(src.kias_number)) : '') + '</p>' +
+          '</div>' +
+          '<button type="button" id="ao-close-x" aria-label="Закрити вікно" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">' +
+            '<span class="material-symbols-outlined text-[18px]">close</span>' +
+          '</button>' +
+        '</div>' +
+
+        '<div class="p-gutter-lg overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg flex-1">' +
+          '<div class="lg:col-span-5 flex flex-col gap-gutter-sm">' +
+            '<div id="ao-err" class="hidden p-gutter-xs rounded bg-light-critical-container dark:bg-dark-critical-container border border-light-critical dark:border-dark-critical text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-md"></div>' +
+            '<div id="ao-grant-warn" class="' + ((initGrantNum && initGrantDate) ? 'hidden ' : '') + 'p-gutter-xs rounded bg-light-warning-container dark:bg-dark-warning-container border border-light-warning dark:border-dark-warning text-light-on-warning-container dark:text-dark-on-warning-container font-body text-body-sm">' +
+              'Реквізити наказу про надання БВПД ще не повністю заповнені — за потреби допишіть їх нижче перед завантаженням.' +
+            '</div>' +
+
+            '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-gutter-sm">' +
+              '<div class="flex flex-col gap-1">' +
+                '<label class="font-label text-label-sm" for="ao-bureau">Підрозділ *</label>' +
+                '<select id="ao-bureau" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                  buildCaseUnitOptions(initBur) +
+                '</select>' +
+              '</div>' +
+              '<div class="flex flex-col gap-1">' +
+                '<label class="font-label text-label-sm" for="ao-staff">Уповноважений працівник *</label>' +
+                '<select id="ao-staff" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                  buildCaseStaffOptions(initStf, initBur) +
+                '</select>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="flex flex-col gap-1">' +
+              '<label class="font-label text-label-sm" for="ao-signer">Підписант наказу</label>' +
+              '<select id="ao-signer" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                signerOptionsHtml +
+              '</select>' +
+            '</div>' +
+
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+              '<div class="flex flex-col gap-1">' +
+                '<label class="font-label text-label-sm" for="ao-grant-num">№ наказу про надання БВПД</label>' +
+                '<input id="ao-grant-num" type="text" value="' + esc(initGrantNum) + '" placeholder="Напр. Н-БВПД/013/02-07/99" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-sm">' +
+              '</div>' +
+              '<div class="flex flex-col gap-1">' +
+                '<label class="font-label text-label-sm" for="ao-grant-date">Дата наказу БВПД (дд.мм.рррр)</label>' +
+                '<input id="ao-grant-date" type="text" inputmode="numeric" maxlength="10" value="' + esc(initGrantDate) + '" placeholder="дд.мм.рррр" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-sm">' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="flex flex-col gap-1">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<label class="font-label text-label-sm" for="ao-client-dative">ПІБ клієнта (давальний відмінок — Кому?)</label>' +
+                '<span id="ao-decline-status" class="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant"></span>' +
+              '</div>' +
+              '<input id="ao-client-dative" type="text" value="' + esc(initClientFullDative) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            '</div>' +
+
+            '<div class="flex flex-col gap-1">' +
+              '<label class="font-label text-label-sm" for="ao-client-initials">Ініціали та прізвище клієнта (у заголовку)</label>' +
+              '<input id="ao-client-initials" type="text" value="' + esc(initClientInitialsDative) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+            '</div>' +
+
+            '<div class="flex flex-col gap-1">' +
+              '<label class="font-label text-label-sm" for="ao-action-phrase">Вид послуги та суть справи (у п. 1)</label>' +
+              '<textarea id="ao-action-phrase" rows="2" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-sm">' + esc(initActionPhrase) + '</textarea>' +
+            '</div>' +
+
+            '<div class="flex flex-col gap-1">' +
+              '<label class="font-label text-label-sm" for="ao-staff-phrase">Формулювання працівника у п. 1 (знахідний відмінок)</label>' +
+              '<textarea id="ao-staff-phrase" rows="3" placeholder="Оберіть підрозділ і працівника вище..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-sm"></textarea>' +
+              '<p class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Дата і № наказу УПП в шапці завжди залишаються порожніми під реєстрацію. Контроль виконання — Туровський І. С.</p>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="lg:col-span-7 flex flex-col gap-2 min-h-[380px]">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Попередній перегляд документа (A4 · Times New Roman)</span>' +
+              '<span class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">від __________________ · № _________</span>' +
+            '</div>' +
+            '<div id="ao-preview-wrap" class="flex-1 overflow-y-auto rounded border border-light-outline dark:border-dark-outline bg-slate-200/70 dark:bg-slate-900/70 p-3 max-h-[65vh]"></div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="px-gutter-lg py-gutter-sm border-t border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-gutter-sm shrink-0 bg-light-surface-variant/40 dark:bg-dark-surface-variant/40">' +
+          '<p class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">При завантаженні .DOCX вибрані Підрозділ і Працівник автоматично збережуться у справу («Чинний виконавець» з\'явиться лише після внесення №/дати наказу).</p>' +
+          '<div class="flex items-center gap-gutter-sm ml-auto">' +
+            '<button type="button" id="ao-cancel" class="px-gutter-md py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-lg">Закрити</button>' +
+            '<button type="button" id="ao-download" class="inline-flex items-center gap-1.5 px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">' +
+              '<span class="material-symbols-outlined text-[18px]">download</span><span>Завантажити .DOCX</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    root.classList.remove('hidden');
+
+    var burSel = document.getElementById('ao-bureau');
+    var stfSel = document.getElementById('ao-staff');
+    var signerSel = document.getElementById('ao-signer');
+    var grantNumEl = document.getElementById('ao-grant-num');
+    var grantDateEl = document.getElementById('ao-grant-date');
+    var grantWarnEl = document.getElementById('ao-grant-warn');
+    var clientDativeEl = document.getElementById('ao-client-dative');
+    var clientInitialsEl = document.getElementById('ao-client-initials');
+    var declineStatusEl = document.getElementById('ao-decline-status');
+    var actionPhraseEl = document.getElementById('ao-action-phrase');
+    var staffPhraseEl = document.getElementById('ao-staff-phrase');
+    var previewWrapEl = document.getElementById('ao-preview-wrap');
+    var errEl = document.getElementById('ao-err');
+    var dlBtn = document.getElementById('ao-download');
+
+    attachUaDateMask(grantDateEl);
+
+    var dativeEditedManually = false;
+    var initialsEditedManually = false;
+    var staffPhraseEditedManually = false;
+
+    function collectOrderData() {
+      var stId = stfSel ? stfSel.value : '';
+      var stObj = stId ? getStaffById(stId) : null;
+      return {
+        bureauId: burSel ? burSel.value : '',
+        staffId: stId,
+        staffName: stObj ? stObj.full_name : '',
+        clientName: client.full_name || '',
+        kiasNumber: src.kias_number || '',
+        signerName: signerSel ? signerSel.value : 'Сергій МЕРЗЛЯКОВ',
+        grantOrderNum: grantNumEl ? grantNumEl.value : '',
+        grantOrderDate: grantDateEl ? grantDateEl.value : '',
+        clientFullDative: clientDativeEl ? clientDativeEl.value : '',
+        clientInitialsDative: clientInitialsEl ? clientInitialsEl.value : '',
+        serviceAndCasePhrase: actionPhraseEl ? actionPhraseEl.value : '',
+        staffAccusativePhrase: staffPhraseEl ? staffPhraseEl.value : ''
+      };
+    }
+
+    function refreshPreview() {
+      if (!previewWrapEl) return;
+      previewWrapEl.innerHTML = global.AuthOrderGenerator.buildPreviewHtml(collectOrderData());
+      if (grantWarnEl) {
+        var hasGrant = Boolean(String(grantNumEl.value || '').trim() && String(grantDateEl.value || '').trim());
+        grantWarnEl.classList.toggle('hidden', hasGrant);
+      }
+    }
+
+    function refreshStaffAccusativePhrase() {
+      var stId = stfSel ? stfSel.value : '';
+      var burId = burSel ? burSel.value : '';
+      var stObj = stId ? getStaffById(stId) : null;
+      var burObj = (burId && burId !== 'DEPT') ? getBureauById(burId) : null;
+      if (!stObj) {
+        if (!staffPhraseEditedManually && staffPhraseEl) staffPhraseEl.value = '';
+        refreshPreview();
+        return;
+      }
+      global.AuthOrderGenerator.buildStaffAccusativePhrase(stObj, burObj).then(function (phrase) {
+        if (!staffPhraseEditedManually && staffPhraseEl) {
+          staffPhraseEl.value = phrase;
+        }
+        refreshPreview();
+      });
+    }
+
+    if (burSel && stfSel) {
+      burSel.addEventListener('change', function () {
+        var curSt = stfSel.value;
+        if (!isStaffCompatibleWithBureau(curSt, burSel.value)) {
+          curSt = '';
+        }
+        stfSel.innerHTML = buildCaseStaffOptions(curSt, burSel.value);
+        staffPhraseEditedManually = false;
+        if (errEl) errEl.classList.add('hidden');
+        refreshStaffAccusativePhrase();
+      });
+      stfSel.addEventListener('change', function () {
+        staffPhraseEditedManually = false;
+        if (errEl) errEl.classList.add('hidden');
+        refreshStaffAccusativePhrase();
+      });
+    }
+
+    if (signerSel) {
+      signerSel.addEventListener('change', function () {
+        try { localStorage.setItem('bpd_auth_order_signer_v1', signerSel.value); } catch (e) {}
+        refreshPreview();
+      });
+    }
+    if (grantNumEl) grantNumEl.addEventListener('input', refreshPreview);
+    if (grantDateEl) grantDateEl.addEventListener('input', refreshPreview);
+    if (actionPhraseEl) actionPhraseEl.addEventListener('input', refreshPreview);
+    if (staffPhraseEl) {
+      staffPhraseEl.addEventListener('input', function () {
+        staffPhraseEditedManually = true;
+        refreshPreview();
+      });
+    }
+    if (clientDativeEl) {
+      clientDativeEl.addEventListener('input', function () {
+        dativeEditedManually = true;
+        if (!initialsEditedManually && clientInitialsEl) {
+          clientInitialsEl.value = global.AuthOrderGenerator.formatInitialsDative(clientDativeEl.value);
+        }
+        refreshPreview();
+      });
+    }
+    if (clientInitialsEl) {
+      clientInitialsEl.addEventListener('input', function () {
+        initialsEditedManually = true;
+        refreshPreview();
+      });
+    }
+
+    document.getElementById('ao-close-x').addEventListener('click', closeAuthOrderModal);
+    document.getElementById('ao-cancel').addEventListener('click', closeAuthOrderModal);
+
+    if (dlBtn) {
+      dlBtn.addEventListener('click', function () {
+        var data = collectOrderData();
+        if (!data.bureauId || !data.staffId || !isStaffCompatibleWithBureau(data.staffId, data.bureauId)) {
+          errEl.textContent = 'Оберіть підрозділ та уповноваженого працівника цього підрозділу.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (errEl) errEl.classList.add('hidden');
+        dlBtn.disabled = true;
+
+        global.AuthOrderGenerator.downloadDocx(data)
+          .then(function (fileName) {
+            try { localStorage.setItem('bpd_auth_order_signer_v1', data.signerName); } catch (e) {}
+
+            if (typeof opts.onStaffApplied === 'function') {
+              opts.onStaffApplied(data.bureauId, data.staffId);
+            }
+
+            if (clientCase && clientCase.id) {
+              var liveRec = (state.db && state.db.ClientCases || []).find(function (cc) { return cc.id === clientCase.id; });
+              if (liveRec) {
+                if (targetAuthId === '__PRIMARY_AUTH__') {
+                  liveRec.auth_bureau_id = data.bureauId;
+                  liveRec.auth_staff_id = data.staffId;
+                } else {
+                  var extras = parseCaseExtraOrders(liveRec);
+                  extras.forEach(function (doc) {
+                    if (doc && doc.id === targetAuthId) {
+                      doc.bureau_id = data.bureauId;
+                      doc.staff_id = data.staffId;
+                    }
+                  });
+                  liveRec.extra_orders = extras;
+                  liveRec.extra_orders_json = JSON.stringify(extras);
+                }
+                var updatedChron = getCaseChronology(liveRec);
+                liveRec.bureau_id = updatedChron.effectiveBureauId;
+                liveRec.staff_id = updatedChron.effectiveStaffId;
+                liveRec.updated_at = new Date().toISOString().slice(0, 19);
+                saveDbToCache();
+                syncMutationToCloud('update', 'ClientCases', { record: liveRec });
+                var mainModal = document.getElementById('modal-root');
+                if (!mainModal || mainModal.classList.contains('hidden')) {
+                  renderCurrentView();
+                }
+              }
+            }
+
+            showToast('Наказ УПП «' + fileName + '» сформовано; підрозділ і працівника збережено у справі', 'safe');
+          })
+          .catch(function (err) {
+            errEl.textContent = 'Помилка генерації .DOCX: ' + (err && err.message ? err.message : String(err));
+            errEl.classList.remove('hidden');
+          })
+          .finally(function () {
+            dlBtn.disabled = false;
+          });
+      });
+    }
+
+    refreshStaffAccusativePhrase();
+    refreshPreview();
+
+    if (client.full_name && declineStatusEl) {
+      declineStatusEl.textContent = 'Відмінювання ПІБ...';
+      global.AuthOrderGenerator.declineName(client.full_name, 'dative').then(function (datName) {
+        if (declineStatusEl) declineStatusEl.textContent = '';
+        if (!dativeEditedManually && datName && clientDativeEl) {
+          clientDativeEl.value = datName;
+          if (!initialsEditedManually && clientInitialsEl) {
+            clientInitialsEl.value = global.AuthOrderGenerator.formatInitialsDative(datName);
+          }
+          refreshPreview();
+        }
+      });
+    }
+  }
+
   function openModal(title, bodyHtml, maxWidthClass) {
     var root = document.getElementById('modal-root');
     if (!root) return;
@@ -2797,6 +3172,11 @@
                   '<button type="button" data-case-to-bvpd="' + esc(cc.id) + '" class="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-label text-label-sm hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint">' +
                     '<span class="material-symbols-outlined text-[15px]">description</span><span>У «Генератор БВПД»</span>' +
                   '</button>' +
+                  (isAdmin() && !isLawyerCase
+                    ? '<button type="button" data-case-auth-order="' + esc(cc.id) + '" class="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded border border-light-primary dark:border-dark-primary bg-light-primary-tint/60 dark:bg-dark-primary-tint/60 text-light-on-primary-tint dark:text-dark-on-primary-tint hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm">' +
+                        '<span class="material-symbols-outlined text-[15px]">gavel</span><span>Наказ УПП</span>' +
+                      '</button>'
+                    : '') +
                 '</div>' +
               '</div>'
             );
@@ -2979,6 +3359,20 @@
             var cid = btn.getAttribute('data-case-to-bvpd');
             var item = (state.db.ClientCases || []).find(function (cc) { return cc.id === cid; });
             openModuleWithClient('bvpd', selectedClient, item || null);
+          });
+        });
+
+        splitEl.querySelectorAll('[data-case-auth-order]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var cid = btn.getAttribute('data-case-auth-order');
+            var item = (state.db.ClientCases || []).find(function (cc) { return cc.id === cid; });
+            if (item) {
+              openAuthOrderGeneratorModal({
+                client: selectedClient,
+                clientCase: item,
+                targetAuthId: '__PRIMARY_AUTH__'
+              });
+            }
           });
         });
 
@@ -3433,9 +3827,16 @@
           '</div>' +
 
           '<div id="m-cc-primary-auth-card" class="p-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant/40 dark:bg-dark-surface-variant/40 flex flex-col gap-gutter-xs">' +
-            '<div class="flex items-center justify-between gap-2">' +
+            '<div class="flex items-center justify-between gap-2 flex-wrap">' +
               '<p id="m-cc-primary-auth-title" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">' + (initIsLawyer ? '2. Доручення' : '2. Наказ про уповноваження працівника') + '</p>' +
-              '<span id="m-cc-primary-auth-badge" class="hidden px-2 py-0.5 rounded font-label text-[11px]"></span>' +
+              '<div class="flex items-center gap-1.5">' +
+                '<span id="m-cc-primary-auth-badge" class="hidden px-2 py-0.5 rounded font-label text-[11px]"></span>' +
+                (isAdmin()
+                  ? '<button type="button" id="m-cc-btn-gen-auth-order" class="' + (initIsLawyer ? 'hidden ' : '') + 'inline-flex items-center gap-1 px-2 py-0.5 rounded border border-light-primary dark:border-dark-primary bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-[11px]">' +
+                      '<span class="material-symbols-outlined text-[13px]">gavel</span><span>Наказ УПП</span>' +
+                    '</button>'
+                  : '') +
+              '</div>' +
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
               '<div class="flex flex-col gap-1">' +
@@ -3564,6 +3965,8 @@
       if (addPoaBtn) addPoaBtn.classList.toggle('hidden', isLawyerMode);
       var chkAuthLbl = document.querySelector('#case-modal-form [data-modal-chk-label="auth_order"]');
       if (chkAuthLbl) chkAuthLbl.textContent = isLawyerMode ? 'Доручення' : 'Наказ про уповноваження';
+      var genAuthBtn = document.getElementById('m-cc-btn-gen-auth-order');
+      if (genAuthBtn) genAuthBtn.classList.toggle('hidden', isLawyerMode);
     }
 
     if (grantNumEl) {
@@ -3858,9 +4261,16 @@
                 '<p class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">' + esc(title) + '</p>' +
                 (doc.type === 'auth' ? '<span data-auth-badge-idx="' + idx + '" class="hidden px-2 py-0.5 rounded font-label text-[11px]"></span>' : '') +
               '</div>' +
-              '<button type="button" data-remove-extra-doc="' + idx + '" title="Видалити документ" aria-label="Видалити документ" class="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical bg-light-surface dark:bg-dark-surface shrink-0">' +
-                '<span class="material-symbols-outlined text-[16px]">delete</span>' +
-              '</button>' +
+              '<div class="flex items-center gap-1.5 shrink-0">' +
+                (doc.type === 'auth' && !isLawyerMode && isAdmin()
+                  ? '<button type="button" data-gen-extra-auth-order="' + idx + '" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-light-primary dark:border-dark-primary bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-[11px]">' +
+                      '<span class="material-symbols-outlined text-[13px]">gavel</span><span>Наказ УПП</span>' +
+                    '</button>'
+                  : '') +
+                '<button type="button" data-remove-extra-doc="' + idx + '" title="Видалити документ" aria-label="Видалити документ" class="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical bg-light-surface dark:bg-dark-surface shrink-0">' +
+                  '<span class="material-symbols-outlined text-[16px]">delete</span>' +
+                '</button>' +
+              '</div>' +
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
               '<div class="flex flex-col gap-1">' +
@@ -3937,6 +4347,34 @@
         });
       });
 
+      extraListEl.querySelectorAll('[data-gen-extra-auth-order]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-gen-extra-auth-order'));
+          if (!extraDocs[i]) return;
+          openAuthOrderGeneratorModal({
+            client: client,
+            clientCase: isEdit ? existingCase : null,
+            targetAuthId: extraDocs[i].id,
+            liveDraft: {
+              kias_number: (document.getElementById('m-cc-kias') || {}).value || '',
+              service_type: serviceTypeEl ? serviceTypeEl.value : '',
+              case_title: (document.getElementById('m-cc-title') || {}).value || '',
+              assigned_type: getCurrentAssignedType(),
+              grant_order_num: grantNumEl ? grantNumEl.value : '',
+              grant_order_date: grantDateEl ? grantDateEl.value : '',
+              extra_orders: extraDocs
+            },
+            onStaffApplied: function (appliedBur, appliedStf) {
+              if (extraDocs[i]) {
+                extraDocs[i].bureau_id = appliedBur;
+                extraDocs[i].staff_id = appliedStf;
+                renderExtraDocsList(false);
+              }
+            }
+          });
+        });
+      });
+
       extraListEl.querySelectorAll('[data-remove-extra-doc]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var i = Number(btn.getAttribute('data-remove-extra-doc'));
@@ -3988,6 +4426,37 @@
       assignedTypeEl.addEventListener('change', function () {
         syncAssignedTypeModeUI();
         renderExtraDocsList(false);
+      });
+    }
+
+    var modalGenAuthOrderBtn = document.getElementById('m-cc-btn-gen-auth-order');
+    if (modalGenAuthOrderBtn) {
+      modalGenAuthOrderBtn.addEventListener('click', function () {
+        var pState = readPrimaryAuthState();
+        openAuthOrderGeneratorModal({
+          client: client,
+          clientCase: isEdit ? existingCase : null,
+          targetAuthId: '__PRIMARY_AUTH__',
+          liveDraft: {
+            kias_number: (document.getElementById('m-cc-kias') || {}).value || '',
+            service_type: serviceTypeEl ? serviceTypeEl.value : '',
+            case_title: (document.getElementById('m-cc-title') || {}).value || '',
+            assigned_type: getCurrentAssignedType(),
+            grant_order_num: grantNumEl ? grantNumEl.value : '',
+            grant_order_date: grantDateEl ? grantDateEl.value : '',
+            auth_bureau_id: pState.bureau_id,
+            auth_staff_id: pState.staff_id
+          },
+          onStaffApplied: function (appliedBur, appliedStf) {
+            if (authBureauEl && authStaffEl) {
+              authBureauEl.value = appliedBur;
+              authStaffEl.innerHTML = buildCaseStaffOptions(appliedStf, appliedBur);
+              authStaffEl.value = appliedStf;
+              refreshPoaSelectOptionsInDom();
+              syncCaseDerivedUI(true);
+            }
+          }
+        });
       });
     }
 
@@ -9352,6 +9821,40 @@
       var sel = global.getSelection ? String(global.getSelection() || '').trim() : '';
       if (sel) return;
       closeModal();
+    });
+
+    var authOrderRootEl = document.getElementById('auth-order-modal-root');
+    if (authOrderRootEl) {
+      var aoBackdropDown = null;
+      authOrderRootEl.addEventListener('mousedown', function (e) {
+        aoBackdropDown = {
+          onBackdrop: e.target === authOrderRootEl,
+          x: e.clientX,
+          y: e.clientY
+        };
+      });
+      authOrderRootEl.addEventListener('click', function (e) {
+        var st = aoBackdropDown;
+        aoBackdropDown = null;
+        if (!st || !st.onBackdrop || e.target !== authOrderRootEl) return;
+        if (Math.abs(e.clientX - st.x) > 5 || Math.abs(e.clientY - st.y) > 5) return;
+        var sel = global.getSelection ? String(global.getSelection() || '').trim() : '';
+        if (sel) return;
+        closeAuthOrderModal();
+      });
+    }
+
+    global.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var aoEl = document.getElementById('auth-order-modal-root');
+      if (aoEl && !aoEl.classList.contains('hidden')) {
+        closeAuthOrderModal();
+        return;
+      }
+      var mrEl = document.getElementById('modal-root');
+      if (mrEl && !mrEl.classList.contains('hidden')) {
+        closeModal();
+      }
     });
 
     global.addEventListener('message', function (event) {

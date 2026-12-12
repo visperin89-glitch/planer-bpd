@@ -153,11 +153,23 @@ CREATE TABLE IF NOT EXISTS clients (
   notes TEXT NOT NULL DEFAULT '',
   created_by TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
+  updated_at TEXT NOT NULL DEFAULT '',
+  full_name_lower TEXT NOT NULL DEFAULT '',
+  sort_name TEXT NOT NULL DEFAULT '',
+  phone_digits TEXT NOT NULL DEFAULT '',
+  phone_tail9 TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_clients_name ON clients(full_name);
+CREATE INDEX IF NOT EXISTS idx_clients_sort ON clients(sort_name, id);
+CREATE INDEX IF NOT EXISTS idx_clients_full_name_lower ON clients(full_name_lower);
+CREATE INDEX IF NOT EXISTS idx_clients_phone_digits ON clients(phone_digits);
+CREATE INDEX IF NOT EXISTS idx_clients_phone_tail9 ON clients(phone_tail9);
+CREATE INDEX IF NOT EXISTS idx_clients_rnokpp ON clients(rnokpp);
+CREATE INDEX IF NOT EXISTS idx_clients_category ON clients(category);
 CREATE INDEX IF NOT EXISTS idx_clients_bureau ON clients(bureau_id, staff_id);
+CREATE INDEX IF NOT EXISTS idx_clients_created_by ON clients(created_by);
 CREATE INDEX IF NOT EXISTS idx_clients_updated ON clients(updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS client_cases (
@@ -187,12 +199,23 @@ CREATE TABLE IF NOT EXISTS client_cases (
   notes TEXT NOT NULL DEFAULT '',
   created_by TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT '',
-  updated_at TEXT NOT NULL DEFAULT ''
+  updated_at TEXT NOT NULL DEFAULT '',
+  case_year TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_client_cases_client ON client_cases(client_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_client_cases_kias ON client_cases(kias_number);
 CREATE INDEX IF NOT EXISTS idx_client_cases_updated ON client_cases(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_created ON client_cases(created_at DESC, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_year_created ON client_cases(case_year, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_status_created ON client_cases(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_status_auth ON client_cases(status, auth_order_num, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_bureau_status ON client_cases(bureau_id, status);
+CREATE INDEX IF NOT EXISTS idx_client_cases_assigned_created ON client_cases(assigned_type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_staff ON client_cases(staff_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_auth_staff ON client_cases(auth_staff_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_created_by ON client_cases(created_by, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS directory_orgs (
   id TEXT PRIMARY KEY,

@@ -22,6 +22,226 @@ function formatUaPhone(raw) {
   return `+38 (${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6, 8)}-${ten.slice(8, 10)}`;
 }
 
+const LEGACY_CLIENT_CATEGORY_MAP_SERVER = {
+  'Малозабезпечена особа': 'п. 1 - Малозабезпечені особи',
+  'Особа з інвалідністю': 'п. 1 - Особи з інвалідністю',
+  'Внутрішньо переміщена особа (ВПО)': 'п. 14 – Внутрішньо переміщені особи (ВПО)',
+  'Ветеран війни / УБД': "п. 17 – Ветерани війни та сім'ї загиблих",
+  "Член сім'ї загиблого (померлого) Захисника/Захисниці": "п. 17 – Ветерани війни та сім'ї загиблих",
+  'Дитина / законний представник дитини': 'п. 2 – Діти',
+  'Постраждала особа від домашнього насильства': 'п. 22 – Постраждалі від домашнього насильства'
+};
+
+function normalizeClientCategoryServer(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  return Object.prototype.hasOwnProperty.call(LEGACY_CLIENT_CATEGORY_MAP_SERVER, s)
+    ? LEGACY_CLIENT_CATEGORY_MAP_SERVER[s]
+    : s;
+}
+
+function extractPhoneDigits(raw) {
+  return String(raw || '').replace(/\D/g, '');
+}
+
+function extractPhoneTail9(raw) {
+  const d = extractPhoneDigits(raw);
+  return d.length >= 9 ? d.slice(-9) : '';
+}
+
+const UK_SORT_ALPHABET = 'абвгґдеєёжзиіїйклмнопрстуфхцчшщъыьэюя';
+const UK_SORT_MAP = (() => {
+  const m = Object.create(null);
+  for (let i = 0; i < UK_SORT_ALPHABET.length; i++) {
+    m[UK_SORT_ALPHABET[i]] = String.fromCharCode(0xE000 + i);
+  }
+  return m;
+})();
+
+function ukSortKey(str) {
+  const s = String(str || '').trim().toLowerCase();
+  if (!s) return '\uFFFF';
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    out += UK_SORT_MAP[ch] || ch;
+  }
+  return out;
+}
+
+function escapeLike(val) {
+  return String(val || '').replace(/[\\%_]/g, '\\$&');
+}
+
+function tokenizeSearchQuery(q) {
+  return String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
+}
+
+function getExtraDocTypeLabelServer(docType, assignedType) {
+  if (docType === 'auth') return assignedType === 'Адвокат' ? 'Доручення' : 'Наказ про уповноваження';
+  if (docType === 'replace') return 'Наказ про заміну';
+  if (docType === 'poa') return 'Довіреність';
+  if (docType === 'terminate') return 'Наказ про припинення';
+  return String(docType || 'Документ');
+}
+
+function buildClientDerivedFields(rec) {
+  const phone = formatUaPhone(rec.phone || '');
+  const category = normalizeClientCategoryServer(rec.category || '');
+  const fullName = String(rec.full_name || '').trim();
+  const fullNameLower = fullName.toLowerCase();
+  const sortName = ukSortKey(fullName);
+  const phoneDigits = extractPhoneDigits(phone || rec.phone || '');
+  const phoneTail9 = extractPhoneTail9(phoneDigits);
+  const searchText = [
+    fullName,
+    phone,
+    phoneDigits,
+    rec.email || '',
+    rec.address || '',
+    rec.passport_info || '',
+    rec.rnokpp || '',
+    category,
+    rec.notes || ''
+  ].join(' ').toLowerCase();
+  return {
+    phone,
+    category,
+    full_name_lower: fullNameLower,
+    sort_name: sortName,
+    phone_digits: phoneDigits,
+    phone_tail9: phoneTail9,
+    search_text: searchText
+  };
+}
+
+function extractCaseYear(rec) {
+  const created = String(rec?.created_at || '').trim();
+  const mCreated = created.match(/^(\d{4})/);
+  if (mCreated) return mCreated[1];
+  for (const field of [rec?.grant_order_date, rec?.auth_order_date]) {
+    const s = String(field || '').trim();
+    const mUa = s.match(/(\d{4})$/);
+    if (mUa) return mUa[1];
+    const mIso = s.match(/^(\d{4})-/);
+    if (mIso) return mIso[1];
+  }
+  const updated = String(rec?.updated_at || '').trim();
+  const mUpdated = updated.match(/^(\d{4})/);
+  if (mUpdated) return mUpdated[1];
+  return kyivNow().date.slice(0, 4);
+}
+
+function buildCaseSearchText(rec) {
+  let extras = [];
+  if (Array.isArray(rec?.extra_orders)) {
+    extras = rec.extra_orders;
+  } else if (typeof rec?.extra_orders_json === 'string' && rec.extra_orders_json.trim()) {
+    try {
+      const parsed = JSON.parse(rec.extra_orders_json);
+      if (Array.isArray(parsed)) extras = parsed;
+    } catch (ignore) {}
+  }
+  const assignedType = rec?.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
+  const extraParts = extras.map((d) => (
+    d && typeof d === 'object'
+      ? [getExtraDocTypeLabelServer(d.type, assignedType), d.num || '', d.date || '', d.lawyer_name || ''].join(' ')
+      : ''
+  )).join(' ');
+  const yearVal = rec?.case_year || extractCaseYear(rec);
+  return [
+    rec?.kias_number || '',
+    rec?.service_type || '',
+    rec?.case_title || '',
+    assignedType,
+    rec?.lawyer_name || '',
+    rec?.auth_lawyer_name || '',
+    rec?.notes || '',
+    rec?.grant_order_num || '',
+    rec?.grant_order_date || '',
+    rec?.auth_order_num || '',
+    rec?.auth_order_date || '',
+    rec?.replace_order_num || '',
+    rec?.replace_order_date || '',
+    rec?.terminate_order_num || '',
+    rec?.terminate_order_date || '',
+    extraParts,
+    yearVal
+  ].join(' ').toLowerCase();
+}
+
+function mapClientRow(r) {
+  if (!r) return null;
+  const out = {
+    id: r.id,
+    full_name: r.full_name || '',
+    phone: formatUaPhone(r.phone || ''),
+    email: r.email || '',
+    address: r.address || '',
+    passport_info: r.passport_info || '',
+    rnokpp: r.rnokpp || '',
+    birth_date: r.birth_date || '',
+    category: normalizeClientCategoryServer(r.category || ''),
+    bureau_id: r.bureau_id || '',
+    staff_id: r.staff_id || '',
+    notes: r.notes || '',
+    created_by: r.created_by || '',
+    created_at: r.created_at || '',
+    updated_at: r.updated_at || ''
+  };
+  if (r.cases_count !== undefined) {
+    out.cases_count = Number(r.cases_count) || 0;
+  }
+  return out;
+}
+
+function mapClientCaseRow(r) {
+  if (!r) return null;
+  const out = {
+    id: r.id,
+    client_id: r.client_id || '',
+    kias_number: r.kias_number || '',
+    service_type: r.service_type || '',
+    case_title: r.case_title || '',
+    assigned_type: r.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник',
+    bureau_id: r.bureau_id || '',
+    staff_id: r.staff_id || '',
+    lawyer_name: r.lawyer_name || '',
+    status: r.status || 'Активна',
+    grant_order_num: r.grant_order_num || '',
+    grant_order_date: r.grant_order_date || '',
+    auth_order_num: r.auth_order_num || '',
+    auth_order_date: r.auth_order_date || '',
+    auth_bureau_id: r.auth_bureau_id || '',
+    auth_staff_id: r.auth_staff_id || '',
+    auth_lawyer_name: r.auth_lawyer_name || '',
+    replace_order_num: r.replace_order_num || '',
+    replace_order_date: r.replace_order_date || '',
+    terminate_order_num: r.terminate_order_num || '',
+    terminate_order_date: r.terminate_order_date || '',
+    extra_orders_json: r.extra_orders_json || '[]',
+    dossier_checklist_json: r.dossier_checklist_json || '{}',
+    notes: r.notes || '',
+    created_by: r.created_by || '',
+    created_at: r.created_at || '',
+    updated_at: r.updated_at || '',
+    case_year: r.case_year || extractCaseYear(r)
+  };
+  if (r.client_full_name !== undefined) out.client_full_name = r.client_full_name || '';
+  if (r.client_phone !== undefined) out.client_phone = formatUaPhone(r.client_phone || '');
+  if (r.client_address !== undefined) out.client_address = r.client_address || '';
+  if (r.client_email !== undefined) out.client_email = r.client_email || '';
+  if (r.client_bureau_id !== undefined) out.client_bureau_id = r.client_bureau_id || '';
+  return out;
+}
+
+function shiftIsoDateServer(isoDate, deltaDays) {
+  const parts = String(isoDate || '').split('-').map(Number);
+  if (parts.length !== 3) return isoDate;
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + (Number(deltaDays) || 0)));
+  return dt.toISOString().slice(0, 10);
+}
+
 function applySecurityHeaders(headers) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -453,17 +673,121 @@ async function recalculateOverdueInD1(env, ctx) {
   ]);
 }
 
-async function readAllData(env) {
-  const [bRes, sRes, tRes, dRes, aRes, avRes, logRes, clRes, ccRes] = await env.DB.batch([
+async function readClientsMeta(env, actor) {
+  const me = actor && actor.staff ? actor.staff : null;
+  const isAdm = isActorAdmin(actor);
+  const weekAgo = shiftIsoDateServer(kyivNow().date, -6);
+
+  const stmts = [
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM clients'),
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM client_cases'),
+    env.DB.prepare("SELECT COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна'"),
+    env.DB.prepare("SELECT COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND substr(COALESCE(NULLIF(created_at,''), updated_at), 1, 10) >= ?").bind(weekAgo),
+    env.DB.prepare("SELECT bureau_id, COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND bureau_id <> '' GROUP BY bureau_id"),
+    env.DB.prepare('SELECT category, COUNT(*) AS cnt FROM clients GROUP BY category'),
+    env.DB.prepare("SELECT DISTINCT case_year FROM client_cases WHERE case_year <> '' ORDER BY case_year DESC")
+  ];
+
+  if (me) {
+    stmts.push(
+      env.DB.prepare(
+        'SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.staff_id = ? OR cc.auth_staff_id = ? ORDER BY cc.updated_at DESC, cc.created_at DESC LIMIT 6'
+      ).bind(me.id, me.id),
+      env.DB.prepare(
+        'SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id ORDER BY cc.updated_at DESC, cc.created_at DESC LIMIT 6'
+      )
+    );
+  }
+  if (isAdm) {
+    stmts.push(
+      env.DB.prepare(
+        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND TRIM(cc.auth_order_num) = '' ORDER BY cc.updated_at DESC LIMIT 30"
+      ),
+      env.DB.prepare(
+        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type <> 'Адвокат' AND cc.auth_order_date <> '' ORDER BY cc.updated_at DESC LIMIT 50"
+      )
+    );
+  }
+
+  const results = await env.DB.batch(stmts);
+  let idx = 0;
+  const totalClients = Number(results[idx++]?.results?.[0]?.cnt || 0);
+  const totalCases = Number(results[idx++]?.results?.[0]?.cnt || 0);
+  const activeCasesTotal = Number(results[idx++]?.results?.[0]?.cnt || 0);
+  const recentWeekActiveCases = Number(results[idx++]?.results?.[0]?.cnt || 0);
+
+  const activeCasesByBureau = {};
+  for (const r of (results[idx++]?.results || [])) {
+    if (r.bureau_id) activeCasesByBureau[r.bureau_id] = Number(r.cnt) || 0;
+  }
+
+  const categoryCounts = {};
+  let emptyCategoryCount = 0;
+  for (const r of (results[idx++]?.results || [])) {
+    const cnt = Number(r.cnt) || 0;
+    const normCat = normalizeClientCategoryServer(r.category);
+    if (!normCat) emptyCategoryCount += cnt;
+    else categoryCounts[normCat] = (categoryCounts[normCat] || 0) + cnt;
+  }
+
+  const availableYears = (results[idx++]?.results || [])
+    .map((r) => String(r.case_year || '').trim())
+    .filter(Boolean);
+
+  const recentCases = [];
+  if (me) {
+    const myRes = results[idx++]?.results || [];
+    const anyRes = results[idx++]?.results || [];
+    const seen = new Set();
+    for (const r of [...myRes, ...anyRes]) {
+      if (!r || !r.id || seen.has(r.id)) continue;
+      seen.add(r.id);
+      recentCases.push(mapClientCaseRow(r));
+    }
+    recentCases.sort((a, b) => {
+      const mineA = (a.staff_id === me.id || a.auth_staff_id === me.id) ? 0 : (a.bureau_id === me.bureau_id ? 1 : 2);
+      const mineB = (b.staff_id === me.id || b.auth_staff_id === me.id) ? 0 : (b.bureau_id === me.bureau_id ? 1 : 2);
+      if (mineA !== mineB) return mineA - mineB;
+      return String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''));
+    });
+    if (recentCases.length > 8) recentCases.length = 8;
+  }
+
+  const alertCases = [];
+  if (isAdm) {
+    const missRes = results[idx++]?.results || [];
+    const dosRes = results[idx++]?.results || [];
+    const seenAlerts = new Set();
+    for (const r of [...missRes, ...dosRes]) {
+      if (!r || !r.id || seenAlerts.has(r.id)) continue;
+      seenAlerts.add(r.id);
+      alertCases.push(mapClientCaseRow(r));
+    }
+  }
+
+  return {
+    totalClients,
+    totalCases,
+    activeCasesTotal,
+    recentWeekActiveCases,
+    activeCasesByBureau,
+    categoryCounts,
+    emptyCategoryCount,
+    availableYears,
+    recentCases,
+    alertCases
+  };
+}
+
+async function readAllData(env, actor = null) {
+  const [bRes, sRes, tRes, dRes, aRes, avRes, logRes] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
     env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active, acting_head_mode, acting_head_from, acting_head_to FROM staff ORDER BY id'),
     env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM directives ORDER BY created_at DESC'),
     env.DB.prepare('SELECT * FROM appointments ORDER BY visit_date, visit_time'),
     env.DB.prepare('SELECT * FROM availability ORDER BY date, staff_id'),
-    env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 120'),
-    env.DB.prepare('SELECT * FROM clients ORDER BY updated_at DESC, full_name ASC'),
-    env.DB.prepare('SELECT * FROM client_cases ORDER BY updated_at DESC, created_at DESC')
+    env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 120')
   ]);
 
   let directoryOrgs = [];
@@ -474,6 +798,8 @@ async function readAllData(env) {
     directoryOrgs = [];
   }
 
+  const clientsMeta = await readClientsMeta(env, actor);
+
   return {
     Bureaus: (bRes.results || []).map(mapBureauRow),
     Staff: (sRes.results || []).map(mapStaffRow),
@@ -483,10 +809,23 @@ async function readAllData(env) {
     Availability: avRes.results || [],
     RecurringTemplates: [],
     AuditLog: logRes.results || [],
-    Clients: (clRes.results || []).map((r) => ({ ...r, phone: formatUaPhone(r.phone || '') })),
-    ClientCases: ccRes.results || [],
+    Clients: [],
+    ClientCases: [],
+    ClientsMode: 'server',
+    ClientsMeta: clientsMeta,
     DirectoryOrgs: directoryOrgs
   };
+}
+
+async function readFullDataForBackup(env) {
+  const base = await readAllData(env, null);
+  const [clRes, ccRes] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM clients ORDER BY updated_at DESC, full_name ASC'),
+    env.DB.prepare('SELECT * FROM client_cases ORDER BY updated_at DESC, created_at DESC')
+  ]);
+  base.Clients = (clRes.results || []).map(mapClientRow);
+  base.ClientCases = (ccRes.results || []).map(mapClientCaseRow);
+  return base;
 }
 
 function isStaffBlockedRange(avRows, staffId, dateIso, startMin, endMin, includeAllNonOffice) {
@@ -685,7 +1024,7 @@ async function notifyTelegramOnCreate(env, sheet, record) {
 async function pushBackupToSheets(env) {
   if (!env.GAS_WEB_APP_URL) throw new Error('GAS_WEB_APP_URL не налаштовано');
   const [data, n10Res] = await Promise.all([
-    readAllData(env),
+    readFullDataForBackup(env),
     env.DB.prepare("SELECT id, staff_id, bureau_id, client_pib, kias_number, updated_at, deleted_at, payload_json FROM nakaz10_cases WHERE deleted_at = '' ORDER BY updated_at DESC").all()
   ]);
   data.Nakaz10Cases = (n10Res && n10Res.results) || [];
@@ -754,6 +1093,8 @@ function filterDataByActor(data, actor) {
     AuditLog: auditFiltered,
     Clients: data.Clients || [],
     ClientCases: data.ClientCases || [],
+    ClientsMode: data.ClientsMode || 'server',
+    ClientsMeta: data.ClientsMeta || null,
     DirectoryOrgs: data.DirectoryOrgs || []
   };
 }
@@ -807,11 +1148,19 @@ async function handleApiGet(request, url, env, ctx) {
   }
 
   await recalculateOverdueInD1(env, ctx);
-  const rawData = await readAllData(env);
+  const rawData = await readAllData(env, actor);
   const data = filterDataByActor(rawData, actor);
 
   if (action === 'getSheet') {
     const sheet = url.searchParams.get('sheet');
+    if (sheet === 'Clients') {
+      const cRes = await env.DB.prepare('SELECT * FROM clients ORDER BY sort_name ASC, id ASC LIMIT 500').all();
+      return jsonResponse({ ok: true, sheet, rows: (cRes.results || []).map(mapClientRow), storage: 'd1' });
+    }
+    if (sheet === 'ClientCases') {
+      const ccRes = await env.DB.prepare('SELECT * FROM client_cases ORDER BY created_at DESC, updated_at DESC, id DESC LIMIT 500').all();
+      return jsonResponse({ ok: true, sheet, rows: (ccRes.results || []).map(mapClientCaseRow), storage: 'd1' });
+    }
     if (!sheet || !data[sheet]) return jsonResponse({ ok: false, error: 'Невідомий аркуш БД' }, 400);
     return jsonResponse({ ok: true, sheet, rows: data[sheet], storage: 'd1' });
   }
@@ -990,6 +1339,48 @@ async function handleApiPost(request, env, ctx) {
     const res = await pushBackupToSheets(env);
     await logAudit(env, actor, 'backup', 'Backup', 'GAS', 'Виконано ручний бекап D1 у Google Таблиці');
     return jsonResponse({ ok: true, backedUpAt: now.iso, sheetsResult: res });
+  }
+
+  if (action === 'rebuildClientsSearchIndex') {
+    if (!isAdm) {
+      return jsonResponse({ ok: false, error: 'Переіндексація доступна лише адміністратору' }, 403);
+    }
+    const batchLimit = Math.min(200, Math.max(1, Number(body.limit) || 100));
+    const clientOffset = Math.max(0, Number(body.clientOffset) || 0);
+    const caseOffset = Math.max(0, Number(body.caseOffset) || 0);
+
+    const [clRes, ccRes] = await env.DB.batch([
+      env.DB.prepare('SELECT * FROM clients ORDER BY id ASC LIMIT ? OFFSET ?').bind(batchLimit, clientOffset),
+      env.DB.prepare('SELECT * FROM client_cases ORDER BY id ASC LIMIT ? OFFSET ?').bind(batchLimit, caseOffset)
+    ]);
+    const clRows = clRes.results || [];
+    const ccRows = ccRes.results || [];
+    const stmts = [];
+
+    for (const r of clRows) {
+      const der = buildClientDerivedFields(r);
+      stmts.push(
+        env.DB.prepare(
+          'UPDATE clients SET phone = ?, category = ?, full_name_lower = ?, sort_name = ?, phone_digits = ?, phone_tail9 = ?, search_text = ? WHERE id = ?'
+        ).bind(der.phone, der.category, der.full_name_lower, der.sort_name, der.phone_digits, der.phone_tail9, der.search_text, r.id)
+      );
+    }
+    for (const r of ccRows) {
+      const cy = extractCaseYear(r);
+      const st = buildCaseSearchText(Object.assign({}, r, { case_year: cy }));
+      stmts.push(
+        env.DB.prepare('UPDATE client_cases SET case_year = ?, search_text = ? WHERE id = ?').bind(cy, st, r.id)
+      );
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+
+    const hasMore = clRows.length >= batchLimit || ccRows.length >= batchLimit;
+    return jsonResponse({
+      ok: true,
+      clientsUpdated: clRows.length,
+      casesUpdated: ccRows.length,
+      hasMore
+    });
   }
 
   if (action === 'sendTestTelegram') {
@@ -1347,20 +1738,28 @@ async function handleApiPost(request, env, ctx) {
       if (!record.created_at) record.created_at = now.iso;
       record.updated_at = now.iso;
       if (!record.created_by) record.created_by = me.id;
-      record.phone = formatUaPhone(record.phone || '');
+      const derived = buildClientDerivedFields(record);
+      record.phone = derived.phone;
+      record.category = derived.category;
       await env.DB.prepare(
-        `INSERT INTO clients (id, full_name, phone, email, address, passport_info, rnokpp, birth_date, category, bureau_id, staff_id, notes, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO clients (
+           id, full_name, phone, email, address, passport_info, rnokpp, birth_date, category,
+           bureau_id, staff_id, notes, created_by, created_at, updated_at,
+           full_name_lower, sort_name, phone_digits, phone_tail9, search_text
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            full_name=excluded.full_name, phone=excluded.phone, email=excluded.email, address=excluded.address,
            passport_info=excluded.passport_info, rnokpp=excluded.rnokpp, birth_date=excluded.birth_date,
            category=excluded.category, bureau_id=excluded.bureau_id, staff_id=excluded.staff_id,
-           notes=excluded.notes, updated_at=excluded.updated_at`
+           notes=excluded.notes, updated_at=excluded.updated_at,
+           full_name_lower=excluded.full_name_lower, sort_name=excluded.sort_name,
+           phone_digits=excluded.phone_digits, phone_tail9=excluded.phone_tail9, search_text=excluded.search_text`
       ).bind(
         record.id, record.full_name || '', record.phone || '', record.email || '', record.address || '',
         record.passport_info || '', record.rnokpp || '', record.birth_date || '', record.category || '',
         record.bureau_id || '', record.staff_id || '', record.notes || '', record.created_by || me.id,
-        record.created_at, record.updated_at
+        record.created_at, record.updated_at,
+        derived.full_name_lower, derived.sort_name, derived.phone_digits, derived.phone_tail9, derived.search_text
       ).run();
       await logAudit(env, actor, action, 'Clients', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} клієнта: ${record.full_name}`);
       return jsonResponse({ ok: true, record });
@@ -1380,14 +1779,18 @@ async function handleApiPost(request, env, ctx) {
         ? record.dossier_checklist_json
         : (record.dossier_checklist && typeof record.dossier_checklist === 'object' ? JSON.stringify(record.dossier_checklist) : '{}');
       record.dossier_checklist_json = dossierChecklistJson;
+      const caseYear = extractCaseYear(record);
+      record.case_year = caseYear;
+      const caseSearchText = buildCaseSearchText(record);
       await env.DB.prepare(
         `INSERT INTO client_cases (
            id, client_id, kias_number, service_type, case_title, assigned_type, bureau_id, staff_id, lawyer_name, status,
            grant_order_num, grant_order_date, auth_order_num, auth_order_date,
            auth_bureau_id, auth_staff_id, auth_lawyer_name,
            replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
-           extra_orders_json, dossier_checklist_json, notes, created_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           extra_orders_json, dossier_checklist_json, notes, created_by, created_at, updated_at,
+           case_year, search_text
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            client_id=excluded.client_id, kias_number=excluded.kias_number, service_type=excluded.service_type,
            case_title=excluded.case_title, assigned_type=excluded.assigned_type,
@@ -1397,7 +1800,9 @@ async function handleApiPost(request, env, ctx) {
            auth_bureau_id=excluded.auth_bureau_id, auth_staff_id=excluded.auth_staff_id, auth_lawyer_name=excluded.auth_lawyer_name,
            replace_order_num=excluded.replace_order_num, replace_order_date=excluded.replace_order_date,
            terminate_order_num=excluded.terminate_order_num, terminate_order_date=excluded.terminate_order_date,
-           extra_orders_json=excluded.extra_orders_json, dossier_checklist_json=excluded.dossier_checklist_json, notes=excluded.notes, updated_at=excluded.updated_at`
+           extra_orders_json=excluded.extra_orders_json, dossier_checklist_json=excluded.dossier_checklist_json,
+           notes=excluded.notes, updated_at=excluded.updated_at,
+           case_year=excluded.case_year, search_text=excluded.search_text`
       ).bind(
         record.id, record.client_id || '', record.kias_number || '', record.service_type || '', record.case_title || '',
         assignedType, record.bureau_id || '', record.staff_id || '', record.lawyer_name || '', record.status || 'Активна',
@@ -1406,7 +1811,8 @@ async function handleApiPost(request, env, ctx) {
         record.auth_bureau_id || '', record.auth_staff_id || '', record.auth_lawyer_name || '',
         record.replace_order_num || '', record.replace_order_date || '',
         record.terminate_order_num || '', record.terminate_order_date || '',
-        extraOrdersJson, dossierChecklistJson, record.notes || '', record.created_by || me.id, record.created_at, record.updated_at
+        extraOrdersJson, dossierChecklistJson, record.notes || '', record.created_by || me.id, record.created_at, record.updated_at,
+        caseYear, caseSearchText
       ).run();
       await logAudit(env, actor, action, 'ClientCases', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} справу БВПД: ${record.kias_number || record.case_title || record.id}`);
       return jsonResponse({ ok: true, record });
@@ -1683,6 +2089,414 @@ async function handleNakaz10Cases(request, url, env) {
   return jsonResponse({ ok: false, error: `Невідома дія для nakaz10/cases: ${action}` }, 400);
 }
 
+async function handleClientsMeta(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  const meta = await readClientsMeta(env, actor);
+  return jsonResponse({ ok: true, meta });
+}
+
+async function handleClientsList(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const q = String(url.searchParams.get('q') || '').trim();
+  const bureau = String(url.searchParams.get('bureau') || 'ALL').trim() || 'ALL';
+  const category = String(url.searchParams.get('category') || 'ALL').trim() || 'ALL';
+  const onlyMine = url.searchParams.get('onlyMine') === '1' || url.searchParams.get('onlyMine') === 'true';
+  const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+
+  const whereClauses = [];
+  const binds = [];
+
+  if (bureau !== 'ALL') {
+    whereClauses.push(
+      '(c.bureau_id = ? OR EXISTS (SELECT 1 FROM client_cases cc WHERE cc.client_id = c.id AND (cc.bureau_id = ? OR cc.auth_bureau_id = ?)))'
+    );
+    binds.push(bureau, bureau, bureau);
+  }
+
+  if (category !== 'ALL') {
+    if (category === '__EMPTY__') {
+      whereClauses.push("c.category = ''");
+    } else {
+      whereClauses.push('c.category = ?');
+      binds.push(normalizeClientCategoryServer(category));
+    }
+  }
+
+  if (onlyMine && actor.staff.id) {
+    const uid = actor.staff.id;
+    whereClauses.push(
+      '(c.staff_id = ? OR c.created_by = ? OR EXISTS (SELECT 1 FROM client_cases cc WHERE cc.client_id = c.id AND (cc.staff_id = ? OR cc.created_by = ? OR cc.auth_staff_id = ?)))'
+    );
+    binds.push(uid, uid, uid, uid, uid);
+  }
+
+  const tokens = tokenizeSearchQuery(q);
+  for (const tok of tokens) {
+    const likePat = `%${escapeLike(tok)}%`;
+    const tokDigits = extractPhoneDigits(tok);
+    if (tokDigits.length >= 3) {
+      const digitPat = `%${escapeLike(tokDigits)}%`;
+      whereClauses.push(
+        "(c.search_text LIKE ? ESCAPE '\\' OR c.phone_digits LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM client_cases cc WHERE cc.client_id = c.id AND cc.search_text LIKE ? ESCAPE '\\'))"
+      );
+      binds.push(likePat, digitPat, likePat);
+    } else {
+      whereClauses.push(
+        "(c.search_text LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM client_cases cc WHERE cc.client_id = c.id AND cc.search_text LIKE ? ESCAPE '\\'))"
+      );
+      binds.push(likePat, likePat);
+    }
+  }
+
+  const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
+  const dataSql = `SELECT c.*, (SELECT COUNT(*) FROM client_cases cc WHERE cc.client_id = c.id) AS cases_count FROM clients c ${whereSql} ORDER BY c.sort_name ASC, c.id ASC LIMIT ? OFFSET ?`;
+
+  const stmts = [
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM clients'),
+    env.DB.prepare(dataSql).bind(...binds, limit, offset)
+  ];
+  if (whereClauses.length) {
+    stmts.push(env.DB.prepare(`SELECT COUNT(*) AS cnt FROM clients c ${whereSql}`).bind(...binds));
+  }
+
+  const resList = await env.DB.batch(stmts);
+  const totalAll = Number(resList[0]?.results?.[0]?.cnt || 0);
+  const items = (resList[1]?.results || []).map(mapClientRow);
+  const total = whereClauses.length ? Number(resList[2]?.results?.[0]?.cnt || 0) : totalAll;
+
+  return jsonResponse({
+    ok: true,
+    items,
+    total,
+    totalAll,
+    hasMore: offset + items.length < total
+  });
+}
+
+async function handleCasesList(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const q = String(url.searchParams.get('q') || '').trim();
+  const bureau = String(url.searchParams.get('bureau') || 'ALL').trim() || 'ALL';
+  const status = String(url.searchParams.get('status') || 'ALL').trim() || 'ALL';
+  const assigned = String(url.searchParams.get('assigned') || 'ALL').trim() || 'ALL';
+  const year = String(url.searchParams.get('year') || 'ALL').trim() || 'ALL';
+  const onlyMine = url.searchParams.get('onlyMine') === '1' || url.searchParams.get('onlyMine') === 'true';
+  const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+
+  const whereClauses = [];
+  const binds = [];
+
+  if (bureau !== 'ALL') {
+    whereClauses.push("(cc.bureau_id = ? OR cc.auth_bureau_id = ? OR (cc.bureau_id = '' AND cc.auth_bureau_id = '' AND c.bureau_id = ?))");
+    binds.push(bureau, bureau, bureau);
+  }
+
+  if (status !== 'ALL') {
+    whereClauses.push('cc.status = ?');
+    binds.push(status);
+  }
+
+  if (assigned !== 'ALL') {
+    whereClauses.push('cc.assigned_type = ?');
+    binds.push(assigned === 'Адвокат' ? 'Адвокат' : 'Працівник');
+  }
+
+  if (year !== 'ALL') {
+    whereClauses.push('cc.case_year = ?');
+    binds.push(year);
+  }
+
+  if (onlyMine && actor.staff.id) {
+    const uid = actor.staff.id;
+    whereClauses.push('(cc.staff_id = ? OR cc.created_by = ? OR cc.auth_staff_id = ?)');
+    binds.push(uid, uid, uid);
+  }
+
+  const tokens = tokenizeSearchQuery(q);
+  let staffList = null;
+  if (tokens.length) {
+    const sRes = await env.DB.prepare('SELECT id, full_name FROM staff').all();
+    staffList = (sRes.results || []).map((s) => ({
+      id: String(s.id || ''),
+      nameLower: String(s.full_name || '').toLowerCase()
+    }));
+  }
+
+  for (const tok of tokens) {
+    const likePat = `%${escapeLike(tok)}%`;
+    const parts = ["cc.search_text LIKE ? ESCAPE '\\'", "c.search_text LIKE ? ESCAPE '\\'"];
+    binds.push(likePat, likePat);
+
+    const tokDigits = extractPhoneDigits(tok);
+    if (tokDigits.length >= 3) {
+      parts.push("c.phone_digits LIKE ? ESCAPE '\\'");
+      binds.push(`%${escapeLike(tokDigits)}%`);
+    }
+
+    if (staffList) {
+      const matchedStaffIds = staffList.filter((s) => s.nameLower.includes(tok)).map((s) => s.id).filter(Boolean);
+      if (matchedStaffIds.length) {
+        const placeholders = matchedStaffIds.map(() => '?').join(',');
+        parts.push(`cc.staff_id IN (${placeholders})`);
+        parts.push(`cc.auth_staff_id IN (${placeholders})`);
+        binds.push(...matchedStaffIds, ...matchedStaffIds);
+      }
+    }
+    whereClauses.push(`(${parts.join(' OR ')})`);
+  }
+
+  const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
+  const dataSql = `SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone, c.bureau_id AS client_bureau_id FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id ${whereSql} ORDER BY cc.created_at DESC, cc.updated_at DESC, cc.id DESC LIMIT ? OFFSET ?`;
+
+  const stmts = [
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM client_cases'),
+    env.DB.prepare(dataSql).bind(...binds, limit, offset)
+  ];
+  if (whereClauses.length) {
+    stmts.push(env.DB.prepare(`SELECT COUNT(*) AS cnt FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id ${whereSql}`).bind(...binds));
+  }
+
+  const resList = await env.DB.batch(stmts);
+  const totalAll = Number(resList[0]?.results?.[0]?.cnt || 0);
+  const items = (resList[1]?.results || []).map(mapClientCaseRow);
+  const total = whereClauses.length ? Number(resList[2]?.results?.[0]?.cnt || 0) : totalAll;
+
+  return jsonResponse({
+    ok: true,
+    items,
+    total,
+    totalAll,
+    hasMore: offset + items.length < total
+  });
+}
+
+async function handleClientsSearch(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const mode = String(url.searchParams.get('mode') || 'quick').trim();
+  const includeCases = url.searchParams.get('includeCases') === '1' || url.searchParams.get('includeCases') === 'true';
+
+  if (mode === 'duplicates') {
+    const qName = String(url.searchParams.get('full_name') || url.searchParams.get('name') || '').trim().toLowerCase();
+    const qPhoneTail9 = extractPhoneTail9(url.searchParams.get('phone') || '');
+    const qRnokpp = String(url.searchParams.get('rnokpp') || '').replace(/\D/g, '');
+    const excludeId = String(url.searchParams.get('excludeId') || '').trim();
+
+    const stmts = [];
+    const tags = [];
+    if (qRnokpp.length >= 10) {
+      stmts.push(env.DB.prepare('SELECT * FROM clients WHERE rnokpp = ? LIMIT 10').bind(qRnokpp));
+      tags.push('РНОКПП');
+    }
+    if (qPhoneTail9.length === 9) {
+      stmts.push(env.DB.prepare('SELECT * FROM clients WHERE phone_tail9 = ? LIMIT 10').bind(qPhoneTail9));
+      tags.push('Телефон');
+    }
+    if (qName.length >= 4) {
+      stmts.push(env.DB.prepare('SELECT * FROM clients WHERE full_name_lower = ? LIMIT 10').bind(qName));
+      tags.push('ПІБ');
+    }
+
+    if (!stmts.length) {
+      return jsonResponse({ ok: true, matches: [] });
+    }
+
+    const resList = await env.DB.batch(stmts);
+    const byId = new Map();
+    resList.forEach((res, idx) => {
+      const reason = tags[idx];
+      for (const r of (res.results || [])) {
+        if (!r || !r.id || (excludeId && r.id === excludeId)) continue;
+        let entry = byId.get(r.id);
+        if (!entry) {
+          entry = { client: mapClientRow(r), reasons: [] };
+          byId.set(r.id, entry);
+        }
+        if (!entry.reasons.includes(reason)) {
+          entry.reasons.push(reason);
+        }
+      }
+    });
+
+    const matches = Array.from(byId.values());
+    if (includeCases && matches.length) {
+      const targetIds = matches.slice(0, 5).map((m) => m.client.id);
+      const placeholders = targetIds.map(() => '?').join(',');
+      const ccRes = await env.DB.prepare(
+        `SELECT * FROM client_cases WHERE client_id IN (${placeholders}) ORDER BY created_at DESC, updated_at DESC`
+      ).bind(...targetIds).all();
+      const casesMap = new Map();
+      for (const cc of (ccRes.results || [])) {
+        if (!casesMap.has(cc.client_id)) casesMap.set(cc.client_id, []);
+        casesMap.get(cc.client_id).push(mapClientCaseRow(cc));
+      }
+      matches.forEach((m) => {
+        m.cases = casesMap.get(m.client.id) || [];
+      });
+    }
+
+    return jsonResponse({ ok: true, matches });
+  }
+
+  const q = String(url.searchParams.get('q') || '').trim();
+  const limit = Math.min(20, Math.max(1, Number(url.searchParams.get('limit')) || 8));
+
+  if (!q) {
+    const recentRes = await env.DB.prepare('SELECT * FROM clients ORDER BY updated_at DESC, sort_name ASC LIMIT ?').bind(limit).all();
+    return jsonResponse({
+      ok: true,
+      clients: (recentRes.results || []).map(mapClientRow),
+      cases: []
+    });
+  }
+
+  const tokens = tokenizeSearchQuery(q);
+  const clWhere = [];
+  const clBinds = [];
+  const ccWhere = [];
+  const ccBinds = [];
+
+  for (const tok of tokens) {
+    const likePat = `%${escapeLike(tok)}%`;
+    const tokDigits = extractPhoneDigits(tok);
+    if (tokDigits.length >= 3) {
+      const digitPat = `%${escapeLike(tokDigits)}%`;
+      clWhere.push("(search_text LIKE ? ESCAPE '\\' OR phone_digits LIKE ? ESCAPE '\\')");
+      clBinds.push(likePat, digitPat);
+    } else {
+      clWhere.push("search_text LIKE ? ESCAPE '\\'");
+      clBinds.push(likePat);
+    }
+    ccWhere.push("(cc.search_text LIKE ? ESCAPE '\\' OR c.search_text LIKE ? ESCAPE '\\')");
+    ccBinds.push(likePat, likePat);
+  }
+
+  const stmts = [
+    env.DB.prepare(`SELECT * FROM clients WHERE ${clWhere.join(' AND ')} ORDER BY sort_name ASC LIMIT ?`).bind(...clBinds, limit)
+  ];
+  if (includeCases) {
+    stmts.push(
+      env.DB.prepare(
+        `SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE ${ccWhere.join(' AND ')} ORDER BY cc.created_at DESC, cc.updated_at DESC LIMIT ?`
+      ).bind(...ccBinds, limit)
+    );
+  }
+
+  const resList = await env.DB.batch(stmts);
+  return jsonResponse({
+    ok: true,
+    clients: (resList[0]?.results || []).map(mapClientRow),
+    cases: includeCases ? (resList[1]?.results || []).map(mapClientCaseRow) : []
+  });
+}
+
+async function handleCaseFind(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const id = String(url.searchParams.get('id') || '').trim();
+  const kias = String(url.searchParams.get('kias') || '').trim();
+  const clientId = String(url.searchParams.get('clientId') || '').trim();
+  const title = String(url.searchParams.get('title') || '').trim();
+
+  let row = null;
+  if (id) {
+    row = await env.DB.prepare('SELECT * FROM client_cases WHERE id = ? LIMIT 1').bind(id).first();
+  }
+  if (!row && kias) {
+    const kLower = kias.toLowerCase();
+    const res = await env.DB.prepare(
+      clientId
+        ? 'SELECT * FROM client_cases WHERE client_id = ? AND kias_number = ? LIMIT 1'
+        : 'SELECT * FROM client_cases WHERE kias_number = ? LIMIT 1'
+    ).bind(...(clientId ? [clientId, kias] : [kias])).first();
+    if (res) {
+      row = res;
+    } else {
+      const likePat = `%${escapeLike(kLower)}%`;
+      const candRes = await env.DB.prepare(
+        clientId
+          ? "SELECT * FROM client_cases WHERE client_id = ? AND search_text LIKE ? ESCAPE '\\' LIMIT 20"
+          : "SELECT * FROM client_cases WHERE search_text LIKE ? ESCAPE '\\' LIMIT 20"
+      ).bind(...(clientId ? [clientId, likePat] : [likePat])).all();
+      row = (candRes.results || []).find((cc) => String(cc.kias_number || '').trim().toLowerCase() === kLower) || null;
+    }
+  }
+  if (!row && clientId && title) {
+    const titleLower = title.toLowerCase();
+    const candRes = await env.DB.prepare('SELECT * FROM client_cases WHERE client_id = ? ORDER BY updated_at DESC LIMIT 50').bind(clientId).all();
+    row = (candRes.results || []).find((cc) => String(cc.case_title || '').trim().toLowerCase() === titleLower) || null;
+  }
+
+  if (!row) {
+    return jsonResponse({ ok: true, caseItem: null, client: null });
+  }
+  const clRow = row.client_id
+    ? await env.DB.prepare('SELECT * FROM clients WHERE id = ? LIMIT 1').bind(row.client_id).first()
+    : null;
+  return jsonResponse({
+    ok: true,
+    caseItem: mapClientCaseRow(row),
+    client: clRow ? mapClientRow(clRow) : null
+  });
+}
+
+async function handleClientById(request, url, env, clientId) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  const [clRow, ccRes] = await Promise.all([
+    env.DB.prepare('SELECT * FROM clients WHERE id = ? LIMIT 1').bind(clientId).first(),
+    env.DB.prepare('SELECT * FROM client_cases WHERE client_id = ? ORDER BY created_at DESC, updated_at DESC, id DESC').bind(clientId).all()
+  ]);
+  if (!clRow) {
+    return jsonResponse({ ok: false, error: 'Клієнта не знайдено' }, 404);
+  }
+  return jsonResponse({
+    ok: true,
+    client: mapClientRow(clRow),
+    cases: (ccRes.results || []).map(mapClientCaseRow)
+  });
+}
+
+async function handleCaseById(request, url, env, caseId) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  const ccRow = await env.DB.prepare('SELECT * FROM client_cases WHERE id = ? LIMIT 1').bind(caseId).first();
+  if (!ccRow) {
+    return jsonResponse({ ok: false, error: 'Справу не знайдено' }, 404);
+  }
+  const clRow = ccRow.client_id
+    ? await env.DB.prepare('SELECT * FROM clients WHERE id = ? LIMIT 1').bind(ccRow.client_id).first()
+    : null;
+  return jsonResponse({
+    ok: true,
+    caseItem: mapClientCaseRow(ccRow),
+    client: clRow ? mapClientRow(clRow) : null
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1690,6 +2504,73 @@ export default {
     if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/api/health') {
       const resp = jsonResponse({ ok: true, worker: 'planer-bpd', storage: 'd1' }, 200);
       return request.method === 'HEAD' ? new Response(null, { status: resp.status, headers: resp.headers }) : resp;
+    }
+
+    if (url.pathname === '/api/clients/meta') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleClientsMeta(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/clients/search') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleClientsSearch(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/clients') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleClientsList(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname.startsWith('/api/clients/')) {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        const clientId = decodeURIComponent(url.pathname.slice('/api/clients/'.length)).replace(/\/+$/, '');
+        if (!clientId || clientId.includes('/')) return jsonResponse({ ok: false, error: 'Not found' }, 404);
+        return await handleClientById(request, url, env, clientId);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/cases/find') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleCaseFind(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/cases') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleCasesList(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname.startsWith('/api/cases/')) {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        const caseId = decodeURIComponent(url.pathname.slice('/api/cases/'.length)).replace(/\/+$/, '');
+        if (!caseId || caseId.includes('/')) return jsonResponse({ ok: false, error: 'Not found' }, 404);
+        return await handleCaseById(request, url, env, caseId);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
     }
 
     if (url.pathname === '/api/analytics') {

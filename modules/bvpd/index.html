@@ -35,6 +35,7 @@
 
     <!-- Модулі додатку -->
     <script src="js/config.js"></script>
+    <script src="../../law-categories.js"></script>
     <script src="js/income-calculator.js"></script>
     <script src="js/ai-helper.js"></script>
     <script src="js/docx-generator.js"></script>
@@ -262,7 +263,9 @@
 <!-- Горизонтальна панель швидкого переходу між секціями (Mobile) -->
 <nav class="mobile-section-nav" id="mobileSectionNav" aria-label="Секції форми">
     <a href="#sec-1" class="mobile-nav-chip active" data-section="sec-1">1. Заявник</a>
+    <a href="#sec-1b" class="mobile-nav-chip" data-section="sec-1b">1Б. Дод. клієнт</a>
     <a href="#sec-2" class="mobile-nav-chip" data-section="sec-2">2. Звернення</a>
+    <a href="#sec-2b" class="mobile-nav-chip" data-section="sec-2b">2Б. Дод. справа</a>
     <a href="#incomeSection" class="mobile-nav-chip" data-section="incomeSection">3. Доходи</a>
     <a href="#sec-4" class="mobile-nav-chip" data-section="sec-4">4. Додатки</a>
     <a href="#sec-5" class="mobile-nav-chip" data-section="sec-5">5. Підпис</a>
@@ -281,8 +284,18 @@
                 <span class="nav-status-icon done-icon" aria-hidden="true">✓</span>
                 <span class="nav-status-icon error-icon" aria-hidden="true">!</span>
             </a>
+            <a href="#sec-1b" class="nav-link" data-section="sec-1b">
+                <span class="nav-link-text">Дод. дані клієнта</span>
+                <span class="nav-status-icon done-icon" aria-hidden="true">✓</span>
+                <span class="nav-status-icon error-icon" aria-hidden="true">!</span>
+            </a>
             <a href="#sec-2" class="nav-link" data-section="sec-2">
                 <span class="nav-link-text">2. Суть звернення</span>
+                <span class="nav-status-icon done-icon" aria-hidden="true">✓</span>
+                <span class="nav-status-icon error-icon" aria-hidden="true">!</span>
+            </a>
+            <a href="#sec-2b" class="nav-link" data-section="sec-2b">
+                <span class="nav-link-text">Дод. дані справи</span>
                 <span class="nav-status-icon done-icon" aria-hidden="true">✓</span>
                 <span class="nav-status-icon error-icon" aria-hidden="true">!</span>
             </a>
@@ -367,6 +380,45 @@
                     <div class="input-group">
                         <label for="applicantPassport">Документ особи <span class="req-star">*</span></label>
                         <input type="text" id="applicantPassport" placeholder="Паспорт серії...">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Секція 1Б (лише для Бази клієнтів) -->
+            <section class="form-section form-section-db-only" id="sec-1b">
+                <div class="section-header">
+                    <div class="section-header-left">
+                        <span class="section-badge">1Б</span>
+                        <h3 class="section-title">Додаткова інформація про клієнта</h3>
+                    </div>
+                    <div class="section-header-right">
+                        <span class="db-only-pill">Лише в базу клієнтів</span>
+                        <span class="section-meta-hint"><span class="req-star">*</span> обов'язкові поля</span>
+                    </div>
+                </div>
+                <p class="helper-text">Відомості клієнта (отримувача БВПД). Не включаються у згенеровані файли, передаються лише в Базу клієнтів.</p>
+
+                <div class="row">
+                    <div class="input-group">
+                        <label for="clientRnokpp">РНОКПП (ІПН) <span class="req-star" id="clientRnokppReqStar">*</span></label>
+                        <input type="text" id="clientRnokpp" inputmode="numeric" maxlength="10" placeholder="10 цифр">
+                        <div class="rnokpp-flags-row">
+                            <label class="rnokpp-checkbox-label">
+                                <input type="checkbox" id="clientIsChild">
+                                <span>Дитина (без РНОКПП)</span>
+                            </label>
+                            <label class="rnokpp-checkbox-label">
+                                <input type="checkbox" id="clientNoRnokppRefusal">
+                                <span>Відмова від РНОКПП (релігійні переконання)</span>
+                            </label>
+                        </div>
+                        <div id="clientRnokppAutoHint" class="rnokpp-auto-hint" style="display: none;"></div>
+                        <div id="clientRnokppWarning" class="rnokpp-warning-hint" style="display: none;"></div>
+                    </div>
+                    <div class="input-group">
+                        <label for="clientBirthDate">Дата народження <span class="req-star">*</span></label>
+                        <input type="text" id="clientBirthDate" inputmode="numeric" maxlength="10" placeholder="дд.мм.рррр">
+                        <p class="field-subhint">Обов'язково навіть за відсутності РНОКПП (формат: дд.мм.рррр)</p>
                     </div>
                 </div>
             </section>
@@ -513,6 +565,41 @@
                     </datalist>
                     <input type="hidden" id="lawPointSelect" value="">
                     <div id="lawDescription" class="law-description-box"></div>
+                </div>
+            </section>
+
+            <!-- Секція 2Б (лише для інформації про справу клієнта) -->
+            <section class="form-section form-section-db-only" id="sec-2b">
+                <div class="section-header">
+                    <div class="section-header-left">
+                        <span class="section-badge">2Б</span>
+                        <h3 class="section-title">Додаткова інформація про справу</h3>
+                    </div>
+                    <div class="section-header-right">
+                        <span class="db-only-pill">Лише в інформацію про справу</span>
+                        <span class="section-meta-hint"><span class="req-star">*</span> обов'язкові поля</span>
+                    </div>
+                </div>
+                <p class="helper-text">Офіційна класифікація за довідником КІАС. Не включається у згенеровані файли, зберігається лише в інформації про справу клієнта.</p>
+
+                <div class="row">
+                    <div class="input-group">
+                        <label for="caseLawCategory">Категорія права <span class="req-star">*</span></label>
+                        <select id="caseLawCategory">
+                            <option value="" disabled selected>Оберіть категорію права...</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="caseLawSubcategory">Підкатегорія права <span class="req-star">*</span></label>
+                        <select id="caseLawSubcategory" disabled>
+                            <option value="" disabled selected>Спочатку оберіть категорію права...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="input-group" id="caseLawSubcategoryCustomBlock" style="display: none;">
+                    <label for="caseLawSubcategoryCustom">Вкажіть іншу підкатегорію права <span class="req-star">*</span></label>
+                    <input type="text" id="caseLawSubcategoryCustom" placeholder="Впишіть підкатегорію права вручну...">
                 </div>
             </section>
 

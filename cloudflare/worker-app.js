@@ -152,6 +152,8 @@ function buildCaseSearchText(rec) {
   return [
     rec?.kias_number || '',
     rec?.service_type || '',
+    rec?.law_category || '',
+    rec?.law_subcategory || '',
     rec?.case_title || '',
     assignedType,
     rec?.lawyer_name || '',
@@ -180,6 +182,7 @@ function mapClientRow(r) {
     address: r.address || '',
     passport_info: r.passport_info || '',
     rnokpp: r.rnokpp || '',
+    rnokpp_status: r.rnokpp_status || '',
     birth_date: r.birth_date || '',
     category: normalizeClientCategoryServer(r.category || ''),
     bureau_id: r.bureau_id || '',
@@ -202,6 +205,8 @@ function mapClientCaseRow(r) {
     client_id: r.client_id || '',
     kias_number: r.kias_number || '',
     service_type: r.service_type || '',
+    law_category: r.law_category || '',
+    law_subcategory: r.law_subcategory || '',
     case_title: r.case_title || '',
     assigned_type: r.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник',
     bureau_id: r.bureau_id || '',
@@ -685,7 +690,8 @@ async function readClientsMeta(env, actor) {
     env.DB.prepare("SELECT COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND substr(COALESCE(NULLIF(created_at,''), updated_at), 1, 10) >= ?").bind(weekAgo),
     env.DB.prepare("SELECT bureau_id, COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND bureau_id <> '' GROUP BY bureau_id"),
     env.DB.prepare('SELECT category, COUNT(*) AS cnt FROM clients GROUP BY category'),
-    env.DB.prepare("SELECT DISTINCT case_year FROM client_cases WHERE case_year <> '' ORDER BY case_year DESC")
+    env.DB.prepare("SELECT DISTINCT case_year FROM client_cases WHERE case_year <> '' ORDER BY case_year DESC"),
+    env.DB.prepare('SELECT law_category, COUNT(*) AS cnt FROM client_cases GROUP BY law_category')
   ];
 
   if (me) {
@@ -734,6 +740,15 @@ async function readClientsMeta(env, actor) {
     .map((r) => String(r.case_year || '').trim())
     .filter(Boolean);
 
+  const caseLawCategoryCounts = {};
+  let emptyCaseLawCategoryCount = 0;
+  for (const r of (results[idx++]?.results || [])) {
+    const cnt = Number(r.cnt) || 0;
+    const lc = String(r.law_category || '').trim();
+    if (!lc) emptyCaseLawCategoryCount += cnt;
+    else caseLawCategoryCounts[lc] = (caseLawCategoryCounts[lc] || 0) + cnt;
+  }
+
   const recentCases = [];
   if (me) {
     const myRes = results[idx++]?.results || [];
@@ -773,6 +788,8 @@ async function readClientsMeta(env, actor) {
     activeCasesByBureau,
     categoryCounts,
     emptyCategoryCount,
+    caseLawCategoryCounts,
+    emptyCaseLawCategoryCount,
     availableYears,
     recentCases,
     alertCases
@@ -1741,22 +1758,26 @@ async function handleApiPost(request, env, ctx) {
       const derived = buildClientDerivedFields(record);
       record.phone = derived.phone;
       record.category = derived.category;
+      const cleanRnokpp = String(record.rnokpp || '').trim();
+      const rawRnokppStatus = String(record.rnokpp_status || '').trim();
+      const cleanRnokppStatus = cleanRnokpp ? '' : (rawRnokppStatus === 'child' || rawRnokppStatus === 'refused' ? rawRnokppStatus : '');
+      record.rnokpp_status = cleanRnokppStatus;
       await env.DB.prepare(
         `INSERT INTO clients (
-           id, full_name, phone, email, address, passport_info, rnokpp, birth_date, category,
+           id, full_name, phone, email, address, passport_info, rnokpp, rnokpp_status, birth_date, category,
            bureau_id, staff_id, notes, created_by, created_at, updated_at,
            full_name_lower, sort_name, phone_digits, phone_tail9, search_text
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            full_name=excluded.full_name, phone=excluded.phone, email=excluded.email, address=excluded.address,
-           passport_info=excluded.passport_info, rnokpp=excluded.rnokpp, birth_date=excluded.birth_date,
+           passport_info=excluded.passport_info, rnokpp=excluded.rnokpp, rnokpp_status=excluded.rnokpp_status, birth_date=excluded.birth_date,
            category=excluded.category, bureau_id=excluded.bureau_id, staff_id=excluded.staff_id,
            notes=excluded.notes, updated_at=excluded.updated_at,
            full_name_lower=excluded.full_name_lower, sort_name=excluded.sort_name,
            phone_digits=excluded.phone_digits, phone_tail9=excluded.phone_tail9, search_text=excluded.search_text`
       ).bind(
         record.id, record.full_name || '', record.phone || '', record.email || '', record.address || '',
-        record.passport_info || '', record.rnokpp || '', record.birth_date || '', record.category || '',
+        record.passport_info || '', cleanRnokpp, cleanRnokppStatus, record.birth_date || '', record.category || '',
         record.bureau_id || '', record.staff_id || '', record.notes || '', record.created_by || me.id,
         record.created_at, record.updated_at,
         derived.full_name_lower, derived.sort_name, derived.phone_digits, derived.phone_tail9, derived.search_text
@@ -1781,18 +1802,21 @@ async function handleApiPost(request, env, ctx) {
       record.dossier_checklist_json = dossierChecklistJson;
       const caseYear = extractCaseYear(record);
       record.case_year = caseYear;
+      record.law_category = String(record.law_category || '').trim();
+      record.law_subcategory = String(record.law_subcategory || '').trim();
       const caseSearchText = buildCaseSearchText(record);
       await env.DB.prepare(
         `INSERT INTO client_cases (
-           id, client_id, kias_number, service_type, case_title, assigned_type, bureau_id, staff_id, lawyer_name, status,
+           id, client_id, kias_number, service_type, law_category, law_subcategory, case_title, assigned_type, bureau_id, staff_id, lawyer_name, status,
            grant_order_num, grant_order_date, auth_order_num, auth_order_date,
            auth_bureau_id, auth_staff_id, auth_lawyer_name,
            replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
            extra_orders_json, dossier_checklist_json, notes, created_by, created_at, updated_at,
            case_year, search_text
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            client_id=excluded.client_id, kias_number=excluded.kias_number, service_type=excluded.service_type,
+           law_category=excluded.law_category, law_subcategory=excluded.law_subcategory,
            case_title=excluded.case_title, assigned_type=excluded.assigned_type,
            bureau_id=excluded.bureau_id, staff_id=excluded.staff_id, lawyer_name=excluded.lawyer_name, status=excluded.status,
            grant_order_num=excluded.grant_order_num, grant_order_date=excluded.grant_order_date,
@@ -1804,7 +1828,8 @@ async function handleApiPost(request, env, ctx) {
            notes=excluded.notes, updated_at=excluded.updated_at,
            case_year=excluded.case_year, search_text=excluded.search_text`
       ).bind(
-        record.id, record.client_id || '', record.kias_number || '', record.service_type || '', record.case_title || '',
+        record.id, record.client_id || '', record.kias_number || '', record.service_type || '',
+        record.law_category, record.law_subcategory, record.case_title || '',
         assignedType, record.bureau_id || '', record.staff_id || '', record.lawyer_name || '', record.status || 'Активна',
         record.grant_order_num || '', record.grant_order_date || '',
         record.auth_order_num || '', record.auth_order_date || '',
@@ -2192,6 +2217,7 @@ async function handleCasesList(request, url, env) {
   const status = String(url.searchParams.get('status') || 'ALL').trim() || 'ALL';
   const assigned = String(url.searchParams.get('assigned') || 'ALL').trim() || 'ALL';
   const year = String(url.searchParams.get('year') || 'ALL').trim() || 'ALL';
+  const lawCategory = String(url.searchParams.get('lawCategory') || 'ALL').trim() || 'ALL';
   const onlyMine = url.searchParams.get('onlyMine') === '1' || url.searchParams.get('onlyMine') === 'true';
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
   const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
@@ -2217,6 +2243,13 @@ async function handleCasesList(request, url, env) {
   if (year !== 'ALL') {
     whereClauses.push('cc.case_year = ?');
     binds.push(year);
+  }
+
+  if (lawCategory === '__EMPTY__') {
+    whereClauses.push("TRIM(cc.law_category) = ''");
+  } else if (lawCategory !== 'ALL') {
+    whereClauses.push('cc.law_category = ?');
+    binds.push(lawCategory);
   }
 
   if (onlyMine && actor.staff.id) {

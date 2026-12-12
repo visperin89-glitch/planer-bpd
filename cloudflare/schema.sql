@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS clients (
   address TEXT NOT NULL DEFAULT '',
   passport_info TEXT NOT NULL DEFAULT '',
   rnokpp TEXT NOT NULL DEFAULT '',
+  rnokpp_status TEXT NOT NULL DEFAULT '',
   birth_date TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT '',
   bureau_id TEXT NOT NULL DEFAULT '',
@@ -177,6 +178,8 @@ CREATE TABLE IF NOT EXISTS client_cases (
   client_id TEXT NOT NULL,
   kias_number TEXT NOT NULL DEFAULT '',
   service_type TEXT NOT NULL DEFAULT '',
+  law_category TEXT NOT NULL DEFAULT '',
+  law_subcategory TEXT NOT NULL DEFAULT '',
   case_title TEXT NOT NULL DEFAULT '',
   assigned_type TEXT NOT NULL DEFAULT 'Працівник',
   bureau_id TEXT NOT NULL DEFAULT '',
@@ -216,6 +219,7 @@ CREATE INDEX IF NOT EXISTS idx_client_cases_assigned_created ON client_cases(ass
 CREATE INDEX IF NOT EXISTS idx_client_cases_staff ON client_cases(staff_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_client_cases_auth_staff ON client_cases(auth_staff_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_client_cases_created_by ON client_cases(created_by, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_law_category ON client_cases(law_category, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS directory_orgs (
   id TEXT PRIMARY KEY,

@@ -430,6 +430,217 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    // 12Б. Додаткова інформація про клієнта (РНОКПП, дата народження) та про справу (Категорія/Підкатегорія права)
+    const clientRnokppInput = document.getElementById('clientRnokpp');
+    const clientRnokppReqStar = document.getElementById('clientRnokppReqStar');
+    const clientIsChildCheckbox = document.getElementById('clientIsChild');
+    const clientNoRnokppRefusalCheckbox = document.getElementById('clientNoRnokppRefusal');
+    const clientRnokppAutoHint = document.getElementById('clientRnokppAutoHint');
+    const clientRnokppWarning = document.getElementById('clientRnokppWarning');
+    const clientBirthDateInput = document.getElementById('clientBirthDate');
+
+    const caseLawCategorySelect = document.getElementById('caseLawCategory');
+    const caseLawSubcategorySelect = document.getElementById('caseLawSubcategory');
+    const caseLawSubcategoryCustomBlock = document.getElementById('caseLawSubcategoryCustomBlock');
+    const caseLawSubcategoryCustomInput = document.getElementById('caseLawSubcategoryCustom');
+
+    function getClientRnokppStatus() {
+        if (clientIsChildCheckbox?.checked) return 'child';
+        if (clientNoRnokppRefusalCheckbox?.checked) return 'refused';
+        return '';
+    }
+
+    function syncRnokppDisabledState() {
+        const exempt = Boolean(clientIsChildCheckbox?.checked || clientNoRnokppRefusalCheckbox?.checked);
+        if (clientRnokppInput) {
+            clientRnokppInput.disabled = exempt;
+            if (exempt) {
+                clientRnokppInput.value = '';
+                clientRnokppInput.classList.remove('error-border');
+            }
+        }
+        if (clientRnokppReqStar) {
+            clientRnokppReqStar.style.display = exempt ? 'none' : 'inline';
+        }
+        if (exempt) {
+            if (clientRnokppWarning) clientRnokppWarning.style.display = 'none';
+            if (clientRnokppAutoHint) clientRnokppAutoHint.style.display = 'none';
+        }
+    }
+
+    function evaluateRnokppInput(applyAutoBirthDate) {
+        if (!clientRnokppInput) return;
+        const digits = String(clientRnokppInput.value || '').replace(/\D/g, '').slice(0, 10);
+        if (clientRnokppInput.value !== digits) {
+            clientRnokppInput.value = digits;
+        }
+        const parsed = typeof window.parseUaRnokpp === 'function'
+            ? window.parseUaRnokpp(digits)
+            : { digits, is10Digits: digits.length === 10, checksumValid: true, birthDate: '' };
+
+        if (parsed.is10Digits) {
+            clientRnokppInput.classList.remove('error-border');
+            if (clientRnokppWarning) {
+                if (!parsed.checksumValid) {
+                    clientRnokppWarning.textContent = 'Увага: контрольна цифра РНОКПП не збігається — перевірте цифри. Генерація не блокується.';
+                    clientRnokppWarning.style.display = 'block';
+                } else {
+                    clientRnokppWarning.style.display = 'none';
+                }
+            }
+            if (applyAutoBirthDate && parsed.birthDate && clientBirthDateInput) {
+                const curBirth = String(clientBirthDateInput.value || '').trim();
+                if (!curBirth || clientBirthDateInput.dataset.autoFromRnokpp === '1') {
+                    clientBirthDateInput.value = parsed.birthDate;
+                    clientBirthDateInput.dataset.autoFromRnokpp = '1';
+                    clientBirthDateInput.classList.remove('error-border');
+                    if (clientRnokppAutoHint) {
+                        clientRnokppAutoHint.textContent = `Дату народження визначено з РНОКПП: ${parsed.birthDate}`;
+                        clientRnokppAutoHint.style.display = 'block';
+                    }
+                }
+            }
+        } else {
+            if (clientRnokppWarning) clientRnokppWarning.style.display = 'none';
+            if (clientRnokppAutoHint) clientRnokppAutoHint.style.display = 'none';
+        }
+    }
+
+    clientRnokppInput?.addEventListener('input', () => {
+        evaluateRnokppInput(true);
+        updateNavStatus();
+    });
+
+    clientIsChildCheckbox?.addEventListener('change', () => {
+        if (clientIsChildCheckbox.checked && clientNoRnokppRefusalCheckbox) {
+            clientNoRnokppRefusalCheckbox.checked = false;
+        }
+        syncRnokppDisabledState();
+        updateNavStatus();
+    });
+
+    clientNoRnokppRefusalCheckbox?.addEventListener('change', () => {
+        if (clientNoRnokppRefusalCheckbox.checked && clientIsChildCheckbox) {
+            clientIsChildCheckbox.checked = false;
+        }
+        syncRnokppDisabledState();
+        updateNavStatus();
+    });
+
+    clientBirthDateInput?.addEventListener('input', () => {
+        const formatted = typeof window.formatUaDateInputMask === 'function'
+            ? window.formatUaDateInputMask(clientBirthDateInput.value)
+            : clientBirthDateInput.value;
+        if (clientBirthDateInput.value !== formatted) {
+            clientBirthDateInput.value = formatted;
+        }
+        clientBirthDateInput.dataset.autoFromRnokpp = '';
+        if (clientRnokppAutoHint) clientRnokppAutoHint.style.display = 'none';
+        if (typeof window.isValidUaBirthDate === 'function' && window.isValidUaBirthDate(formatted)) {
+            clientBirthDateInput.classList.remove('error-border');
+        }
+        updateNavStatus();
+    });
+
+    function syncCustomSubcategoryVisibility() {
+        if (!caseLawSubcategorySelect || !caseLawSubcategoryCustomBlock) return;
+        const isOther = typeof window.isOtherLawSubcategory === 'function'
+            ? window.isOtherLawSubcategory(caseLawSubcategorySelect.value)
+            : String(caseLawSubcategorySelect.value || '').toLowerCase().startsWith('інша підкатегорія');
+        if (isOther) {
+            caseLawSubcategoryCustomBlock.style.display = 'block';
+        } else {
+            caseLawSubcategoryCustomBlock.style.display = 'none';
+            if (caseLawSubcategoryCustomInput) {
+                caseLawSubcategoryCustomInput.value = '';
+                caseLawSubcategoryCustomInput.classList.remove('error-border');
+            }
+        }
+    }
+
+    function populateCaseSubcategories(categoryName, preselectStoredValue) {
+        if (!caseLawSubcategorySelect) return;
+        const normCat = typeof window.normalizeLawCategoryName === 'function'
+            ? window.normalizeLawCategoryName(categoryName)
+            : String(categoryName || '').trim();
+        const subs = typeof window.getLawSubcategories === 'function'
+            ? window.getLawSubcategories(normCat)
+            : [];
+
+        caseLawSubcategorySelect.innerHTML = '';
+        const placeholderOpt = document.createElement('option');
+        placeholderOpt.value = '';
+        placeholderOpt.disabled = true;
+        placeholderOpt.selected = true;
+        placeholderOpt.textContent = normCat && subs.length
+            ? 'Оберіть підкатегорію права...'
+            : 'Спочатку оберіть категорію права...';
+        caseLawSubcategorySelect.appendChild(placeholderOpt);
+
+        if (!normCat || !subs.length) {
+            caseLawSubcategorySelect.disabled = true;
+            if (caseLawSubcategoryCustomInput) caseLawSubcategoryCustomInput.value = '';
+            syncCustomSubcategoryVisibility();
+            return;
+        }
+
+        subs.forEach(sub => {
+            const opt = document.createElement('option');
+            opt.value = sub;
+            opt.textContent = sub;
+            caseLawSubcategorySelect.appendChild(opt);
+        });
+        caseLawSubcategorySelect.disabled = false;
+
+        if (preselectStoredValue) {
+            const parsed = typeof window.parseStoredLawSubcategory === 'function'
+                ? window.parseStoredLawSubcategory(normCat, preselectStoredValue)
+                : { selectValue: preselectStoredValue, customText: '' };
+            if (parsed.selectValue) {
+                caseLawSubcategorySelect.value = parsed.selectValue;
+                if (caseLawSubcategoryCustomInput) {
+                    caseLawSubcategoryCustomInput.value = parsed.customText || '';
+                }
+            }
+        } else if (subs.length === 1 && typeof window.isOtherLawSubcategory === 'function' && window.isOtherLawSubcategory(subs[0])) {
+            caseLawSubcategorySelect.value = subs[0];
+        }
+
+        syncCustomSubcategoryVisibility();
+    }
+
+    if (caseLawCategorySelect) {
+        const categoriesList = Array.isArray(window.BPD_LAW_CATEGORY_LIST) ? window.BPD_LAW_CATEGORY_LIST : [];
+        categoriesList.forEach(cat => {
+            const opt = document.createElement('option');
+            opt.value = cat;
+            opt.textContent = cat;
+            caseLawCategorySelect.appendChild(opt);
+        });
+        caseLawCategorySelect.addEventListener('change', () => {
+            caseLawCategorySelect.classList.remove('error-border');
+            caseLawSubcategorySelect?.classList.remove('error-border');
+            populateCaseSubcategories(caseLawCategorySelect.value, '');
+            updateNavStatus();
+        });
+    }
+
+    caseLawSubcategorySelect?.addEventListener('change', () => {
+        caseLawSubcategorySelect.classList.remove('error-border');
+        syncCustomSubcategoryVisibility();
+        updateNavStatus();
+    });
+
+    caseLawSubcategoryCustomInput?.addEventListener('input', () => {
+        if (caseLawSubcategoryCustomInput.value.trim()) {
+            caseLawSubcategoryCustomInput.classList.remove('error-border');
+        }
+        updateNavStatus();
+    });
+
+    syncRnokppDisabledState();
+    populateCaseSubcategories('', '');
+
     // 13. Доходи: розрахунок середнього доходу за 3 місяці, визначення кварталу та валідація лімітів
     let activeIncomeTab = 'simple';
     let incomeCalcMode = 'simple';
@@ -1067,6 +1278,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const okBanner = document.getElementById('incomeOkBanner');
             if (okBanner) okBanner.style.display = 'none';
         }
+        if (val === '2' && clientIsChildCheckbox && !clientIsChildCheckbox.checked && !clientNoRnokppRefusalCheckbox?.checked && !(clientRnokppInput?.value || '').trim()) {
+            clientIsChildCheckbox.checked = true;
+            syncRnokppDisabledState();
+        }
         updateNavStatus();
     }
 
@@ -1109,6 +1324,9 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('btnExportProfile')?.addEventListener('click', () => {
         const profile = {};
         profileFields.forEach(f => { profile[f] = document.getElementById(f)?.value || ''; });
+        profile.clientRnokpp = clientRnokppInput?.value || '';
+        profile.clientRnokppStatus = getClientRnokppStatus();
+        profile.clientBirthDate = clientBirthDateInput?.value || '';
         const blob = new Blob([JSON.stringify(profile, null, 2)], { type: 'application/json' });
         const name = document.getElementById('applicantName')?.value?.trim() || 'Клієнт';
         saveAs(blob, `Profile_${name}.json`);
@@ -1130,6 +1348,17 @@ document.addEventListener('DOMContentLoaded', function () {
                     const el = document.getElementById(f);
                     if (data[f] !== undefined && el) el.value = data[f];
                 });
+                if (clientIsChildCheckbox) clientIsChildCheckbox.checked = data.clientRnokppStatus === 'child';
+                if (clientNoRnokppRefusalCheckbox) clientNoRnokppRefusalCheckbox.checked = data.clientRnokppStatus === 'refused';
+                syncRnokppDisabledState();
+                if (clientRnokppInput && data.clientRnokpp !== undefined && !getClientRnokppStatus()) {
+                    clientRnokppInput.value = String(data.clientRnokpp || '').replace(/\D/g, '').slice(0, 10);
+                    evaluateRnokppInput(false);
+                }
+                if (clientBirthDateInput && data.clientBirthDate !== undefined) {
+                    clientBirthDateInput.value = String(data.clientBirthDate || '');
+                    clientBirthDateInput.dataset.autoFromRnokpp = '';
+                }
                 syncSignerName();
                 showToast('Профіль успішно завантажено!', true);
                 document.querySelectorAll('.error-border').forEach(el => el.classList.remove('error-border'));
@@ -1166,6 +1395,19 @@ document.addEventListener('DOMContentLoaded', function () {
         if (lawPointHidden) lawPointHidden.value = '';
         if (lawPointSearch) lawPointSearch.value = '';
         if (clearLawSearchBtn) clearLawSearchBtn.style.display = 'none';
+
+        if (clientIsChildCheckbox) clientIsChildCheckbox.checked = false;
+        if (clientNoRnokppRefusalCheckbox) clientNoRnokppRefusalCheckbox.checked = false;
+        syncRnokppDisabledState();
+        if (clientRnokppInput) clientRnokppInput.value = '';
+        if (clientRnokppWarning) clientRnokppWarning.style.display = 'none';
+        if (clientRnokppAutoHint) clientRnokppAutoHint.style.display = 'none';
+        if (clientBirthDateInput) {
+            clientBirthDateInput.value = '';
+            clientBirthDateInput.dataset.autoFromRnokpp = '';
+        }
+        if (caseLawCategorySelect) caseLawCategorySelect.selectedIndex = 0;
+        populateCaseSubcategories('', '');
 
         const civilRadio = document.querySelector('input[name="caseType"][value="civil"]');
         if (civilRadio) civilRadio.checked = true;
@@ -1213,6 +1455,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // 17. Валідація форми
     function validateForm() {
         let isValid = true;
+        let customValidationMsg = '';
 
         const commonFields = window.COMMON_MANDATORY_FIELDS || [
             'applicantName', 'applicantPhone', 'applicantAddress', 'applicantPassport',
@@ -1224,6 +1467,70 @@ document.addEventListener('DOMContentLoaded', function () {
             if (el && !el.value.trim()) { el.classList.add('error-border'); isValid = false; }
             else if (el) { el.classList.remove('error-border'); }
         });
+
+        // Валідація блоку «Додаткова інформація про клієнта» (не йде в DOCX)
+        const rnokppExempt = Boolean(clientIsChildCheckbox?.checked || clientNoRnokppRefusalCheckbox?.checked);
+        if (clientRnokppInput) {
+            if (rnokppExempt) {
+                clientRnokppInput.classList.remove('error-border');
+            } else {
+                const rnDigits = String(clientRnokppInput.value || '').replace(/\D/g, '');
+                if (!/^\d{10}$/.test(rnDigits)) {
+                    clientRnokppInput.classList.add('error-border');
+                    isValid = false;
+                    if (!customValidationMsg) {
+                        customValidationMsg = 'Введіть коректний 10-значний РНОКПП або позначте «Дитина» / «Відмова від РНОКПП».';
+                    }
+                } else {
+                    clientRnokppInput.classList.remove('error-border');
+                }
+            }
+        }
+        if (clientBirthDateInput) {
+            const birthVal = String(clientBirthDateInput.value || '').trim();
+            const birthValid = typeof window.isValidUaBirthDate === 'function'
+                ? window.isValidUaBirthDate(birthVal)
+                : /^\d{2}\.\d{2}\.\d{4}$/.test(birthVal);
+            if (!birthValid) {
+                clientBirthDateInput.classList.add('error-border');
+                isValid = false;
+                if (!customValidationMsg) {
+                    customValidationMsg = 'Введіть коректну дату народження клієнта у форматі дд.мм.рррр.';
+                }
+            } else {
+                clientBirthDateInput.classList.remove('error-border');
+            }
+        }
+
+        // Валідація блоку «Додаткова інформація про справу» (не йде в DOCX)
+        if (caseLawCategorySelect) {
+            if (!String(caseLawCategorySelect.value || '').trim()) {
+                caseLawCategorySelect.classList.add('error-border');
+                isValid = false;
+            } else {
+                caseLawCategorySelect.classList.remove('error-border');
+            }
+        }
+        if (caseLawSubcategorySelect) {
+            const subVal = String(caseLawSubcategorySelect.value || '').trim();
+            if (!subVal) {
+                caseLawSubcategorySelect.classList.add('error-border');
+                isValid = false;
+            } else {
+                caseLawSubcategorySelect.classList.remove('error-border');
+            }
+            const isOtherSub = typeof window.isOtherLawSubcategory === 'function'
+                ? window.isOtherLawSubcategory(subVal)
+                : subVal.toLowerCase().startsWith('інша підкатегорія');
+            if (caseLawSubcategoryCustomInput) {
+                if (isOtherSub && !String(caseLawSubcategoryCustomInput.value || '').trim()) {
+                    caseLawSubcategoryCustomInput.classList.add('error-border');
+                    isValid = false;
+                } else {
+                    caseLawSubcategoryCustomInput.classList.remove('error-border');
+                }
+            }
+        }
 
         if (!lawPointHidden?.value) {
             lawPointSearch?.classList.add('error-border');
@@ -1293,7 +1600,7 @@ document.addEventListener('DOMContentLoaded', function () {
         updateNavStatus();
 
         if (!isValid) {
-            showToast("Заповніть обов'язкові поля!");
+            showToast(customValidationMsg || "Заповніть обов'язкові поля!");
             const firstError = document.querySelector('.error-border');
             if (firstError) {
                 firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1453,12 +1760,26 @@ document.addEventListener('DOMContentLoaded', function () {
         const incomeActive = lawPointHidden?.value === '1_low' || lawPointHidden?.value === '1_disability';
         const sec1Ok = ['applicantName', 'applicantPhone', 'applicantAddress', 'applicantPassport']
             .every(id => !!document.getElementById(id)?.value?.trim());
+        const rnokppExempt = Boolean(clientIsChildCheckbox?.checked || clientNoRnokppRefusalCheckbox?.checked);
+        const rnokppOk = rnokppExempt || /^\d{10}$/.test(String(clientRnokppInput?.value || '').replace(/\D/g, ''));
+        const birthRaw = String(clientBirthDateInput?.value || '').trim();
+        const birthOk = typeof window.isValidUaBirthDate === 'function'
+            ? window.isValidUaBirthDate(birthRaw)
+            : /^\d{2}\.\d{2}\.\d{4}$/.test(birthRaw);
+        const sec1bOk = rnokppOk && birthOk;
         const sec2Ok = !!document.getElementById('helpReceiverName')?.value?.trim() && !!lawPointHidden?.value;
+        const lawCatVal = String(caseLawCategorySelect?.value || '').trim();
+        const lawSubVal = String(caseLawSubcategorySelect?.value || '').trim();
+        const isOtherSub = typeof window.isOtherLawSubcategory === 'function' && window.isOtherLawSubcategory(lawSubVal);
+        const lawCustomVal = String(caseLawSubcategoryCustomInput?.value || '').trim();
+        const sec2bOk = Boolean(lawCatVal) && Boolean(lawSubVal) && (!isOtherSub || Boolean(lawCustomVal));
         const sec6Ok = ['workerName', 'rkzkNum'].every(id => !!document.getElementById(id)?.value?.trim());
 
         const doneMap = {
             'sec-1': sec1Ok,
+            'sec-1b': sec1bOk,
             'sec-2': sec2Ok,
+            'sec-2b': sec2bOk,
             'sec-4': true,
             'sec-5': !!document.getElementById('docDate')?.value,
             'sec-6': sec6Ok,
@@ -1500,7 +1821,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (scrollTicking) return;
         scrollTicking = true;
         window.requestAnimationFrame(() => {
-            const sectionIds = ['sec-1', 'sec-2', 'incomeSection', 'sec-4', 'sec-5', 'sec-6', 'sec-7', 'sec-8'];
+            const sectionIds = ['sec-1', 'sec-1b', 'sec-2', 'sec-2b', 'incomeSection', 'sec-4', 'sec-5', 'sec-6', 'sec-7', 'sec-8'];
             let currentId = 'sec-1';
             for (const id of sectionIds) {
                 const el = document.getElementById(id);
@@ -1640,12 +1961,41 @@ document.addEventListener('DOMContentLoaded', function () {
             appAddressEl.dispatchEvent(new Event('input', { bubbles: true }));
         }
 
-        if (appPassportEl && (handoff.clientPassport || handoff.clientRnokpp)) {
-            const parts = [];
-            if (handoff.clientPassport) parts.push(handoff.clientPassport);
-            if (handoff.clientRnokpp) parts.push('РНОКПП ' + handoff.clientRnokpp);
-            appPassportEl.value = parts.join(', ');
+        if (appPassportEl && handoff.clientPassport) {
+            appPassportEl.value = handoff.clientPassport;
             appPassportEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        const cleanHandoffRnokpp = String(handoff.clientRnokpp || '').replace(/\D/g, '').slice(0, 10);
+        if (cleanHandoffRnokpp) {
+            if (clientIsChildCheckbox) clientIsChildCheckbox.checked = false;
+            if (clientNoRnokppRefusalCheckbox) clientNoRnokppRefusalCheckbox.checked = false;
+            syncRnokppDisabledState();
+            if (clientRnokppInput) {
+                clientRnokppInput.value = cleanHandoffRnokpp;
+                evaluateRnokppInput(false);
+            }
+        } else if (handoff.clientRnokppStatus === 'child' || handoff.clientRnokppStatus === 'refused') {
+            if (clientIsChildCheckbox) clientIsChildCheckbox.checked = handoff.clientRnokppStatus === 'child';
+            if (clientNoRnokppRefusalCheckbox) clientNoRnokppRefusalCheckbox.checked = handoff.clientRnokppStatus === 'refused';
+            syncRnokppDisabledState();
+        }
+
+        if (clientBirthDateInput && handoff.clientBirthDate) {
+            clientBirthDateInput.value = typeof window.formatUaDateInputMask === 'function'
+                ? window.formatUaDateInputMask(handoff.clientBirthDate)
+                : String(handoff.clientBirthDate);
+            clientBirthDateInput.dataset.autoFromRnokpp = '';
+        }
+
+        if (handoff.lawCategory && caseLawCategorySelect) {
+            const normCat = typeof window.normalizeLawCategoryName === 'function'
+                ? window.normalizeLawCategoryName(handoff.lawCategory)
+                : String(handoff.lawCategory).trim();
+            if (Array.from(caseLawCategorySelect.options).some(opt => opt.value === normCat)) {
+                caseLawCategorySelect.value = normCat;
+                populateCaseSubcategories(normCat, handoff.lawSubcategory || '');
+            }
         }
 
         if (caseDetailsEl && handoff.issueSummary && !caseDetailsEl.value.trim()) {
@@ -1740,9 +2090,16 @@ document.addEventListener('DOMContentLoaded', function () {
             caseTitle = serviceType || 'Справа БВПД';
         }
 
+        const lawCategory = gV('caseLawCategory');
+        const lawSubcategory = typeof window.formatLawSubcategoryForSave === 'function'
+            ? window.formatLawSubcategoryForSave(gV('caseLawSubcategory'), gV('caseLawSubcategoryCustom'))
+            : gV('caseLawSubcategory');
+
         return {
             kias_number: kiasNumber,
             service_type: serviceType,
+            law_category: lawCategory,
+            law_subcategory: lawSubcategory,
             case_title: caseTitle,
             assigned_type: assignedType === 'Адвокат' ? 'Адвокат' : 'Працівник'
         };
@@ -1759,8 +2116,9 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
         const passportRaw = (document.getElementById('applicantPassport')?.value || '').trim();
-        const rnokppMatch = /\b(\d{10})\b/.exec(passportRaw);
-        const rnokpp = rnokppMatch ? rnokppMatch[1] : '';
+        const rnokppStatus = getClientRnokppStatus();
+        const rnokppRaw = rnokppStatus ? '' : String(clientRnokppInput?.value || '').replace(/\D/g, '').slice(0, 10);
+        const birthDateRaw = String(clientBirthDateInput?.value || '').trim();
         const bureauRaw = (document.getElementById('letterBureau')?.value || '').toLowerCase();
         let bureauId = '';
         if (bureauRaw.includes('№ 1') || bureauRaw.includes('№1')) bureauId = 'B1';
@@ -1782,7 +2140,9 @@ document.addEventListener('DOMContentLoaded', function () {
             email: (document.getElementById('applicantEmail')?.value || '').trim(),
             address: (document.getElementById('applicantAddress')?.value || '').trim(),
             passport_info: passportRaw,
-            rnokpp: rnokpp,
+            rnokpp: rnokppRaw,
+            rnokpp_status: rnokppStatus,
+            birth_date: birthDateRaw,
             category: (document.getElementById('lawPointSearch')?.value || '').trim(),
             notes: notes,
             bureau_id: bureauId

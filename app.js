@@ -226,6 +226,7 @@
       caseStatusFilter: 'ALL',
       caseAssignedFilter: 'ALL',
       caseYearFilter: 'ALL',
+      caseLawCategoryFilter: 'ALL',
       taskBureau: 'ALL',
       taskAssignee: 'ALL',
       taskPriority: 'ALL',
@@ -701,6 +702,9 @@
 
   function normalizeClientRecord(c) {
     var rec = c || {};
+    var cleanRn = String(rec.rnokpp || '').trim();
+    var rawRnStatus = String(rec.rnokpp_status || '').trim();
+    var cleanRnStatus = cleanRn ? '' : ((rawRnStatus === 'child' || rawRnStatus === 'refused') ? rawRnStatus : '');
     var out = {
       id: String(rec.id || ''),
       full_name: String(rec.full_name || ''),
@@ -708,7 +712,8 @@
       email: String(rec.email || ''),
       address: String(rec.address || ''),
       passport_info: String(rec.passport_info || ''),
-      rnokpp: String(rec.rnokpp || ''),
+      rnokpp: cleanRn,
+      rnokpp_status: cleanRnStatus,
       birth_date: String(rec.birth_date || ''),
       category: normalizeClientCategory(rec.category),
       bureau_id: String(rec.bureau_id || ''),
@@ -741,6 +746,8 @@
       client_id: String(rec.client_id || ''),
       kias_number: String(rec.kias_number || ''),
       service_type: String(rec.service_type || ''),
+      law_category: String(rec.law_category || ''),
+      law_subcategory: String(rec.law_subcategory || ''),
       case_title: String(rec.case_title || ''),
       assigned_type: assignedType,
       bureau_id: String(rec.bureau_id || ''),
@@ -1985,6 +1992,7 @@
       clientAddress: client.address || '',
       clientPassport: client.passport_info || '',
       clientRnokpp: client.rnokpp || '',
+      clientRnokppStatus: client.rnokpp_status || '',
       clientBirthDate: client.birth_date || '',
       clientCategory: client.category || '',
       visitDate: todayIso(),
@@ -1998,6 +2006,8 @@
       caseId: clientCase ? (clientCase.id || '') : '',
       kiasNumber: clientCase ? (clientCase.kias_number || '') : '',
       serviceType: clientCase ? (clientCase.service_type || '') : '',
+      lawCategory: clientCase ? (clientCase.law_category || '') : '',
+      lawSubcategory: clientCase ? (clientCase.law_subcategory || '') : '',
       issueSummary: clientCase ? (clientCase.case_title || '') : '',
       grantOrderNum: clientCase ? (clientCase.grant_order_num || '') : '',
       grantOrderDate: clientCase ? (clientCase.grant_order_date || '') : '',
@@ -3251,6 +3261,12 @@
             '</div>' +
             (cc.service_type ? '<p class="font-label text-label-sm text-light-primary dark:text-dark-primary">' + esc(cc.service_type) + '</p>' : '') +
             '<h4 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">' + esc(cc.case_title || 'Справа БВПД без назви') + '</h4>' +
+            ((cc.law_category || cc.law_subcategory)
+              ? '<div class="flex flex-wrap items-center gap-1.5 text-body-sm mt-0.5">' +
+                  (cc.law_category ? '<span class="px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-[11px] text-light-on-surface dark:text-dark-on-surface">' + esc(cc.law_category) + '</span>' : '') +
+                  (cc.law_subcategory ? '<span class="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[12px]">' + esc(cc.law_subcategory) + '</span>' : '') +
+                '</div>'
+              : '') +
           '</div>' +
           '<div class="flex items-center gap-gutter-xs shrink-0">' +
             '<button type="button" data-edit-case="' + esc(cc.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm">' +
@@ -3587,6 +3603,8 @@
     var casesByClientId = {};
     var categoryCounts = {};
     var emptyCatCount = 0;
+    var caseLawCategoryCounts = {};
+    var emptyCaseLawCategoryCount = 0;
     var availableYears = [];
 
     if (!serverMode) {
@@ -3618,6 +3636,9 @@
         }
         var yr = extractCaseYearClient(cc);
         if (yr) yearsSet[yr] = true;
+        var lc = String((cc && cc.law_category) || '').trim();
+        if (!lc) emptyCaseLawCategoryCount++;
+        else caseLawCategoryCounts[lc] = (caseLawCategoryCounts[lc] || 0) + 1;
       });
       availableYears = Object.keys(yearsSet).sort(function (a, b) { return b.localeCompare(a); });
       allClients.forEach(function (c) {
@@ -3628,11 +3649,21 @@
     } else {
       categoryCounts = (meta.categoryCounts && typeof meta.categoryCounts === 'object') ? meta.categoryCounts : {};
       emptyCatCount = Number(meta.emptyCategoryCount) || 0;
+      caseLawCategoryCounts = (meta.caseLawCategoryCounts && typeof meta.caseLawCategoryCounts === 'object') ? meta.caseLawCategoryCounts : {};
+      emptyCaseLawCategoryCount = Number(meta.emptyCaseLawCategoryCount) || 0;
       availableYears = Array.isArray(meta.availableYears) ? meta.availableYears.slice() : [];
     }
 
     var subTab = state.filters.clientsSubTab === 'cases' ? 'cases' : 'clients';
     var selYearFilter = state.filters.caseYearFilter || 'ALL';
+    var selLawCatFilter = state.filters.caseLawCategoryFilter || 'ALL';
+    var lawCatFilterList = Array.isArray(global.BPD_LAW_CATEGORY_LIST) ? global.BPD_LAW_CATEGORY_LIST.slice() : [];
+    Object.keys(caseLawCategoryCounts).forEach(function (k) {
+      if (k && lawCatFilterList.indexOf(k) === -1) lawCatFilterList.push(k);
+    });
+    if (selLawCatFilter !== 'ALL' && selLawCatFilter !== '__EMPTY__' && lawCatFilterList.indexOf(selLawCatFilter) === -1) {
+      lawCatFilterList.push(selLawCatFilter);
+    }
     if (selYearFilter !== 'ALL' && availableYears.indexOf(selYearFilter) === -1) {
       availableYears.push(selYearFilter);
       availableYears.sort(function (a, b) { return b.localeCompare(a); });
@@ -3708,6 +3739,14 @@
                 '<option value="ALL"' + ((state.filters.caseAssignedFilter || 'ALL') === 'ALL' ? ' selected' : '') + '>Усі виконавці</option>' +
                 '<option value="Працівник"' + (state.filters.caseAssignedFilter === 'Працівник' ? ' selected' : '') + '>Працівник</option>' +
                 '<option value="Адвокат"' + (state.filters.caseAssignedFilter === 'Адвокат' ? ' selected' : '') + '>Адвокат</option>' +
+              '</select>' +
+              '<select id="case-law-category-filter" aria-label="Фільтр за категорією права" class="max-w-[240px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+                '<option value="ALL"' + (selLawCatFilter === 'ALL' ? ' selected' : '') + '>Усі категорії права</option>' +
+                '<option value="__EMPTY__"' + (selLawCatFilter === '__EMPTY__' ? ' selected' : '') + '>Без категорії права' + (emptyCaseLawCategoryCount ? ' (' + emptyCaseLawCategoryCount + ')' : '') + '</option>' +
+                lawCatFilterList.map(function (lc) {
+                  var lcCnt = caseLawCategoryCounts[lc] || 0;
+                  return '<option value="' + esc(lc) + '"' + (selLawCatFilter === lc ? ' selected' : '') + '>' + esc(lc) + (lcCnt ? ' (' + lcCnt + ')' : '') + '</option>';
+                }).join('') +
               '</select>') +
           '<button type="button" id="client-only-mine-btn" aria-pressed="' + (state.filters.clientOnlyMine ? 'true' : 'false') + '" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border font-label text-label-md ' +
             (state.filters.clientOnlyMine
@@ -3725,7 +3764,7 @@
       if (subTab === 'clients') {
         return ['clients', state.filters.clientSearch || '', state.filters.clientBureau || 'ALL', state.filters.clientCategory || 'ALL', state.filters.clientOnlyMine ? '1' : '0'].join('|');
       }
-      return ['cases', state.filters.clientSearch || '', state.filters.clientBureau || 'ALL', state.filters.caseStatusFilter || 'ALL', state.filters.caseAssignedFilter || 'ALL', state.filters.caseYearFilter || 'ALL', state.filters.clientOnlyMine ? '1' : '0'].join('|');
+      return ['cases', state.filters.clientSearch || '', state.filters.clientBureau || 'ALL', state.filters.caseStatusFilter || 'ALL', state.filters.caseAssignedFilter || 'ALL', state.filters.caseYearFilter || 'ALL', state.filters.caseLawCategoryFilter || 'ALL', state.filters.clientOnlyMine ? '1' : '0'].join('|');
     }
 
     function openClientDrawerFromServer(clientId) {
@@ -3818,6 +3857,7 @@
           status: state.filters.caseStatusFilter || 'ALL',
           assigned: state.filters.caseAssignedFilter || 'ALL',
           year: state.filters.caseYearFilter || 'ALL',
+          lawCategory: state.filters.caseLawCategoryFilter || 'ALL',
           onlyMine: state.filters.clientOnlyMine ? '1' : '0',
           limit: '50',
           offset: String(offset)
@@ -4052,7 +4092,9 @@
                 '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Телефон</span><span class="font-mono tabular-nums">' + esc(activeClient.phone || '—') + '</span></div>' +
                 '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Email</span><span>' + esc(activeClient.email || '—') + '</span></div>' +
                 '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Дата народження</span><span class="font-mono tabular-nums">' + esc(activeClient.birth_date || '—') + '</span></div>' +
-                '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">РНОКПП (ІПН)</span><span class="font-mono tabular-nums">' + esc(activeClient.rnokpp || '—') + '</span></div>' +
+                '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">РНОКПП (ІПН)</span><span class="font-mono tabular-nums">' +
+                  esc(activeClient.rnokpp || (activeClient.rnokpp_status === 'child' ? 'Без РНОКПП (дитина)' : (activeClient.rnokpp_status === 'refused' ? 'Відмова від РНОКПП' : '—'))) +
+                '</span></div>' +
                 '<div class="sm:col-span-2"><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Паспорт / документ особи</span><span>' + esc(activeClient.passport_info || '—') + '</span></div>' +
                 '<div class="sm:col-span-2 lg:col-span-3"><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Адреса проживання / поштова адреса</span><span>' + esc(activeClient.address || '—') + '</span></div>' +
                 (activeClient.notes ? '<div class="sm:col-span-2 lg:col-span-3"><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Нотатки</span><span>' + esc(activeClient.notes) + '</span></div>' : '') +
@@ -4346,6 +4388,7 @@
         var statusFilter = state.filters.caseStatusFilter || 'ALL';
         var assignedFilter = state.filters.caseAssignedFilter || 'ALL';
         var yearFilter = state.filters.caseYearFilter || 'ALL';
+        var lawCatFilter = state.filters.caseLawCategoryFilter || 'ALL';
 
         var filteredCases = allCasesSorted.filter(function (cc) {
           var cl = clientsById[cc.client_id] || null;
@@ -4358,6 +4401,8 @@
           }
           if (yearFilter !== 'ALL' && extractCaseYearClient(cc) !== yearFilter) return false;
           if (statusFilter !== 'ALL' && (cc.status || 'Активна') !== statusFilter) return false;
+          if (lawCatFilter === '__EMPTY__' && String(cc.law_category || '').trim() !== '') return false;
+          if (lawCatFilter !== 'ALL' && lawCatFilter !== '__EMPTY__' && String(cc.law_category || '').trim() !== lawCatFilter) return false;
           var normAssigned = cc.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
           if (assignedFilter !== 'ALL' && normAssigned !== assignedFilter) return false;
           if (onlyMineC && curUserIdC) {
@@ -4375,6 +4420,8 @@
             cl ? normalizePhoneDigits(cl.phone) : '',
             cl ? cl.rnokpp : '',
             cc.service_type,
+            cc.law_category,
+            cc.law_subcategory,
             cc.case_title,
             cc.kias_number,
             cc.assigned_type,
@@ -4440,6 +4487,9 @@
                   '</span>' +
                   '<span class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface line-clamp-2" title="' + esc(cc.case_title || '') + '">' +
                     esc(cc.case_title || 'Справа БВПД без назви') +
+                    ((cc.law_category || cc.law_subcategory)
+                      ? '<span class="block text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate mt-0.5">' + esc([cc.law_category, cc.law_subcategory].filter(Boolean).join(' · ')) + '</span>'
+                      : '') +
                   '</span>' +
                   '<span class="flex items-center gap-1.5 flex-wrap">' + assignedBadgeHtml + '</span>' +
                 '</button>'
@@ -4576,6 +4626,15 @@
         else renderClientsListBody();
       });
     }
+    var caseLawCatSel = document.getElementById('case-law-category-filter');
+    if (caseLawCatSel) {
+      caseLawCatSel.addEventListener('change', function () {
+        state.filters.caseLawCategoryFilter = caseLawCatSel.value;
+        state.filters.casesLimit = 50;
+        if (serverMode) loadServerPage(false);
+        else renderClientsListBody();
+      });
+    }
     var mineBtn = document.getElementById('client-only-mine-btn');
     if (mineBtn) {
       mineBtn.addEventListener('click', function () {
@@ -4603,6 +4662,7 @@
       address: '',
       passport_info: '',
       rnokpp: '',
+      rnokpp_status: '',
       birth_date: '',
       category: '',
       bureau_id: defBureau,
@@ -4653,7 +4713,19 @@
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="m-cl-rnokpp">РНОКПП (ІПН)</label>' +
-            '<input id="m-cl-rnokpp" type="text" maxlength="14" value="' + esc(rec.rnokpp) + '" placeholder="10 цифр" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+            '<input id="m-cl-rnokpp" type="text" inputmode="numeric" maxlength="10" value="' + esc(rec.rnokpp) + '" placeholder="10 цифр" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md disabled:opacity-60 disabled:cursor-not-allowed">' +
+            '<div class="flex flex-col gap-1 pt-0.5 text-body-sm">' +
+              '<label class="inline-flex items-center gap-1.5 cursor-pointer select-none">' +
+                '<input id="m-cl-rnokpp-child" type="checkbox"' + (!rec.rnokpp && rec.rnokpp_status === 'child' ? ' checked' : '') + ' class="w-4 h-4 accent-light-primary dark:accent-dark-primary">' +
+                '<span>Дитина (без РНОКПП)</span>' +
+              '</label>' +
+              '<label class="inline-flex items-center gap-1.5 cursor-pointer select-none">' +
+                '<input id="m-cl-rnokpp-refused" type="checkbox"' + (!rec.rnokpp && rec.rnokpp_status === 'refused' ? ' checked' : '') + ' class="w-4 h-4 accent-light-primary dark:accent-dark-primary">' +
+                '<span>Відмова від РНОКПП</span>' +
+              '</label>' +
+            '</div>' +
+            '<p id="m-cl-rnokpp-warn" class="hidden text-[11px] px-2 py-1 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container"></p>' +
+            '<p id="m-cl-rnokpp-auto-hint" class="hidden text-[11px] px-2 py-1 rounded bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container"></p>' +
           '</div>' +
         '</div>' +
 
@@ -4707,12 +4779,90 @@
     openModal(isEdit ? ('Редагування клієнта: ' + rec.full_name) : 'Новий клієнт у Базі клієнтів', html, 'max-w-2xl');
 
     var birthIn = document.getElementById('m-cl-birth');
+    var rnokppIn = document.getElementById('m-cl-rnokpp');
+    var rnChildChk = document.getElementById('m-cl-rnokpp-child');
+    var rnRefusedChk = document.getElementById('m-cl-rnokpp-refused');
+    var rnWarnEl = document.getElementById('m-cl-rnokpp-warn');
+    var rnAutoHintEl = document.getElementById('m-cl-rnokpp-auto-hint');
     var catSel = document.getElementById('m-cl-category');
     var catClearBtn = document.getElementById('m-cl-category-clear');
     var errEl = document.getElementById('client-form-err');
     var dupAlertEl = document.getElementById('m-cl-dup-alert');
     attachUaPhoneMask(document.getElementById('m-cl-phone'));
     attachUaDateMask(birthIn);
+
+    function syncModalRnokppDisabled() {
+      var exempt = Boolean((rnChildChk && rnChildChk.checked) || (rnRefusedChk && rnRefusedChk.checked));
+      if (rnokppIn) {
+        rnokppIn.disabled = exempt;
+        if (exempt) rnokppIn.value = '';
+      }
+      if (exempt) {
+        if (rnWarnEl) rnWarnEl.classList.add('hidden');
+        if (rnAutoHintEl) rnAutoHintEl.classList.add('hidden');
+      }
+    }
+
+    function evaluateModalRnokpp(applyAutoBirth) {
+      if (!rnokppIn) return;
+      var digits = String(rnokppIn.value || '').replace(/\D/g, '').slice(0, 10);
+      if (rnokppIn.value !== digits) rnokppIn.value = digits;
+      var parsed = typeof global.parseUaRnokpp === 'function'
+        ? global.parseUaRnokpp(digits)
+        : { digits: digits, is10Digits: digits.length === 10, checksumValid: true, birthDate: '' };
+      if (parsed.is10Digits) {
+        if (rnWarnEl) {
+          if (!parsed.checksumValid) {
+            rnWarnEl.textContent = 'Контрольна цифра РНОКПП не збігається — перевірте цифри.';
+            rnWarnEl.classList.remove('hidden');
+          } else {
+            rnWarnEl.classList.add('hidden');
+          }
+        }
+        if (applyAutoBirth && parsed.birthDate && birthIn) {
+          var curB = String(birthIn.value || '').trim();
+          if (!curB || birthIn.dataset.autoFromRnokpp === '1') {
+            birthIn.value = parsed.birthDate;
+            birthIn.dataset.autoFromRnokpp = '1';
+            if (rnAutoHintEl) {
+              rnAutoHintEl.textContent = 'Дату визначено з РНОКПП: ' + parsed.birthDate;
+              rnAutoHintEl.classList.remove('hidden');
+            }
+          }
+        }
+      } else {
+        if (rnWarnEl) rnWarnEl.classList.add('hidden');
+        if (rnAutoHintEl) rnAutoHintEl.classList.add('hidden');
+      }
+    }
+
+    if (rnokppIn) {
+      rnokppIn.addEventListener('input', function () {
+        evaluateModalRnokpp(true);
+      });
+    }
+    if (rnChildChk) {
+      rnChildChk.addEventListener('change', function () {
+        if (rnChildChk.checked && rnRefusedChk) rnRefusedChk.checked = false;
+        syncModalRnokppDisabled();
+        refreshDuplicateMatches();
+      });
+    }
+    if (rnRefusedChk) {
+      rnRefusedChk.addEventListener('change', function () {
+        if (rnRefusedChk.checked && rnChildChk) rnChildChk.checked = false;
+        syncModalRnokppDisabled();
+        refreshDuplicateMatches();
+      });
+    }
+    if (birthIn) {
+      birthIn.addEventListener('input', function () {
+        birthIn.dataset.autoFromRnokpp = '';
+        if (rnAutoHintEl) rnAutoHintEl.classList.add('hidden');
+      });
+    }
+    syncModalRnokppDisabled();
+    evaluateModalRnokpp(false);
 
     var _dupSeq = 0;
     function renderDuplicateAlert(matches) {
@@ -4806,6 +4956,8 @@
       }
 
       var nowIso = new Date().toISOString().slice(0, 19);
+      var rnStatusVal = (rnChildChk && rnChildChk.checked) ? 'child' : ((rnRefusedChk && rnRefusedChk.checked) ? 'refused' : '');
+      var rnVal = rnStatusVal ? '' : (rnokppIn ? rnokppIn.value.replace(/\D/g, '').slice(0, 10) : '');
       var saved = {
         id: isEdit ? rec.id : genId('CLN'),
         full_name: fullName,
@@ -4813,7 +4965,8 @@
         email: document.getElementById('m-cl-email').value.trim(),
         address: document.getElementById('m-cl-address').value.trim(),
         passport_info: document.getElementById('m-cl-passport').value.trim(),
-        rnokpp: document.getElementById('m-cl-rnokpp').value.trim(),
+        rnokpp: rnVal,
+        rnokpp_status: rnVal ? '' : rnStatusVal,
         birth_date: birthVal,
         category: document.getElementById('m-cl-category').value.trim(),
         bureau_id: document.getElementById('m-cl-bureau').value,
@@ -4860,6 +5013,8 @@
       client_id: client.id,
       kias_number: '',
       service_type: '',
+      law_category: '',
+      law_subcategory: '',
       case_title: '',
       assigned_type: 'Працівник',
       bureau_id: '',
@@ -4928,6 +5083,18 @@
         return '<option value="' + esc(st) + '"' + (rec.service_type === st ? ' selected' : '') + '>' + esc(st) + '</option>';
       }).join('');
 
+    var lawCatOptionsList = Array.isArray(global.BPD_LAW_CATEGORY_LIST) ? global.BPD_LAW_CATEGORY_LIST.slice() : [];
+    var initLawCategory = typeof global.normalizeLawCategoryName === 'function'
+      ? global.normalizeLawCategoryName(rec.law_category || '')
+      : String(rec.law_category || '').trim();
+    if (initLawCategory && lawCatOptionsList.indexOf(initLawCategory) === -1) {
+      lawCatOptionsList.push(initLawCategory);
+    }
+    var lawCatOptionsHtml = '<option value="">— Оберіть категорію права —</option>' +
+      lawCatOptionsList.map(function (cat) {
+        return '<option value="' + esc(cat) + '"' + (initLawCategory === cat ? ' selected' : '') + '>' + esc(cat) + '</option>';
+      }).join('');
+
     var assignedTypes = Array.isArray(CFG.CLIENT_CASE_ASSIGNED_TYPES) ? CFG.CLIENT_CASE_ASSIGNED_TYPES : ['Працівник', 'Адвокат'];
     var docTypes = Array.isArray(CFG.CLIENT_CASE_EXTRA_DOC_TYPES) ? CFG.CLIENT_CASE_EXTRA_DOC_TYPES : [
       { value: 'auth', label: 'Наказ про уповноваження' },
@@ -4978,6 +5145,24 @@
           '<div class="flex flex-col gap-gutter-xs sm:col-span-3">' +
             '<label class="font-label text-label-md" for="m-cc-title">Назва справи / суть правового питання *</label>' +
             '<input id="m-cc-title" type="text" required value="' + esc(rec.case_title) + '" placeholder="Напр., стягнення аліментів / розірвання шлюбу" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+          '</div>' +
+          '<div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
+            '<div class="flex flex-col gap-gutter-xs">' +
+              '<label class="font-label text-label-md" for="m-cc-law-category">Категорія права (довідник КІАС)</label>' +
+              '<select id="m-cc-law-category" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+                lawCatOptionsHtml +
+              '</select>' +
+            '</div>' +
+            '<div class="flex flex-col gap-gutter-xs">' +
+              '<label class="font-label text-label-md" for="m-cc-law-subcategory">Підкатегорія права</label>' +
+              '<select id="m-cc-law-subcategory" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md disabled:opacity-60">' +
+                '<option value="">— Оберіть підкатегорію —</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div id="m-cc-law-subcategory-custom-wrap" class="hidden flex-col gap-gutter-xs sm:col-span-3">' +
+            '<label class="font-label text-label-md" for="m-cc-law-subcategory-custom">Інша підкатегорія права (вказати вручну)</label>' +
+            '<input id="m-cc-law-subcategory-custom" type="text" value="" placeholder="Впишіть підкатегорію права..." class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
           '</div>' +
         '</div>' +
 
@@ -5101,6 +5286,81 @@
     var authLawyerEl = document.getElementById('m-cc-auth-lawyer');
     var assignedTypeEl = document.getElementById('m-cc-assigned-type');
     var serviceTypeEl = document.getElementById('m-cc-service-type');
+    var lawCatEl = document.getElementById('m-cc-law-category');
+    var lawSubcatEl = document.getElementById('m-cc-law-subcategory');
+    var lawSubcatCustomWrap = document.getElementById('m-cc-law-subcategory-custom-wrap');
+    var lawSubcatCustomEl = document.getElementById('m-cc-law-subcategory-custom');
+
+    function syncModalLawCustomVisibility() {
+      if (!lawSubcatEl || !lawSubcatCustomWrap) return;
+      var isOther = typeof global.isOtherLawSubcategory === 'function'
+        ? global.isOtherLawSubcategory(lawSubcatEl.value)
+        : String(lawSubcatEl.value || '').toLowerCase().indexOf('інша підкатегорія') === 0;
+      if (isOther) {
+        lawSubcatCustomWrap.classList.remove('hidden');
+        lawSubcatCustomWrap.classList.add('flex');
+      } else {
+        lawSubcatCustomWrap.classList.add('hidden');
+        lawSubcatCustomWrap.classList.remove('flex');
+        if (lawSubcatCustomEl) lawSubcatCustomEl.value = '';
+      }
+    }
+
+    function populateModalLawSubcategories(catVal, storedSubVal) {
+      if (!lawSubcatEl) return;
+      var normCat = typeof global.normalizeLawCategoryName === 'function'
+        ? global.normalizeLawCategoryName(catVal)
+        : String(catVal || '').trim();
+      var subs = typeof global.getLawSubcategories === 'function'
+        ? global.getLawSubcategories(normCat)
+        : [];
+      lawSubcatEl.innerHTML = '';
+      var defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = normCat && subs.length ? '— Оберіть підкатегорію —' : '— Спочатку оберіть категорію —';
+      lawSubcatEl.appendChild(defOpt);
+
+      if (!normCat) {
+        lawSubcatEl.disabled = true;
+        if (lawSubcatCustomEl) lawSubcatCustomEl.value = '';
+        syncModalLawCustomVisibility();
+        return;
+      }
+
+      if (!subs.length && global.BPD_LAW_OTHER_SUBCATEGORY) {
+        subs = [global.BPD_LAW_OTHER_SUBCATEGORY];
+      }
+      subs.forEach(function (s) {
+        var o = document.createElement('option');
+        o.value = s;
+        o.textContent = s;
+        lawSubcatEl.appendChild(o);
+      });
+      lawSubcatEl.disabled = false;
+
+      if (storedSubVal) {
+        var parsedSub = typeof global.parseStoredLawSubcategory === 'function'
+          ? global.parseStoredLawSubcategory(normCat, storedSubVal)
+          : { selectValue: storedSubVal, customText: '' };
+        if (parsedSub.selectValue) {
+          lawSubcatEl.value = parsedSub.selectValue;
+          if (lawSubcatCustomEl) lawSubcatCustomEl.value = parsedSub.customText || '';
+        }
+      } else if (subs.length === 1 && typeof global.isOtherLawSubcategory === 'function' && global.isOtherLawSubcategory(subs[0])) {
+        lawSubcatEl.value = subs[0];
+      }
+      syncModalLawCustomVisibility();
+    }
+
+    if (lawCatEl) {
+      lawCatEl.addEventListener('change', function () {
+        populateModalLawSubcategories(lawCatEl.value, '');
+      });
+      populateModalLawSubcategories(initLawCategory, rec.law_subcategory || '');
+    }
+    if (lawSubcatEl) {
+      lawSubcatEl.addEventListener('change', syncModalLawCustomVisibility);
+    }
     var primaryAuthTitleEl = document.getElementById('m-cc-primary-auth-title');
     var authNumLabelEl = document.getElementById('m-cc-auth-num-label');
     var authStaffFieldsEl = document.getElementById('m-cc-auth-staff-fields');
@@ -5779,11 +6039,18 @@
       checklistObj.first_meeting_date = firstMeetingEl ? (firstMeetingEl.value || '') : '';
 
       var nowIso = new Date().toISOString().slice(0, 19);
+      var savedLawCat = lawCatEl ? lawCatEl.value.trim() : '';
+      var savedLawSub = typeof global.formatLawSubcategoryForSave === 'function'
+        ? global.formatLawSubcategoryForSave(lawSubcatEl ? lawSubcatEl.value : '', lawSubcatCustomEl ? lawSubcatCustomEl.value : '')
+        : (lawSubcatEl ? lawSubcatEl.value.trim() : '');
+
       var saved = {
         id: isEdit ? rec.id : genId('CAS'),
         client_id: client.id,
         kias_number: document.getElementById('m-cc-kias').value.trim(),
         service_type: serviceTypeEl ? serviceTypeEl.value.trim() : '',
+        law_category: savedLawCat,
+        law_subcategory: savedLawSub,
         case_title: titleVal,
         assigned_type: finalAssignedType,
         bureau_id: finalChron.effectiveBureauId,
@@ -11263,13 +11530,17 @@
               var targetCl = dups[0].client;
               existingCasesList = Array.isArray(dups[0].cases) ? dups[0].cases : [];
               clientDupReason = (dups[0].reasons || []).join(', ');
+              var mergedRnokpp = bp.rnokpp ? String(bp.rnokpp).trim() : (targetCl.rnokpp || '');
+              var mergedRnokppStatus = mergedRnokpp ? '' : (String(bp.rnokpp_status || '').trim() || targetCl.rnokpp_status || '');
               var mergedFields = {
                 full_name: bName || targetCl.full_name || '',
                 phone: bpPhone || formatUaPhone(targetCl.phone) || '',
                 email: bp.email || targetCl.email || '',
                 address: bp.address || targetCl.address || '',
                 passport_info: bp.passport_info || targetCl.passport_info || '',
-                rnokpp: bp.rnokpp || targetCl.rnokpp || '',
+                rnokpp: mergedRnokpp,
+                rnokpp_status: mergedRnokppStatus,
+                birth_date: String(bp.birth_date || '').trim() || targetCl.birth_date || '',
                 category: normalizeClientCategory(bp.category) || targetCl.category || '',
                 notes: targetCl.notes || bp.notes || ''
               };
@@ -11294,6 +11565,7 @@
                 state.filters.selectedClientId = targetCl.id;
               }
             } else {
+              var newRnokpp = String(bp.rnokpp || '').trim();
               var newCl = {
                 id: genId('CLN'),
                 full_name: bName,
@@ -11301,8 +11573,9 @@
                 email: String(bp.email || ''),
                 address: String(bp.address || ''),
                 passport_info: String(bp.passport_info || ''),
-                rnokpp: String(bp.rnokpp || ''),
-                birth_date: '',
+                rnokpp: newRnokpp,
+                rnokpp_status: newRnokpp ? '' : String(bp.rnokpp_status || ''),
+                birth_date: String(bp.birth_date || ''),
                 category: normalizeClientCategory(bp.category),
                 bureau_id: String(bp.bureau_id || (state.currentUser && state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4')),
                 staff_id: state.currentUser ? state.currentUser.id : '',
@@ -11328,6 +11601,8 @@
               var cpAssignedType = cp.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
               var cpKias = String(cp.kias_number || '').trim();
               var cpServiceType = String(cp.service_type || '').trim();
+              var cpLawCategory = String(cp.law_category || '').trim();
+              var cpLawSubcategory = String(cp.law_subcategory || '').trim();
               var cpTitle = String(cp.case_title || cpServiceType || 'Справа БВПД').trim();
 
               var matchBvpdCase = null;
@@ -11351,6 +11626,8 @@
                 var updatedCase = Object.assign({}, matchBvpdCase, {
                   kias_number: cpKias || matchBvpdCase.kias_number || '',
                   service_type: cpServiceType || matchBvpdCase.service_type || '',
+                  law_category: cpLawCategory || matchBvpdCase.law_category || '',
+                  law_subcategory: cpLawSubcategory || matchBvpdCase.law_subcategory || '',
                   case_title: matchBvpdCase.case_title || cpTitle,
                   assigned_type: cpAssignedType,
                   bureau_id: isSwitchingToLawyer ? '' : (matchBvpdCase.bureau_id || ''),
@@ -11376,6 +11653,8 @@
                   client_id: targetClientObj.id,
                   kias_number: cpKias,
                   service_type: cpServiceType,
+                  law_category: cpLawCategory,
+                  law_subcategory: cpLawSubcategory,
                   case_title: cpTitle,
                   assigned_type: cpAssignedType,
                   bureau_id: '',
@@ -11500,6 +11779,8 @@
                   client_id: linkedCl.id,
                   kias_number: String(np.kiasNumber || ''),
                   service_type: String(np.serviceType || ''),
+                  law_category: '',
+                  law_subcategory: '',
                   case_title: String(np.issueSummary || 'Справа БВПД (з Досьє)'),
                   assigned_type: 'Працівник',
                   bureau_id: n10Bur,

@@ -382,6 +382,37 @@
       });
   }
 
+  function apiPostJson(subPath, bodyObj) {
+    var base = getApiBase();
+    if (!base) return Promise.reject(new Error('API не налаштовано'));
+    return fetch(base + subPath, {
+      method: 'POST',
+      credentials: 'same-origin',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bodyObj || {})
+    }).then(function (resp) {
+      var contentType = (resp.headers && resp.headers.get('content-type')) || '';
+      if ((resp.redirected && resp.url && resp.url.indexOf('cloudflareaccess.com') !== -1) || contentType.indexOf('text/html') !== -1) {
+        throw new Error('Потрібно оновити сесію входу Cloudflare Access (оновіть сторінку)');
+      }
+      if (resp.status === 401) {
+        state.requiresPinLogin = true;
+        if (state.currentUser) {
+          state.currentUser = null;
+          showAuthScreen();
+        }
+        throw new Error('Потрібна авторизація');
+      }
+      return resp.json().catch(function () { return null; }).then(function (data) {
+        if (!resp.ok || !data || !data.ok) {
+          throw new Error((data && data.error) || ('HTTP ' + resp.status));
+        }
+        return data;
+      });
+    });
+  }
+
   function updateClientsTabCountBadges() {
     var meta = state.clientsMeta || {};
     var clCountEl = document.getElementById('tab-clients-count');
@@ -2220,6 +2251,9 @@
       directives: ['Доручення керівництва', 'Реєстр доручень начальника Південного управління та начальника відділу'],
       ticket: ['Талон попереднього запису', 'Генерація офіційного талона на 1 аркуші (PDF, Word .docx, QR-код)'],
       analytics: ['Аналітика', 'Статистика прийому громадян, виконання завдань та навантаження по підрозділах'],
+      kias: ['Аналітика КІАС', isAdmNow
+        ? 'Офіційна статистика КІАС, аудит характеристик клієнтів та видів послуг, щомісячне оновлення'
+        : 'Особистий контроль ваших справ у КІАС та виправлення помилок'],
       admin: ['Табель і Адміністрування', 'Матриця присутності, штатний розпис, довідник бюро, укриття, журнал дій та Telegram'],
       calculators: ['Юридичні калькулятори', 'Судовий збір (2026), процесуальні строки, ст. 625 ЦК та неустойка по аліментах (ст. 196 СК)'],
       directory: ['Довідник судів та органів', 'Суди, ДРАЦС, ЦНАП, ПФУ, ДПС, ДМС та органи опіки Одеси й області з автодоповненням у Досьє'],
@@ -2768,6 +2802,20 @@
     else if (state.activeView === 'directives') renderDirectivesView(container);
     else if (state.activeView === 'ticket') renderTicketView(container);
     else if (state.activeView === 'analytics') renderAnalyticsView(container);
+    else if (state.activeView === 'kias' && global.KiasAnalytics) {
+      global.KiasAnalytics.renderView(container, {
+        esc: esc,
+        showToast: showToast,
+        openModal: openModal,
+        closeModal: closeModal,
+        isAdmin: isAdmin,
+        getCurrentUser: function () { return state.currentUser; },
+        getStaffList: function () { return (state.db && state.db.Staff) || []; },
+        getApiBase: getApiBase,
+        apiGetJson: apiGetJson,
+        apiPostJson: apiPostJson
+      });
+    }
     else if (state.activeView === 'admin') renderAdminView(container);
     else if (state.activeView === 'calculators' && global.LegalCalculators) {
       global.LegalCalculators.renderView(container, {
@@ -11182,7 +11230,7 @@
         ? (event.origin === 'null' || !event.origin)
         : (event.origin === global.location.origin);
       if (!sameOrigin || !event.data || typeof event.data !== 'object') return;
-      var allowedViews = ['home', 'dashboard', 'appointments', 'clients', 'tasks', 'directives', 'ticket', 'analytics', 'admin', 'calculators', 'directory', 'portal', 'analytics2026', 'bvpd', 'nakaz10'];
+      var allowedViews = ['home', 'dashboard', 'appointments', 'clients', 'tasks', 'directives', 'ticket', 'analytics', 'kias', 'admin', 'calculators', 'directory', 'portal', 'analytics2026', 'bvpd', 'nakaz10'];
       if (event.data.type === 'bpd:navigate' && event.data.view) {
         var nextView = String(event.data.view);
         if (allowedViews.indexOf(nextView) !== -1) {

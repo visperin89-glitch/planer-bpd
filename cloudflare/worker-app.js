@@ -2497,6 +2497,1074 @@ async function handleCaseById(request, url, env, caseId) {
   });
 }
 
+// ============================================================================
+// Standalone KIAS BI Analytics & Quality Control Module (isolated D1 tables)
+// ============================================================================
+
+const KIAS_PENDING_STATES = new Set([
+  'Очікування документів від клієнта',
+  'Встановлення належності клієнта до вразливої категорії',
+  'Прийнято заяву про надання БВПД',
+  'Прийнято рішення про надання БВПД (наказ)',
+  'Належність клієнта до вразливої категорії підтверджено',
+  'Надання консультації'
+]);
+
+const KIAS_VALID_PRELIM_TYPES = new Set([
+  'Надано БППД',
+  'Прийнято заяву про надання БВПД'
+]);
+
+const KIAS_CHAR_NEGATIVE_MARKERS = new Set([
+  'Клієнт не належить до жодної з запропонованих категорій',
+  'Клієнт не бажав надати інформацію',
+  'Не зазначено в КІАС'
+]);
+
+const KIAS_CRITICAL_RULES = new Set([
+  'char_contradiction',
+  'char_not_specified',
+  'char_refused_bvpd',
+  'kias_service_empty',
+  'kias_service_mismatch',
+  'stuck_pending_30d'
+]);
+
+const KIAS_WARNING_RULES = new Set([
+  'kias_service_summary_conflict',
+  'char_summary_hint',
+  'empty_summary',
+  'stuck_pending_14d',
+  'same_day_dup'
+]);
+
+function normalizeKiasPersonName(raw) {
+  const cleaned = String(raw || '')
+    .replace(/[’ʼ`]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return { display: '', lower: '' };
+  const lower = cleaned.toLowerCase();
+  const isAllLower = cleaned === lower;
+  const display = isAllLower
+    ? lower.replace(/(^|[\s-])([а-яіїєґa-z])/g, (m, sep, ch) => sep + ch.toUpperCase())
+    : cleaned;
+  return { display, lower };
+}
+
+function extractKiasLinkInfo(rawHtmlOrUrl, directUuid) {
+  const s = String(rawHtmlOrUrl || '').trim();
+  let url = '';
+  if (s) {
+    const hrefMatch = s.match(/href\s*=\s*["']([^"']+)["']/i);
+    url = hrefMatch ? hrefMatch[1].trim() : s;
+  }
+  if (url && !/^https:\/\/kias\.legalaid\.gov\.ua\//i.test(url)) {
+    url = '';
+  }
+  let caseId = String(directUuid || '').trim();
+  if (!caseId && url) {
+    const idMatch = url.match(/caseId=([0-9a-f-]{16,})/i);
+    if (idMatch) caseId = idMatch[1];
+  }
+  if (!url && caseId) {
+    url = `https://kias.legalaid.gov.ua/CaseCard/ClientCaseGeneral?caseId=${encodeURIComponent(caseId)}`;
+  }
+  return { kiasCaseId: caseId, kiasUrl: url };
+}
+
+function normalizeKiasWrittenUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return /^https:\/\/kias\.legalaid\.gov\.ua\//i.test(s) ? s : '';
+}
+
+function parseKiasIsoDate(raw) {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const ms = raw > 1e11 ? raw : raw * 1000;
+    const d = new Date(ms);
+    if (!Number.isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Kyiv',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(d);
+    }
+  }
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const ua = s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (ua) return `${ua[3]}-${ua[2]}-${ua[1]}`;
+  return '';
+}
+
+function diffIsoDaysServer(fromIso, toIso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromIso) || !/^\d{4}-\d{2}-\d{2}$/.test(toIso)) return 0;
+  const a = Date.parse(`${fromIso}T00:00:00Z`);
+  const b = Date.parse(`${toIso}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.floor((b - a) / 86400000);
+}
+
+function evaluateKiasQuality(rec, todayIso) {
+  const flags = [];
+  const prelim = String(rec.preliminary_review_type || '').trim();
+  const aid = String(rec.aid_type || '').trim();
+  const state = String(rec.case_state || '').trim();
+  const summary = String(rec.question_summary || '').trim();
+  const summaryLower = summary.toLowerCase();
+  const category = String(rec.question_category || '').trim();
+  const categoryLower = category.toLowerCase();
+  const rawChar = String(rec.client_characteristics || '').trim();
+  const charTokens = rawChar.split(';').map((t) => t.trim()).filter(Boolean);
+
+  // 1. Client characteristics checks (CRITICAL)
+  if (!rawChar || charTokens.includes('Не зазначено в КІАС')) {
+    flags.push('char_not_specified');
+  }
+  const hasNegChar = charTokens.some((t) => KIAS_CHAR_NEGATIVE_MARKERS.has(t));
+  const hasPosChar = charTokens.some((t) => !KIAS_CHAR_NEGATIVE_MARKERS.has(t));
+  if (charTokens.length > 1 && hasNegChar && hasPosChar) {
+    flags.push('char_contradiction');
+  }
+  if (aid === 'БВПД' && charTokens.includes('Клієнт не бажав надати інформацію')) {
+    flags.push('char_refused_bvpd');
+  }
+
+  // 2. KIAS service type («Вид послуги КІАС») checks (CRITICAL)
+  if (!prelim || !aid || aid === 'Невідомо') {
+    flags.push('kias_service_empty');
+  } else if (!KIAS_VALID_PRELIM_TYPES.has(prelim)) {
+    flags.push('kias_service_mismatch');
+  } else if (prelim === 'Надано БППД' && (aid !== 'БППД' || state !== 'Надано БППД')) {
+    flags.push('kias_service_mismatch');
+  } else if (prelim === 'Прийнято заяву про надання БВПД' && (aid !== 'БВПД' || state === 'Надано БППД')) {
+    flags.push('kias_service_mismatch');
+  }
+
+  // 3. Stuck pending state checks
+  if (KIAS_PENDING_STATES.has(state) && rec.registered_at) {
+    const ageDays = diffIsoDaysServer(rec.registered_at, todayIso);
+    if (ageDays >= 30) {
+      flags.push('stuck_pending_30d');
+    } else if (ageDays >= 14) {
+      flags.push('stuck_pending_14d');
+    }
+  }
+
+  // 4. Semantic mismatch between Вид послуги КІАС and summary (WARNING)
+  if (prelim === 'Надано БППД' && summaryLower) {
+    if (/(представництв\w*\s+інтерес|захист\w*\s+інтерес|призначен\w*\s+адвокат|уповноважен\w*\s+працівник|складенн\w*\s+документів\s+процесуальн)/i.test(summaryLower)) {
+      flags.push('kias_service_summary_conflict');
+    }
+  } else if (prelim === 'Прийнято заяву про надання БВПД' && summaryLower) {
+    if (/^(роз['’]яснено|надано\s+(усну|письмову)?\s*консультац)/i.test(summaryLower) &&
+        !/(представництв|складенн|позов|захист|заяв)/i.test(summaryLower)) {
+      flags.push('kias_service_summary_conflict');
+    }
+  }
+
+  // 5. Missed vulnerable characteristic hint in summary/category (WARNING)
+  const combinedHintText = `${summaryLower} ${categoryLower}`;
+  let hasCharHint = false;
+  if (rawChar === 'Клієнт не належить до жодної з запропонованих категорій') {
+    if (/(убд\b|ветеран|військовослужб|учасник\w*\s+бойов|впо\b|внутрішньо\s+переміщ|переселен|інвалід|мсек|домашн\w*\s+насильств|зникл\w*\s+безвісти|військовополон|загибл\w*\s+(захисн|військов))/i.test(combinedHintText)) {
+      flags.push('char_summary_hint');
+      hasCharHint = true;
+    }
+  }
+
+  // 6. Empty / too short summary or empty category (WARNING)
+  if (summary.length < 15 || !category) {
+    flags.push('empty_summary');
+  }
+
+  // 7. Info: БВПД marked non-vulnerable (without explicit summary hint)
+  if (aid === 'БВПД' && rawChar === 'Клієнт не належить до жодної з запропонованих категорій' && !hasCharHint) {
+    flags.push('bvpd_no_char');
+  }
+
+  let hasCrit = false;
+  let hasWarn = false;
+  let issuesCount = 0;
+  for (const fl of flags) {
+    if (KIAS_CRITICAL_RULES.has(fl)) {
+      hasCrit = true;
+      issuesCount++;
+    } else if (KIAS_WARNING_RULES.has(fl)) {
+      hasWarn = true;
+      issuesCount++;
+    }
+  }
+  const severity = hasCrit ? 'critical' : (hasWarn ? 'warning' : (flags.length ? 'info' : 'ok'));
+  return { flags, severity, issuesCount };
+}
+
+function getKiasScope(actor) {
+  if (!actor || !actor.staff) return null;
+  const isAdm = isActorAdmin(actor);
+  const norm = normalizeKiasPersonName(actor.staff.full_name || '');
+  return {
+    isAdmin: isAdm,
+    ownJuristLower: norm.lower,
+    staff: actor.staff
+  };
+}
+
+function buildKiasWhere(url, scope, options = {}) {
+  const where = [];
+  const binds = [];
+
+  if (!scope.isAdmin) {
+    where.push('r.jurist_name_lower = ?');
+    binds.push(scope.ownJuristLower);
+  } else {
+    const jurist = String(url.searchParams.get('jurist') || 'ALL').trim();
+    if (jurist && jurist !== 'ALL') {
+      where.push('r.jurist_name_lower = ?');
+      binds.push(normalizeKiasPersonName(jurist).lower);
+    }
+  }
+
+  const year = String(url.searchParams.get('year') || 'ALL').trim();
+  if (year && year !== 'ALL') {
+    where.push('r.record_year = ?');
+    binds.push(year);
+  }
+
+  const month = String(url.searchParams.get('month') || 'ALL').trim();
+  if (month && month !== 'ALL') {
+    if (/^\d{4}-\d{2}$/.test(month)) {
+      where.push('r.record_month = ?');
+      binds.push(month);
+    } else if (/^\d{2}$/.test(month)) {
+      where.push("substr(r.record_month, 6, 2) = ?");
+      binds.push(month);
+    }
+  }
+
+  if (scope.isAdmin) {
+    const bureau = String(url.searchParams.get('bureau') || 'ALL').trim();
+    if (bureau && bureau !== 'ALL') {
+      if (bureau === '__NO_CENTRAL__') {
+        where.push("r.bureau <> 'Центральний офіс'");
+      } else {
+        where.push('r.bureau = ?');
+        binds.push(bureau);
+      }
+    }
+  }
+
+  const aidType = String(url.searchParams.get('aidType') || 'ALL').trim();
+  if (aidType && aidType !== 'ALL') {
+    where.push('r.aid_type = ?');
+    binds.push(aidType);
+  }
+
+  const prelimType = String(url.searchParams.get('prelimType') || 'ALL').trim();
+  if (prelimType && prelimType !== 'ALL') {
+    if (prelimType === '__EMPTY__') {
+      where.push("r.preliminary_review_type = ''");
+    } else {
+      where.push('r.preliminary_review_type = ?');
+      binds.push(prelimType);
+    }
+  }
+
+  const state = String(url.searchParams.get('state') || 'ALL').trim();
+  if (state && state !== 'ALL') {
+    where.push('r.case_state = ?');
+    binds.push(state);
+  }
+
+  const category = String(url.searchParams.get('category') || 'ALL').trim();
+  if (category && category !== 'ALL') {
+    if (category === '__EMPTY__') {
+      where.push("r.question_category = ''");
+    } else {
+      where.push('r.question_category = ?');
+      binds.push(category);
+    }
+  }
+
+  if (!options.skipExtraFilters) {
+    const reviewStatus = String(url.searchParams.get('reviewStatus') || 'ALL').trim();
+    if (reviewStatus && reviewStatus !== 'ALL') {
+      if (reviewStatus === 'open') {
+        where.push("r.review_status IN ('', 'needs_fix')");
+      } else if (reviewStatus === 'empty') {
+        where.push("r.review_status = ''");
+      } else {
+        where.push('r.review_status = ?');
+        binds.push(reviewStatus);
+      }
+    }
+
+    const severity = String(url.searchParams.get('severity') || 'ALL').trim();
+    if (severity && severity !== 'ALL') {
+      if (severity === 'issues') {
+        where.push("r.quality_severity IN ('critical', 'warning')");
+      } else {
+        where.push('r.quality_severity = ?');
+        binds.push(severity);
+      }
+    }
+
+    const rule = String(url.searchParams.get('rule') || 'ALL').trim();
+    if (rule && rule !== 'ALL') {
+      if (rule === 'ALL_ISSUES') {
+        where.push("r.quality_severity IN ('critical', 'warning')");
+      } else if (rule === 'critical' || rule === 'warning' || rule === 'info') {
+        where.push('r.quality_severity = ?');
+        binds.push(rule);
+      } else {
+        where.push("(',' || r.quality_flags || ',') LIKE ? ESCAPE '\\'");
+        binds.push(`%,${escapeLike(rule)},%`);
+      }
+    }
+
+    if (url.searchParams.get('onlyWritten') === '1') {
+      where.push("r.written_file_url <> ''");
+    }
+    if (url.searchParams.get('onlyRemote') === '1') {
+      where.push("r.consultation_unit <> ''");
+    }
+    if (url.searchParams.get('onlyChanged') === '1') {
+      where.push("r.prev_case_state <> ''");
+    }
+
+    const q = String(url.searchParams.get('q') || '').trim();
+    for (const tok of tokenizeSearchQuery(q)) {
+      where.push("r.search_text LIKE ? ESCAPE '\\'");
+      binds.push(`%${escapeLike(tok)}%`);
+    }
+  }
+
+  return {
+    whereSql: where.length ? `WHERE ${where.join(' AND ')}` : '',
+    binds
+  };
+}
+
+function mapKiasRecordRow(r) {
+  if (!r) return null;
+  return {
+    registration_number: r.registration_number || '',
+    registered_at: r.registered_at || '',
+    record_year: r.record_year || '',
+    record_month: r.record_month || '',
+    management: r.management || '',
+    department: r.department || '',
+    bureau: r.bureau || '',
+    jurist_name: r.jurist_name || '',
+    jurist_name_lower: r.jurist_name_lower || '',
+    client_characteristics: r.client_characteristics || '',
+    client_full_name: r.client_full_name || '',
+    question_category: r.question_category || '',
+    question_summary: r.question_summary || '',
+    preliminary_review_type: r.preliminary_review_type || '',
+    aid_type: r.aid_type || '',
+    case_state: r.case_state || '',
+    prev_case_state: r.prev_case_state || '',
+    state_changed_at: r.state_changed_at || '',
+    written_file_url: r.written_file_url || '',
+    consultation_unit: r.consultation_unit || '',
+    kias_case_id: r.kias_case_id || '',
+    kias_url: r.kias_url || '',
+    quality_flags: r.quality_flags ? String(r.quality_flags).split(',').filter(Boolean) : [],
+    quality_severity: r.quality_severity || 'ok',
+    issues_count: Number(r.issues_count) || 0,
+    review_status: r.review_status || '',
+    review_note: r.review_note || '',
+    reviewed_by: r.reviewed_by || '',
+    reviewed_at: r.reviewed_at || '',
+    last_import_id: r.last_import_id || '',
+    updated_at: r.updated_at || ''
+  };
+}
+
+async function handleKiasSummary(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  const scope = getKiasScope(actor);
+  if (!scope) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const { whereSql, binds } = buildKiasWhere(url, scope, { skipExtraFilters: false });
+  const optWhereSql = scope.isAdmin ? '' : 'WHERE jurist_name_lower = ?';
+  const optBinds = scope.isAdmin ? [] : [scope.ownJuristLower];
+
+  const stmts = [
+    env.DB.prepare(
+      `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN aid_type = 'БППД' THEN 1 ELSE 0 END) AS bppd,
+         SUM(CASE WHEN aid_type = 'БВПД' THEN 1 ELSE 0 END) AS bvpd,
+         SUM(CASE WHEN aid_type = '' OR aid_type = 'Невідомо' THEN 1 ELSE 0 END) AS unknown_aid,
+         COUNT(DISTINCT NULLIF(client_full_name_lower, '')) AS unique_clients,
+         SUM(CASE WHEN case_state LIKE '%відмову%' THEN 1 ELSE 0 END) AS refusals,
+         SUM(CASE WHEN written_file_url <> '' THEN 1 ELSE 0 END) AS written_count,
+         SUM(CASE WHEN consultation_unit <> '' THEN 1 ELSE 0 END) AS remote_count,
+         SUM(CASE WHEN quality_severity = 'critical' THEN 1 ELSE 0 END) AS critical_count,
+         SUM(CASE WHEN quality_severity = 'warning' THEN 1 ELSE 0 END) AS warning_count,
+         SUM(CASE WHEN quality_severity = 'info' THEN 1 ELSE 0 END) AS info_count,
+         SUM(CASE WHEN quality_severity IN ('critical', 'warning') AND review_status IN ('', 'needs_fix') THEN 1 ELSE 0 END) AS open_issues_count,
+         SUM(CASE WHEN review_status = 'fixed_waiting_sync' THEN 1 ELSE 0 END) AS fixed_waiting_count,
+         SUM(CASE WHEN prev_case_state <> '' THEN 1 ELSE 0 END) AS changed_count
+       FROM kias_records r ${whereSql}`
+    ).bind(...binds),
+    env.DB.prepare(
+      `SELECT record_month AS month,
+         COUNT(*) AS total,
+         SUM(CASE WHEN aid_type = 'БВПД' THEN 1 ELSE 0 END) AS bvpd,
+         SUM(CASE WHEN aid_type = 'БППД' THEN 1 ELSE 0 END) AS bppd,
+         SUM(CASE WHEN quality_severity IN ('critical', 'warning') THEN 1 ELSE 0 END) AS issues
+       FROM kias_records r ${whereSql}
+       GROUP BY record_month
+       ORDER BY record_month ASC`
+    ).bind(...binds),
+    env.DB.prepare(
+      `SELECT bureau,
+         COUNT(*) AS total,
+         SUM(CASE WHEN aid_type = 'БВПД' THEN 1 ELSE 0 END) AS bvpd,
+         SUM(CASE WHEN aid_type = 'БППД' THEN 1 ELSE 0 END) AS bppd,
+         SUM(CASE WHEN quality_severity IN ('critical', 'warning') THEN 1 ELSE 0 END) AS issues
+       FROM kias_records r ${whereSql}
+       GROUP BY bureau
+       ORDER BY total DESC`
+    ).bind(...binds),
+    env.DB.prepare(
+      `SELECT preliminary_review_type AS prelim, aid_type, COUNT(*) AS cnt
+       FROM kias_records r ${whereSql}
+       GROUP BY preliminary_review_type, aid_type
+       ORDER BY cnt DESC`
+    ).bind(...binds),
+    env.DB.prepare(
+      `SELECT case_state, COUNT(*) AS cnt
+       FROM kias_records r ${whereSql}
+       GROUP BY case_state
+       ORDER BY cnt DESC`
+    ).bind(...binds),
+    env.DB.prepare(
+      `SELECT question_category, COUNT(*) AS cnt
+       FROM kias_records r ${whereSql}
+       GROUP BY question_category
+       ORDER BY cnt DESC
+       LIMIT 25`
+    ).bind(...binds),
+    env.DB.prepare(
+      `SELECT consultation_unit, COUNT(*) AS cnt
+       FROM kias_records r ${whereSql ? `${whereSql} AND` : 'WHERE'} r.consultation_unit <> ''
+       GROUP BY consultation_unit
+       ORDER BY cnt DESC
+       LIMIT 15`
+    ).bind(...binds),
+    env.DB.prepare(
+      `SELECT client_characteristics, COUNT(*) AS cnt
+       FROM kias_records r ${whereSql}
+       GROUP BY client_characteristics`
+    ).bind(...binds),
+    env.DB.prepare(`SELECT DISTINCT record_year FROM kias_records ${optWhereSql} ORDER BY record_year DESC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT bureau FROM kias_records ${optWhereSql} ORDER BY bureau ASC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT case_state FROM kias_records ${optWhereSql} ORDER BY case_state ASC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT question_category FROM kias_records ${optWhereSql} ORDER BY question_category ASC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT preliminary_review_type FROM kias_records ${optWhereSql} ORDER BY preliminary_review_type ASC`).bind(...optBinds)
+  ];
+
+  if (scope.isAdmin) {
+    stmts.push(
+      env.DB.prepare(
+        `SELECT jurist_name_lower,
+           MAX(jurist_name) AS jurist_name,
+           MAX(bureau) AS bureau,
+           COUNT(*) AS total,
+           SUM(CASE WHEN aid_type = 'БППД' THEN 1 ELSE 0 END) AS bppd,
+           SUM(CASE WHEN aid_type = 'БВПД' THEN 1 ELSE 0 END) AS bvpd,
+           SUM(CASE WHEN written_file_url <> '' THEN 1 ELSE 0 END) AS written,
+           SUM(CASE WHEN case_state LIKE '%відмову%' THEN 1 ELSE 0 END) AS refusals,
+           SUM(CASE WHEN quality_severity = 'critical' THEN 1 ELSE 0 END) AS critical_cnt,
+           SUM(CASE WHEN quality_severity = 'warning' THEN 1 ELSE 0 END) AS warning_cnt,
+           SUM(CASE WHEN quality_severity IN ('critical', 'warning') AND review_status IN ('', 'needs_fix') THEN 1 ELSE 0 END) AS open_issues
+         FROM kias_records r ${whereSql}
+         GROUP BY jurist_name_lower
+         ORDER BY total DESC`
+      ).bind(...binds),
+      env.DB.prepare('SELECT full_name FROM staff WHERE is_active = 1'),
+      env.DB.prepare('SELECT DISTINCT jurist_name FROM kias_records WHERE jurist_name <> \'\' ORDER BY jurist_name ASC'),
+      env.DB.prepare('SELECT * FROM kias_imports ORDER BY uploaded_at DESC LIMIT 12')
+    );
+  }
+
+  const res = await env.DB.batch(stmts);
+  let i = 0;
+  const totRow = res[i++]?.results?.[0] || {};
+  const byMonth = res[i++]?.results || [];
+  const byBureau = res[i++]?.results || [];
+  const byPrelim = res[i++]?.results || [];
+  const byState = res[i++]?.results || [];
+  const byCategory = res[i++]?.results || [];
+  const byRemoteUnit = res[i++]?.results || [];
+  const rawChars = res[i++]?.results || [];
+
+  const charTokenMap = new Map();
+  for (const r of rawChars) {
+    const cnt = Number(r.cnt) || 0;
+    const rawStr = String(r.client_characteristics || '').trim();
+    const parts = rawStr ? rawStr.split(';').map((t) => t.trim()).filter(Boolean) : ['(порожньо)'];
+    for (const p of parts) {
+      charTokenMap.set(p, (charTokenMap.get(p) || 0) + cnt);
+    }
+  }
+  const byCharacteristics = Array.from(charTokenMap.entries())
+    .map(([name, cnt]) => ({ name, cnt }))
+    .sort((a, b) => b.cnt - a.cnt);
+
+  const years = (res[i++]?.results || []).map((r) => r.record_year).filter(Boolean);
+  const bureaus = (res[i++]?.results || []).map((r) => r.bureau).filter(Boolean);
+  const states = (res[i++]?.results || []).map((r) => r.case_state).filter(Boolean);
+  const categories = (res[i++]?.results || []).map((r) => r.question_category).filter(Boolean);
+  const prelimTypes = (res[i++]?.results || []).map((r) => r.preliminary_review_type);
+
+  let byJurist = [];
+  let jurists = [];
+  let imports = [];
+  if (scope.isAdmin) {
+    const jRows = res[i++]?.results || [];
+    const activeStaffSet = new Set(
+      (res[i++]?.results || []).map((s) => normalizeKiasPersonName(s.full_name).lower).filter(Boolean)
+    );
+    byJurist = jRows.map((r) => ({
+      jurist_name_lower: r.jurist_name_lower || '',
+      jurist_name: r.jurist_name || '(не вказано)',
+      bureau: r.bureau || '',
+      total: Number(r.total) || 0,
+      bppd: Number(r.bppd) || 0,
+      bvpd: Number(r.bvpd) || 0,
+      written: Number(r.written) || 0,
+      refusals: Number(r.refusals) || 0,
+      critical: Number(r.critical_cnt) || 0,
+      warning: Number(r.warning_cnt) || 0,
+      openIssues: Number(r.open_issues) || 0,
+      isActiveStaff: activeStaffSet.has(r.jurist_name_lower || '')
+    }));
+    jurists = (res[i++]?.results || []).map((r) => r.jurist_name).filter(Boolean);
+    imports = res[i++]?.results || [];
+  } else {
+    const impRes = await env.DB.prepare('SELECT id, filename, uploaded_at, period_from, period_to FROM kias_imports ORDER BY uploaded_at DESC LIMIT 1').all();
+    imports = impRes.results || [];
+  }
+
+  return jsonResponse({
+    ok: true,
+    scope: scope.isAdmin ? 'all' : 'own',
+    ownJuristName: scope.staff.full_name || '',
+    summary: {
+      total: Number(totRow.total) || 0,
+      bppd: Number(totRow.bppd) || 0,
+      bvpd: Number(totRow.bvpd) || 0,
+      unknownAid: Number(totRow.unknown_aid) || 0,
+      uniqueClients: Number(totRow.unique_clients) || 0,
+      refusals: Number(totRow.refusals) || 0,
+      writtenCount: Number(totRow.written_count) || 0,
+      remoteCount: Number(totRow.remote_count) || 0,
+      criticalCount: Number(totRow.critical_count) || 0,
+      warningCount: Number(totRow.warning_count) || 0,
+      infoCount: Number(totRow.info_count) || 0,
+      openIssuesCount: Number(totRow.open_issues_count) || 0,
+      fixedWaitingCount: Number(totRow.fixed_waiting_count) || 0,
+      changedCount: Number(totRow.changed_count) || 0,
+      byMonth,
+      byBureau,
+      byPrelim,
+      byState,
+      byCategory,
+      byRemoteUnit,
+      byCharacteristics,
+      byJurist
+    },
+    filterOptions: { years, bureaus, states, categories, prelimTypes, jurists },
+    imports
+  });
+}
+
+async function handleKiasQuality(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  const scope = getKiasScope(actor);
+  if (!scope) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+
+  const base = buildKiasWhere(url, scope, { skipExtraFilters: true });
+  const baseWhere = base.whereSql;
+  const baseBinds = base.binds;
+
+  const filtered = buildKiasWhere(url, scope, { skipExtraFilters: false });
+  let listWhere = filtered.whereSql;
+  const listBinds = filtered.binds;
+  const requestedRule = String(url.searchParams.get('rule') || 'ALL_ISSUES').trim();
+  if (!requestedRule || requestedRule === 'ALL' || requestedRule === 'ALL_ISSUES') {
+    const cond = "r.quality_severity IN ('critical', 'warning')";
+    listWhere = listWhere ? `${listWhere} AND ${cond}` : `WHERE ${cond}`;
+  }
+
+  const countsSql = `
+    SELECT
+      SUM(CASE WHEN r.quality_severity IN ('critical', 'warning') THEN 1 ELSE 0 END) AS all_issues,
+      SUM(CASE WHEN r.quality_severity = 'critical' THEN 1 ELSE 0 END) AS critical,
+      SUM(CASE WHEN r.quality_severity = 'warning' THEN 1 ELSE 0 END) AS warning,
+      SUM(CASE WHEN r.quality_severity = 'info' THEN 1 ELSE 0 END) AS info,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,char_contradiction,%' THEN 1 ELSE 0 END) AS char_contradiction,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,char_not_specified,%' THEN 1 ELSE 0 END) AS char_not_specified,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,char_refused_bvpd,%' THEN 1 ELSE 0 END) AS char_refused_bvpd,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,char_summary_hint,%' THEN 1 ELSE 0 END) AS char_summary_hint,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,bvpd_no_char,%' THEN 1 ELSE 0 END) AS bvpd_no_char,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,kias_service_empty,%' THEN 1 ELSE 0 END) AS kias_service_empty,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,kias_service_mismatch,%' THEN 1 ELSE 0 END) AS kias_service_mismatch,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,kias_service_summary_conflict,%' THEN 1 ELSE 0 END) AS kias_service_summary_conflict,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,stuck_pending_30d,%' THEN 1 ELSE 0 END) AS stuck_pending_30d,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,stuck_pending_14d,%' THEN 1 ELSE 0 END) AS stuck_pending_14d,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,empty_summary,%' THEN 1 ELSE 0 END) AS empty_summary,
+      SUM(CASE WHEN (',' || r.quality_flags || ',') LIKE '%,same_day_dup,%' THEN 1 ELSE 0 END) AS same_day_dup,
+      SUM(CASE WHEN r.quality_severity IN ('critical', 'warning') AND r.review_status IN ('', 'needs_fix') THEN 1 ELSE 0 END) AS open_cnt,
+      SUM(CASE WHEN r.review_status = 'needs_fix' THEN 1 ELSE 0 END) AS needs_fix_cnt,
+      SUM(CASE WHEN r.review_status = 'fixed_waiting_sync' THEN 1 ELSE 0 END) AS fixed_waiting_sync_cnt,
+      SUM(CASE WHEN r.review_status = 'verified_ok' THEN 1 ELSE 0 END) AS verified_ok_cnt
+    FROM kias_records r ${baseWhere}
+  `;
+
+  const res = await env.DB.batch([
+    env.DB.prepare(countsSql).bind(...baseBinds),
+    env.DB.prepare(
+      `SELECT r.* FROM kias_records r ${listWhere}
+       ORDER BY CASE r.quality_severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 WHEN 'info' THEN 2 ELSE 3 END ASC,
+                r.registered_at DESC, r.registration_number DESC
+       LIMIT ? OFFSET ?`
+    ).bind(...listBinds, limit, offset),
+    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM kias_records r ${listWhere}`).bind(...listBinds)
+  ]);
+
+  const cRow = res[0]?.results?.[0] || {};
+  const items = (res[1]?.results || []).map(mapKiasRecordRow);
+  const total = Number(res[2]?.results?.[0]?.cnt || 0);
+
+  return jsonResponse({
+    ok: true,
+    scope: scope.isAdmin ? 'all' : 'own',
+    ruleCounts: {
+      ALL_ISSUES: Number(cRow.all_issues) || 0,
+      critical: Number(cRow.critical) || 0,
+      warning: Number(cRow.warning) || 0,
+      info: Number(cRow.info) || 0,
+      char_contradiction: Number(cRow.char_contradiction) || 0,
+      char_not_specified: Number(cRow.char_not_specified) || 0,
+      char_refused_bvpd: Number(cRow.char_refused_bvpd) || 0,
+      char_summary_hint: Number(cRow.char_summary_hint) || 0,
+      bvpd_no_char: Number(cRow.bvpd_no_char) || 0,
+      kias_service_empty: Number(cRow.kias_service_empty) || 0,
+      kias_service_mismatch: Number(cRow.kias_service_mismatch) || 0,
+      kias_service_summary_conflict: Number(cRow.kias_service_summary_conflict) || 0,
+      stuck_pending_30d: Number(cRow.stuck_pending_30d) || 0,
+      stuck_pending_14d: Number(cRow.stuck_pending_14d) || 0,
+      empty_summary: Number(cRow.empty_summary) || 0,
+      same_day_dup: Number(cRow.same_day_dup) || 0,
+      open: Number(cRow.open_cnt) || 0,
+      needs_fix: Number(cRow.needs_fix_cnt) || 0,
+      fixed_waiting_sync: Number(cRow.fixed_waiting_sync_cnt) || 0,
+      verified_ok: Number(cRow.verified_ok_cnt) || 0
+    },
+    items,
+    total,
+    hasMore: offset + items.length < total
+  });
+}
+
+async function handleKiasRecords(request, url, env) {
+  const actor = await resolveAccessActor(request, env);
+  const scope = getKiasScope(actor);
+  if (!scope) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+  const { whereSql, binds } = buildKiasWhere(url, scope, { skipExtraFilters: false });
+  const totalAllSql = scope.isAdmin
+    ? env.DB.prepare('SELECT COUNT(*) AS cnt FROM kias_records')
+    : env.DB.prepare('SELECT COUNT(*) AS cnt FROM kias_records WHERE jurist_name_lower = ?').bind(scope.ownJuristLower);
+
+  const stmts = [
+    totalAllSql,
+    env.DB.prepare(
+      `SELECT r.* FROM kias_records r ${whereSql} ORDER BY r.registered_at DESC, r.registration_number DESC LIMIT ? OFFSET ?`
+    ).bind(...binds, limit, offset)
+  ];
+  if (whereSql) {
+    stmts.push(env.DB.prepare(`SELECT COUNT(*) AS cnt FROM kias_records r ${whereSql}`).bind(...binds));
+  }
+
+  const res = await env.DB.batch(stmts);
+  const totalAll = Number(res[0]?.results?.[0]?.cnt || 0);
+  const items = (res[1]?.results || []).map(mapKiasRecordRow);
+  const total = whereSql ? Number(res[2]?.results?.[0]?.cnt || 0) : totalAll;
+
+  return jsonResponse({
+    ok: true,
+    scope: scope.isAdmin ? 'all' : 'own',
+    items,
+    total,
+    totalAll,
+    hasMore: offset + items.length < total
+  });
+}
+
+async function handleKiasImportStart(request, env) {
+  const actor = await resolveAccessActor(request, env);
+  const scope = getKiasScope(actor);
+  if (!scope) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  if (!scope.isAdmin) {
+    return jsonResponse({ ok: false, error: 'Оновлення даних КІАС доступне лише адміністратору або В.о. начальника' }, 403);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+  const now = kyivNow();
+  const importId = `KIMP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const importMode = body.importMode === 'replace' ? 'replace' : 'upsert';
+  const filename = String(body.filename || 'kias_export').slice(0, 200);
+  const filtersJson = typeof body.filters === 'object' && body.filters ? JSON.stringify(body.filters) : '{}';
+  const totalRows = Math.max(0, Number(body.totalRows) || 0);
+
+  if (importMode === 'replace') {
+    await env.DB.prepare('DELETE FROM kias_records').run();
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO kias_imports (
+       id, filename, uploaded_by, uploaded_by_name, uploaded_at, import_mode, filters_json, total_rows,
+       inserted_count, updated_count, fixed_issues_count, period_from, period_to
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, '', '')`
+  ).bind(
+    importId,
+    filename,
+    scope.staff.id || '',
+    scope.staff.full_name || actor.email || '',
+    now.iso,
+    importMode,
+    filtersJson,
+    totalRows
+  ).run();
+
+  return jsonResponse({ ok: true, importId });
+}
+
+async function handleKiasImportBatch(request, env) {
+  const actor = await resolveAccessActor(request, env);
+  const scope = getKiasScope(actor);
+  if (!scope) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  if (!scope.isAdmin) {
+    return jsonResponse({ ok: false, error: 'Оновлення даних КІАС доступне лише адміністратору або В.о. начальника' }, 403);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+  const importId = String(body.importId || '').trim();
+  const rawRows = Array.isArray(body.rows) ? body.rows : [];
+  if (!importId) return jsonResponse({ ok: false, error: 'Відсутній importId' }, 400);
+  if (rawRows.length > 250) return jsonResponse({ ok: false, error: 'Максимум 250 записів у пакеті' }, 400);
+
+  const now = kyivNow();
+  const todayIso = now.date;
+
+  const normalizedRows = [];
+  const regNums = [];
+  const seenInBatch = new Set();
+  for (const r of rawRows) {
+    if (!r || typeof r !== 'object') continue;
+    const regNum = String(r.registration_number || r['Номер справи'] || '').trim();
+    if (!regNum || seenInBatch.has(regNum)) continue;
+    seenInBatch.add(regNum);
+
+    const regDate = parseKiasIsoDate(r.registered_at ?? r['Дата справи']);
+    const recYear = regDate ? regDate.slice(0, 4) : '';
+    const recMonth = regDate ? regDate.slice(0, 7) : '';
+    const jurNorm = normalizeKiasPersonName(r.jurist_name || r['Юрист'] || '');
+    const clientNorm = normalizeKiasPersonName(r.client_full_name || r['ПІБ клієнта'] || '');
+    const linkInfo = extractKiasLinkInfo(r.kias_url || r.case_link_html || r['Відкрити в КІАС'] || '', r.kias_case_id);
+    const writtenUrl = normalizeKiasWrittenUrl(r.written_file_url || r['Файл письмової консультації'] || '');
+    const item = {
+      registration_number: regNum,
+      registered_at: regDate,
+      record_year: recYear,
+      record_month: recMonth,
+      management: String(r.management || r['Управління'] || '').trim(),
+      department: String(r.department || r['Відділ'] || '').trim(),
+      bureau: String(r.bureau || r['Бюро'] || '').trim(),
+      jurist_name: jurNorm.display,
+      jurist_name_lower: jurNorm.lower,
+      client_characteristics: String(r.client_characteristics || r['Додаткові характеристики клієнта'] || '').trim(),
+      client_full_name: clientNorm.display,
+      client_full_name_lower: clientNorm.lower,
+      question_category: String(r.question_category || r['Категорія питання'] || '').trim(),
+      question_summary: String(r.question_summary || r['Коротка суть питання'] || '').trim(),
+      preliminary_review_type: String(r.preliminary_review_type || r.preliminary_review_type_name || r['Вид послуги КІАС'] || '').trim(),
+      aid_type: String(r.aid_type || r['Вид послуги'] || '').trim(),
+      case_state: String(r.case_state || r['Стан справи'] || '').trim(),
+      written_file_url: writtenUrl,
+      consultation_unit: String(r.consultation_unit || r['Дистанційний пункт доступу'] || '').trim(),
+      kias_case_id: linkInfo.kiasCaseId,
+      kias_url: linkInfo.kiasUrl
+    };
+    normalizedRows.push(item);
+    regNums.push(regNum);
+  }
+
+  // Fetch existing rows in sub-chunks of 60 (respect D1 bind param limit)
+  const existingMap = new Map();
+  for (let i = 0; i < regNums.length; i += 60) {
+    const chunk = regNums.slice(i, i + 60);
+    const placeholders = chunk.map(() => '?').join(',');
+    const exRes = await env.DB.prepare(
+      `SELECT registration_number, case_state, prev_case_state, state_changed_at, quality_severity, issues_count, review_status, review_note, reviewed_by, reviewed_at
+       FROM kias_records WHERE registration_number IN (${placeholders})`
+    ).bind(...chunk).all();
+    for (const ex of (exRes.results || [])) {
+      existingMap.set(ex.registration_number, ex);
+    }
+  }
+
+  let insertedCount = 0;
+  let updatedCount = 0;
+  let fixedIssuesCount = 0;
+  const stmts = [];
+
+  for (const item of normalizedRows) {
+    const qEval = evaluateKiasQuality(item, todayIso);
+    const ex = existingMap.get(item.registration_number);
+
+    let prevCaseState = '';
+    let stateChangedAt = '';
+    let reviewStatus = '';
+    let reviewNote = '';
+    let reviewedBy = '';
+    let reviewedAt = '';
+
+    if (ex) {
+      updatedCount++;
+      if (ex.case_state && ex.case_state !== item.case_state) {
+        prevCaseState = ex.case_state;
+        stateChangedAt = now.iso;
+      } else {
+        prevCaseState = ex.prev_case_state || '';
+        stateChangedAt = ex.state_changed_at || '';
+      }
+      reviewStatus = ex.review_status || '';
+      reviewNote = ex.review_note || '';
+      reviewedBy = ex.reviewed_by || '';
+      reviewedAt = ex.reviewed_at || '';
+
+      const hadProblem = ex.quality_severity === 'critical' || ex.quality_severity === 'warning';
+      const nowClean = qEval.severity === 'ok' || qEval.severity === 'info';
+      if (hadProblem && nowClean) {
+        fixedIssuesCount++;
+        if (reviewStatus === 'fixed_waiting_sync' || reviewStatus === 'needs_fix') {
+          reviewStatus = 'verified_ok';
+          reviewedAt = now.iso;
+        }
+      }
+    } else {
+      insertedCount++;
+    }
+
+    const searchText = [
+      item.registration_number,
+      item.registered_at,
+      item.bureau,
+      item.jurist_name,
+      item.client_full_name,
+      item.client_characteristics,
+      item.question_category,
+      item.question_summary,
+      item.preliminary_review_type,
+      item.aid_type,
+      item.case_state,
+      item.consultation_unit
+    ].join(' ').toLowerCase();
+
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO kias_records (
+           registration_number, registered_at, record_year, record_month,
+           management, department, bureau, jurist_name, jurist_name_lower,
+           client_characteristics, client_full_name, client_full_name_lower,
+           question_category, question_summary, preliminary_review_type, aid_type, case_state,
+           prev_case_state, state_changed_at, written_file_url, consultation_unit,
+           kias_case_id, kias_url, quality_flags, quality_severity, issues_count,
+           review_status, review_note, reviewed_by, reviewed_at, last_import_id, updated_at, search_text
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(registration_number) DO UPDATE SET
+           registered_at=excluded.registered_at, record_year=excluded.record_year, record_month=excluded.record_month,
+           management=excluded.management, department=excluded.department, bureau=excluded.bureau,
+           jurist_name=excluded.jurist_name, jurist_name_lower=excluded.jurist_name_lower,
+           client_characteristics=excluded.client_characteristics, client_full_name=excluded.client_full_name,
+           client_full_name_lower=excluded.client_full_name_lower,
+           question_category=excluded.question_category, question_summary=excluded.question_summary,
+           preliminary_review_type=excluded.preliminary_review_type, aid_type=excluded.aid_type,
+           case_state=excluded.case_state, prev_case_state=excluded.prev_case_state, state_changed_at=excluded.state_changed_at,
+           written_file_url=excluded.written_file_url, consultation_unit=excluded.consultation_unit,
+           kias_case_id=excluded.kias_case_id, kias_url=excluded.kias_url,
+           quality_flags=excluded.quality_flags, quality_severity=excluded.quality_severity, issues_count=excluded.issues_count,
+           review_status=excluded.review_status, review_note=excluded.review_note,
+           reviewed_by=excluded.reviewed_by, reviewed_at=excluded.reviewed_at,
+           last_import_id=excluded.last_import_id, updated_at=excluded.updated_at, search_text=excluded.search_text`
+      ).bind(
+        item.registration_number, item.registered_at, item.record_year, item.record_month,
+        item.management, item.department, item.bureau, item.jurist_name, item.jurist_name_lower,
+        item.client_characteristics, item.client_full_name, item.client_full_name_lower,
+        item.question_category, item.question_summary, item.preliminary_review_type, item.aid_type, item.case_state,
+        prevCaseState, stateChangedAt, item.written_file_url, item.consultation_unit,
+        item.kias_case_id, item.kias_url, qEval.flags.join(','), qEval.severity, qEval.issuesCount,
+        reviewStatus, reviewNote, reviewedBy, reviewedAt, importId, now.iso, searchText
+      )
+    );
+  }
+
+  for (let i = 0; i < stmts.length; i += 50) {
+    await env.DB.batch(stmts.slice(i, i + 50));
+  }
+
+  return jsonResponse({
+    ok: true,
+    processed: normalizedRows.length,
+    insertedCount,
+    updatedCount,
+    fixedIssuesCount
+  });
+}
+
+async function handleKiasImportFinalize(request, env) {
+  const actor = await resolveAccessActor(request, env);
+  const scope = getKiasScope(actor);
+  if (!scope) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  if (!scope.isAdmin) {
+    return jsonResponse({ ok: false, error: 'Оновлення даних КІАС доступне лише адміністратору або В.о. начальника' }, 403);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+  const importId = String(body.importId || '').trim();
+  if (!importId) return jsonResponse({ ok: false, error: 'Відсутній importId' }, 400);
+
+  const totalRows = Math.max(0, Number(body.totalRows) || 0);
+  const insertedCount = Math.max(0, Number(body.insertedCount) || 0);
+  const updatedCount = Math.max(0, Number(body.updatedCount) || 0);
+  const fixedIssuesCount = Math.max(0, Number(body.fixedIssuesCount) || 0);
+
+  // Flag same-day duplicate submissions in SQL using idx_kias_dup
+  await env.DB.prepare(
+    `UPDATE kias_records
+     SET quality_flags = CASE WHEN quality_flags = '' THEN 'same_day_dup' ELSE quality_flags || ',same_day_dup' END,
+         quality_severity = CASE WHEN quality_severity = 'critical' THEN 'critical' ELSE 'warning' END,
+         issues_count = issues_count + 1
+     WHERE client_full_name_lower <> ''
+       AND (',' || quality_flags || ',') NOT LIKE '%,same_day_dup,%'
+       AND EXISTS (
+         SELECT 1 FROM kias_records k2
+         WHERE k2.registered_at = kias_records.registered_at
+           AND k2.client_full_name_lower = kias_records.client_full_name_lower
+           AND k2.aid_type = kias_records.aid_type
+           AND k2.question_category = kias_records.question_category
+           AND k2.registration_number <> kias_records.registration_number
+       )`
+  ).run();
+
+  const [periodRes, dupCntRes] = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT MIN(NULLIF(registered_at, '')) AS min_d, MAX(NULLIF(registered_at, '')) AS max_d FROM kias_records WHERE last_import_id = ?"
+    ).bind(importId),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM kias_records WHERE last_import_id = ? AND (',' || quality_flags || ',') LIKE '%,same_day_dup,%'"
+    ).bind(importId)
+  ]);
+
+  const pRow = periodRes?.results?.[0] || {};
+  const periodFrom = pRow.min_d || '';
+  const periodTo = pRow.max_d || '';
+  const sameDayDupRows = Number(dupCntRes?.results?.[0]?.cnt || 0);
+
+  await env.DB.prepare(
+    `UPDATE kias_imports
+     SET total_rows = ?, inserted_count = ?, updated_count = ?, fixed_issues_count = ?, period_from = ?, period_to = ?
+     WHERE id = ?`
+  ).bind(totalRows, insertedCount, updatedCount, fixedIssuesCount, periodFrom, periodTo, importId).run();
+
+  const impRow = await env.DB.prepare('SELECT * FROM kias_imports WHERE id = ? LIMIT 1').bind(importId).first();
+  await logAudit(
+    env,
+    actor,
+    'kias_import',
+    'KiasAnalytics',
+    importId,
+    `Імпорт КІАС (${impRow?.filename || ''}): всього ${totalRows}, додано ${insertedCount}, оновлено ${updatedCount}, виправлено ${fixedIssuesCount}`
+  );
+
+  return jsonResponse({
+    ok: true,
+    importRecord: impRow || null,
+    sameDayDupRows
+  });
+}
+
+async function handleKiasReview(request, env) {
+  const actor = await resolveAccessActor(request, env);
+  const scope = getKiasScope(actor);
+  if (!scope) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+  const regNum = String(body.registration_number || '').trim();
+  const reviewStatus = String(body.review_status || '').trim();
+  const reviewNote = String(body.review_note ?? '').trim().slice(0, 600);
+  if (!regNum) return jsonResponse({ ok: false, error: 'Відсутній номер справи КІАС' }, 400);
+
+  const existing = await env.DB.prepare('SELECT * FROM kias_records WHERE registration_number = ? LIMIT 1').bind(regNum).first();
+  if (!existing) return jsonResponse({ ok: false, error: 'Запис КІАС не знайдено' }, 404);
+
+  if (!scope.isAdmin) {
+    if (existing.jurist_name_lower !== scope.ownJuristLower) {
+      return jsonResponse({ ok: false, error: 'Можна позначати лише власні справи КІАС' }, 403);
+    }
+    if (reviewStatus !== '' && reviewStatus !== 'fixed_waiting_sync') {
+      return jsonResponse({ ok: false, error: 'Неприпустимий статус перевірки для користувача' }, 403);
+    }
+  } else {
+    if (!['', 'needs_fix', 'fixed_waiting_sync', 'verified_ok'].includes(reviewStatus)) {
+      return jsonResponse({ ok: false, error: 'Невірний статус перевірки' }, 400);
+    }
+  }
+
+  const now = kyivNow();
+  const reviewedBy = scope.staff.full_name || scope.staff.id || '';
+  await env.DB.prepare(
+    'UPDATE kias_records SET review_status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ? WHERE registration_number = ?'
+  ).bind(reviewStatus, reviewNote, reviewedBy, now.iso, regNum).run();
+
+  const updated = await env.DB.prepare('SELECT * FROM kias_records WHERE registration_number = ? LIMIT 1').bind(regNum).first();
+  return jsonResponse({ ok: true, record: mapKiasRecordRow(updated) });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -2568,6 +3636,69 @@ export default {
         const caseId = decodeURIComponent(url.pathname.slice('/api/cases/'.length)).replace(/\/+$/, '');
         if (!caseId || caseId.includes('/')) return jsonResponse({ ok: false, error: 'Not found' }, 404);
         return await handleCaseById(request, url, env, caseId);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/kias/summary') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleKiasSummary(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/kias/quality') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleKiasQuality(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/kias/records') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleKiasRecords(request, url, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/kias/import/start') {
+      try {
+        if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleKiasImportStart(request, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/kias/import/batch') {
+      try {
+        if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleKiasImportBatch(request, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/kias/import/finalize') {
+      try {
+        if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleKiasImportFinalize(request, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/kias/review') {
+      try {
+        if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleKiasReview(request, env);
       } catch (err) {
         return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
       }

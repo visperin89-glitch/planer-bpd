@@ -87,7 +87,7 @@
   }
 
   /**
-   * "Коваленко Олена Миколаївна" -> "О.М. Коваленко"
+   * "Коваленко Олена Миколаївна" -> "О. М. Коваленко"
    */
   function deriveOrderClientName(pib) {
     var parts = String(pib || '').trim().split(/\s+/).filter(Boolean);
@@ -96,7 +96,7 @@
     var surname = parts[0];
     var inits = parts.slice(1, 3).map(function (p) {
       return p.charAt(0).toUpperCase() + '.';
-    }).join('');
+    }).join(' ');
     return inits + ' ' + surname;
   }
 
@@ -1398,6 +1398,7 @@
       '<Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
       '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+      '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
       '</Types>',
     '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -1406,15 +1407,24 @@
     'word/_rels/document.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
       '</Relationships>',
     'word/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
       '<w:docDefaults><w:rPrDefault><w:rPr>' +
       '<w:rFonts w:ascii="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>' +
-      '<w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="uk-UA"/>' +
+      '<w:lang w:val="uk-UA" w:eastAsia="uk-UA" w:bidi="ar-SA"/>' +
       '</w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>' +
-      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
-      '</w:styles>'
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:rPr><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>' +
+      '</w:styles>',
+    'word/settings.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:defaultTabStop w:val="720"/>' +
+      '<w:noPunctuationKerning/>' +
+      '<w:characterSpacingControl w:val="doNotCompress"/>' +
+      '<w:compat><w:doNotSnapToGridInCell/><w:doNotWrapTextWithPunct/><w:doNotUseEastAsianBreakRules/><w:growAutofit/>' +
+      '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>' +
+      '</w:compat></w:settings>'
   };
 
   function createTitulRPr(doc, szHalfPt, bold) {
@@ -1447,9 +1457,9 @@
     var pPr = createWEl(doc, 'pPr');
     var spacing = createWEl(doc, 'spacing');
     spacing.setAttributeNS(W_NS, 'w:before', String(opts.before || 0));
+    spacing.setAttributeNS(W_NS, 'w:beforeAutospacing', '0');
     spacing.setAttributeNS(W_NS, 'w:after', String(opts.after || 0));
-    spacing.setAttributeNS(W_NS, 'w:line', '360');
-    spacing.setAttributeNS(W_NS, 'w:lineRule', 'auto');
+    spacing.setAttributeNS(W_NS, 'w:afterAutospacing', '0');
     pPr.appendChild(spacing);
 
     if (opts.indLeft) {
@@ -1466,7 +1476,7 @@
     pPr.appendChild(createTitulRPr(doc, defaultSz, !!opts.bold));
     p.appendChild(pPr);
 
-    var runs = opts.runs || [];
+    var runs = opts.runs && opts.runs.length > 0 ? opts.runs : [{ text: '\u00A0', sz: defaultSz, bold: false }];
     for (var i = 0; i < runs.length; i++) {
       var spec = runs[i];
       var r = createWEl(doc, 'r');
@@ -1525,6 +1535,7 @@
     // Шапка установи
     body.appendChild(createTitulParagraph(doc, {
       jc: 'center',
+      sz: 28,
       runs: [{ text: 'ПІВДЕННИЙ МІЖРЕГІОНАЛЬНИЙ ЦЕНТР З НАДАННЯ БЕЗОПЛАТНОЇ ПРАВНИЧОЇ ДОПОМОГИ', sz: 28, bold: true }]
     }));
     body.appendChild(createTitulParagraph(doc, { sz: 28 }));
@@ -1541,6 +1552,7 @@
     body.appendChild(createTitulParagraph(doc, { sz: 24 }));
     body.appendChild(createTitulParagraph(doc, {
       jc: 'center',
+      sz: 40,
       runs: [{ text: 'ДОСЬЄ', sz: 40, bold: true }]
     }));
     body.appendChild(createTitulParagraph(doc, { sz: 24 }));
@@ -1550,7 +1562,7 @@
       jc: 'left',
       runs: [
         { text: 'Реєстраційний номер справи КІАС:', sz: 24, bold: true },
-        { text: '\u00A0' + kias + '\u00A0.', sz: 24, bold: false }
+        { text: ' \u00A0' + kias + '\u00A0.', sz: 24, bold: false }
       ]
     }));
 
@@ -1559,7 +1571,7 @@
       before: 200,
       runs: [{
         text: 'Наказ Південного міжрегіонального центру з надання безоплатної правничої допомоги від ' +
-          order1Date + ' року №\u00A0' + order1Number + '\u00A0«Про надання безоплатної вторинної правничої допомоги ' +
+          order1Date + ' року № \u00A0' + order1Number + '\u00A0 «Про надання безоплатної вторинної правничої допомоги ' +
           orderClient + '».',
         sz: 24
       }]
@@ -1570,7 +1582,7 @@
       before: 200,
       runs: [{
         text: 'Наказ Південного міжрегіонального центру з надання безоплатної правничої допомоги від ' +
-          order2Date + ' року №\u00A0' + order2Number + '\u00A0«Про уповноваження працівника Південного міжрегіонального центру з надання безоплатної правничої допомоги для надання безоплатної вторинної правничої допомоги ' +
+          order2Date + ' року № \u00A0' + order2Number + '\u00A0 «Про уповноваження працівника Південного міжрегіонального центру з надання безоплатної правничої допомоги для надання безоплатної вторинної правничої допомоги ' +
           orderClient + '».',
         sz: 24
       }]
@@ -1580,9 +1592,9 @@
       jc: 'both',
       before: 200,
       runs: [
-        { text: 'Уповноважений працівник: ', sz: 24, bold: true },
+        { text: 'Уповноважений працівник:', sz: 24, bold: true },
         {
-          text: empName + ', ' + empPos + empBureauPart +
+          text: ' ' + empName + ', ' + empPos + empBureauPart +
             ' Одеського відділу надання безоплатної правничої допомоги Південного управління надання безоплатної правничої допомоги Південного міжрегіонального центру з надання безоплатної правничої допомоги.',
           sz: 24
         }
@@ -1596,11 +1608,15 @@
 
     body.appendChild(createTitulParagraph(doc, {
       jc: 'center',
+      sz: 72,
+      bold: true,
       runs: [{ text: clientLastName, sz: 72, bold: true }]
     }));
     if (clientFirstMid) {
       body.appendChild(createTitulParagraph(doc, {
         jc: 'center',
+        sz: 72,
+        bold: true,
         runs: [{ text: clientFirstMid, sz: 72, bold: true }]
       }));
     }
@@ -1613,8 +1629,8 @@
     body.appendChild(createTitulParagraph(doc, {
       jc: 'left',
       runs: [
-        { text: 'Вид правничої послуги: ', sz: 24, bold: true },
-        { text: serviceType, sz: 24 }
+        { text: 'Вид правничої послуги:', sz: 24, bold: true },
+        { text: ' ' + serviceType, sz: 24 }
       ]
     }));
 
@@ -1622,8 +1638,8 @@
       jc: 'both',
       before: 200,
       runs: [
-        { text: 'Суть спору: ', sz: 24, bold: true },
-        { text: disputeSubject, sz: 24 }
+        { text: 'Суть спору:', sz: 24, bold: true },
+        { text: ' ' + disputeSubject, sz: 24 }
       ]
     }));
 
@@ -1632,56 +1648,66 @@
         jc: 'left',
         before: 300,
         runs: [
-          { text: 'Орган, в якому перебуває провадження: ', sz: 24, bold: true },
-          { text: courtName, sz: 24 }
+          { text: 'Орган, в якому перебуває провадження:', sz: 24, bold: true },
+          { text: ' ' + courtName, sz: 24 }
         ]
       }));
       body.appendChild(createTitulParagraph(doc, { sz: 24 }));
       body.appendChild(createTitulParagraph(doc, {
         jc: 'left',
         runs: [
-          { text: '№ справи: ', sz: 24, bold: true },
-          { text: caseNumber + '\u00A0\u00A0\u00A0\u00A0', sz: 24 },
-          { text: '№ провадження: ', sz: 24, bold: true },
-          { text: proceedingNumber, sz: 24 }
+          { text: '№ справи:', sz: 24, bold: true },
+          { text: ' ' + caseNumber + '\u00A0\u00A0\u00A0\u00A0', sz: 24 },
+          { text: '№ провадження:', sz: 24, bold: true },
+          { text: ' ' + proceedingNumber, sz: 24 }
         ]
       }));
     }
 
-    // Блок строків праворуч (50% ширини текстової області ~ 4961 twips)
+    // Блок строків ліворуч (відступ 50 twips, інтервал перед 1200 twips, розмір 10pt / sz=20)
     body.appendChild(createTitulParagraph(doc, {
       jc: 'left',
       before: 1200,
-      indLeft: 4961,
+      indLeft: 50,
+      sz: 20,
       runs: [{ text: 'Почато: ' + startDate + ' р.', sz: 20 }]
     }));
     body.appendChild(createTitulParagraph(doc, {
       jc: 'left',
-      indLeft: 4961,
+      before: 0,
+      indLeft: 50,
+      sz: 20,
       runs: [{ text: 'Закінчено: ' + endDate + ' р.', sz: 20 }]
     }));
     body.appendChild(createTitulParagraph(doc, {
       jc: 'left',
       before: 300,
-      indLeft: 4961,
+      indLeft: 50,
+      sz: 20,
       runs: [{ text: 'Термін зберігання – 3 р.1, ст. 89', sz: 20 }]
     }));
 
-    // Поля сторінки А4: верх/низ 1.5см (851), право 1см (567), ліво 2.5см (1417)
+    // Поля сторінки А4 (11907 × 16840 twips): верх/низ 1.5см (851), право 1см (567), ліво 2.5см (1418)
     var sectPr = createWEl(doc, 'sectPr');
     var pgSz = createWEl(doc, 'pgSz');
-    pgSz.setAttributeNS(W_NS, 'w:w', '11906');
-    pgSz.setAttributeNS(W_NS, 'w:h', '16838');
+    pgSz.setAttributeNS(W_NS, 'w:w', '11907');
+    pgSz.setAttributeNS(W_NS, 'w:h', '16840');
     var pgMar = createWEl(doc, 'pgMar');
     pgMar.setAttributeNS(W_NS, 'w:top', '851');
     pgMar.setAttributeNS(W_NS, 'w:right', '567');
     pgMar.setAttributeNS(W_NS, 'w:bottom', '851');
-    pgMar.setAttributeNS(W_NS, 'w:left', '1417');
+    pgMar.setAttributeNS(W_NS, 'w:left', '1418');
     pgMar.setAttributeNS(W_NS, 'w:header', '708');
     pgMar.setAttributeNS(W_NS, 'w:footer', '708');
     pgMar.setAttributeNS(W_NS, 'w:gutter', '0');
+    var cols = createWEl(doc, 'cols');
+    cols.setAttributeNS(W_NS, 'w:space', '708');
+    var docGrid = createWEl(doc, 'docGrid');
+    docGrid.setAttributeNS(W_NS, 'w:linePitch', '360');
     sectPr.appendChild(pgSz);
     sectPr.appendChild(pgMar);
+    sectPr.appendChild(cols);
+    sectPr.appendChild(docGrid);
     body.appendChild(sectPr);
 
     return serializeDocXml(doc);
@@ -1698,6 +1724,7 @@
       { name: '_rels/.rels', prepared: staticMap['_rels/.rels'] },
       { name: 'word/_rels/document.xml.rels', prepared: staticMap['word/_rels/document.xml.rels'] },
       { name: 'word/styles.xml', prepared: staticMap['word/styles.xml'] },
+      { name: 'word/settings.xml', prepared: staticMap['word/settings.xml'] },
       { name: 'word/document.xml', data: docXml }
     ];
     var blob = await global.ZipWriter.createZipBlob(

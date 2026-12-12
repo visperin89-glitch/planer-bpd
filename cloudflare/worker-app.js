@@ -6,6 +6,22 @@
 const MAX_API_BODY = 524288; // 512 KB
 const BLOCKING_STATUSES = new Set(['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом', 'Правопросвітництво']);
 
+function formatUaPhone(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const d = s.replace(/\D/g, '');
+  if (!d || d === '38' || d === '380') return '';
+  let ten = '';
+  if (d.length === 15 && d.startsWith('380380')) ten = d.slice(5);
+  else if (d.length === 13 && d.startsWith('3800')) ten = d.slice(3);
+  else if (d.length === 12 && d.startsWith('380')) ten = d.slice(2);
+  else if (d.length === 11 && d.startsWith('80')) ten = d.slice(1);
+  else if (d.length === 10 && d.startsWith('0')) ten = d;
+  else if (d.length === 9 && !d.startsWith('0')) ten = '0' + d;
+  else return s;
+  return `+38 (${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6, 8)}-${ten.slice(8, 10)}`;
+}
+
 function applySecurityHeaders(headers) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -317,7 +333,7 @@ function mapAppointmentRow(r) {
     visit_time: r.visit_time,
     duration_min: Number(r.duration_min) || 30,
     client_name: r.client_name,
-    client_phone: r.client_phone || '',
+    client_phone: formatUaPhone(r.client_phone || ''),
     internal_note: r.internal_note || '',
     is_repeat: Boolean(r.is_repeat),
     status: r.status || 'Записаний',
@@ -467,7 +483,7 @@ async function readAllData(env) {
     Availability: avRes.results || [],
     RecurringTemplates: [],
     AuditLog: logRes.results || [],
-    Clients: clRes.results || [],
+    Clients: (clRes.results || []).map((r) => ({ ...r, phone: formatUaPhone(r.phone || '') })),
     ClientCases: ccRes.results || [],
     DirectoryOrgs: directoryOrgs
   };
@@ -1250,6 +1266,7 @@ async function handleApiPost(request, env, ctx) {
       if (!check.ok) return jsonResponse({ ok: false, error: check.error }, 400);
       const timeChanged = !existing || existing.visit_date !== record.visit_date || existing.visit_time !== record.visit_time;
       const reminded = timeChanged ? 0 : (existing.reminded_30m || 0);
+      record.client_phone = formatUaPhone(record.client_phone || '');
       await env.DB.prepare(
         `INSERT INTO appointments (id, ticket_number, bureau_id, staff_id, visit_date, visit_time, duration_min, client_name, client_phone, internal_note, is_repeat, status, created_by, reminded_30m)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1330,6 +1347,7 @@ async function handleApiPost(request, env, ctx) {
       if (!record.created_at) record.created_at = now.iso;
       record.updated_at = now.iso;
       if (!record.created_by) record.created_by = me.id;
+      record.phone = formatUaPhone(record.phone || '');
       await env.DB.prepare(
         `INSERT INTO clients (id, full_name, phone, email, address, passport_info, rnokpp, birth_date, category, bureau_id, staff_id, notes, created_by, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

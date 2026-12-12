@@ -141,22 +141,54 @@ document.addEventListener('DOMContentLoaded', function () {
     applicantNameInput?.addEventListener('input', syncSignerName);
     syncSignerName();
 
-    // 7. Маска введення номера телефону
+    // 7. Маска введення номера телефону (+38 (0XX) XXX-XX-XX)
+    function formatBvpdUaPhone(val) {
+        const s = String(val || '').trim();
+        if (!s) return '';
+        let d = s.replace(/\D/g, '');
+        if (!d || d === '38' || d === '380') return '';
+        let ten = '';
+        if (d.length === 15 && d.indexOf('380380') === 0) ten = d.slice(5);
+        else if (d.length === 13 && d.indexOf('3800') === 0) ten = d.slice(3);
+        else if (d.length === 12 && d.indexOf('380') === 0) ten = d.slice(2);
+        else if (d.length === 11 && d.indexOf('80') === 0) ten = d.slice(1);
+        else if (d.length === 10 && d.charAt(0) === '0') ten = d;
+        else if (d.length === 9 && d.charAt(0) !== '0') ten = '0' + d;
+        else return s;
+        return '+38 (' + ten.slice(0, 3) + ') ' + ten.slice(3, 6) + '-' + ten.slice(6, 8) + '-' + ten.slice(8, 10);
+    }
+
     const phoneInput = document.getElementById('applicantPhone');
     if (phoneInput) {
         phoneInput.addEventListener('input', function (e) {
-            let val = e.target.value;
-            if (val === '+' || val === '') return;
-            let digits = val.replace(/\D/g, '');
-            if (digits.startsWith('38')) digits = digits.slice(2);
-            if (digits.length === 0) { e.target.value = ''; return; }
+            const val = e.target.value;
+            if (!val || /^\+3?8?\s?\(?$/.test(val)) return;
+            const digits = val.replace(/\D/g, '');
+            if (val.indexOf('+38 (') !== 0 && (digits === '3' || digits === '38' || digits === '8' || digits === '80')) {
+                return;
+            }
+            let sub = '';
+            if (digits.indexOf('380380') === 0) sub = digits.slice(5);
+            else if (digits.indexOf('3800') === 0) sub = digits.slice(3);
+            else if (digits.indexOf('380') === 0) sub = digits.slice(2);
+            else if (digits.indexOf('38') === 0) {
+                const after38 = digits.slice(2);
+                sub = after38.charAt(0) === '0' ? after38 : ('0' + after38);
+            } else if (digits.indexOf('80') === 0) sub = digits.slice(1);
+            else if (digits.charAt(0) === '0') sub = digits;
+            else sub = '0' + digits;
+            sub = sub.slice(0, 10);
+            if (!sub) { e.target.value = ''; return; }
 
-            let res = '+38 (';
-            if (digits.length > 0) res += digits.substring(0, 3);
-            if (digits.length >= 4) res += ') ' + digits.substring(3, 6);
-            if (digits.length >= 7) res += '-' + digits.substring(6, 8);
-            if (digits.length >= 9) res += '-' + digits.substring(8, 10);
+            let res = '+38 (' + sub.substring(0, 3);
+            if (sub.length >= 4) res += ') ' + sub.substring(3, 6);
+            if (sub.length >= 7) res += '-' + sub.substring(6, 8);
+            if (sub.length >= 9) res += '-' + sub.substring(8, 10);
             e.target.value = res;
+        });
+        phoneInput.addEventListener('blur', function (e) {
+            const formatted = formatBvpdUaPhone(e.target.value);
+            if (e.target.value !== formatted) e.target.value = formatted;
         });
     }
 

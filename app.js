@@ -224,7 +224,7 @@
       visit_time: '14:00',
       duration_min: 30,
       client_name: '',
-      client_phone: '+380',
+      client_phone: '',
       shelter_address: '',
       is_repeat: false
     }
@@ -529,14 +529,17 @@
     });
 
     appointments = appointments.map(function (a) {
-      return Object.assign({}, a, { internal_note: a.internal_note ? String(a.internal_note) : '' });
+      return Object.assign({}, a, {
+        client_phone: formatUaPhone(a.client_phone),
+        internal_note: a.internal_note ? String(a.internal_note) : ''
+      });
     });
 
     var clientsList = (Array.isArray(data.Clients) ? data.Clients : []).map(function (c) {
       return {
         id: String(c.id || ''),
         full_name: String(c.full_name || ''),
-        phone: String(c.phone || ''),
+        phone: formatUaPhone(c.phone),
         email: String(c.email || ''),
         address: String(c.address || ''),
         passport_info: String(c.passport_info || ''),
@@ -1463,6 +1466,56 @@
 
   function normalizePhoneDigits(str) {
     return String(str || '').replace(/\D/g, '');
+  }
+
+  function formatUaPhone(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return '';
+    var d = s.replace(/\D/g, '');
+    if (!d || d === '38' || d === '380') return '';
+    var ten = '';
+    if (d.length === 15 && d.indexOf('380380') === 0) ten = d.slice(5);
+    else if (d.length === 13 && d.indexOf('3800') === 0) ten = d.slice(3);
+    else if (d.length === 12 && d.indexOf('380') === 0) ten = d.slice(2);
+    else if (d.length === 11 && d.indexOf('80') === 0) ten = d.slice(1);
+    else if (d.length === 10 && d.charAt(0) === '0') ten = d;
+    else if (d.length === 9 && d.charAt(0) !== '0') ten = '0' + d;
+    else return s;
+    return '+38 (' + ten.slice(0, 3) + ') ' + ten.slice(3, 6) + '-' + ten.slice(6, 8) + '-' + ten.slice(8, 10);
+  }
+
+  function attachUaPhoneMask(inputEl) {
+    if (!inputEl) return;
+    inputEl.addEventListener('input', function () {
+      var val = inputEl.value;
+      if (!val || /^\+3?8?\s?\(?$/.test(val)) return;
+      var d = val.replace(/\D/g, '');
+      if (val.indexOf('+38 (') !== 0 && (d === '3' || d === '38' || d === '8' || d === '80')) return;
+      var sub = '';
+      if (d.indexOf('380380') === 0) sub = d.slice(5);
+      else if (d.indexOf('3800') === 0) sub = d.slice(3);
+      else if (d.indexOf('380') === 0) sub = d.slice(2);
+      else if (d.indexOf('38') === 0) {
+        var after38 = d.slice(2);
+        sub = after38.charAt(0) === '0' ? after38 : ('0' + after38);
+      } else if (d.indexOf('80') === 0) sub = d.slice(1);
+      else if (d.charAt(0) === '0') sub = d;
+      else sub = '0' + d;
+      sub = sub.slice(0, 10);
+      if (!sub) {
+        inputEl.value = '';
+        return;
+      }
+      var res = '+38 (' + sub.slice(0, 3);
+      if (sub.length >= 4) res += ') ' + sub.slice(3, 6);
+      if (sub.length >= 7) res += '-' + sub.slice(6, 8);
+      if (sub.length >= 9) res += '-' + sub.slice(8, 10);
+      if (inputEl.value !== res) inputEl.value = res;
+    });
+    inputEl.addEventListener('blur', function () {
+      var formatted = formatUaPhone(inputEl.value);
+      if (inputEl.value !== formatted) inputEl.value = formatted;
+    });
   }
 
   function uaOrIsoToIso(str) {
@@ -3418,7 +3471,7 @@
             bureau_id: (activeClient.bureau_id && activeClient.bureau_id !== 'DEPT') ? activeClient.bureau_id : ((state.currentUser && state.currentUser.bureau_id !== 'DEPT') ? state.currentUser.bureau_id : 'B4'),
             staff_id: activeClient.staff_id || '',
             client_name: activeClient.full_name || '',
-            client_phone: activeClient.phone || '+380',
+            client_phone: formatUaPhone(activeClient.phone),
             fromClientId: activeClient.id
           });
         });
@@ -3470,7 +3523,7 @@
           }
           if (!q) return true;
           var hay = [
-            c.full_name, c.phone, c.email, c.address, c.passport_info, c.rnokpp, c.category, c.notes
+            c.full_name, c.phone, normalizePhoneDigits(c.phone), c.email, c.address, c.passport_info, c.rnokpp, c.category, c.notes
           ].concat(clientCases.map(function (cc) {
             var extraText = parseCaseExtraOrders(cc).map(function (d) {
               return [getExtraDocTypeLabel(d.type, cc.assigned_type), d.num, d.date, d.lawyer_name].join(' ');
@@ -3594,6 +3647,7 @@
         var hay = [
           cl ? cl.full_name : '',
           cl ? cl.phone : '',
+          cl ? normalizePhoneDigits(cl.phone) : '',
           cl ? cl.rnokpp : '',
           cc.service_type,
           cc.case_title,
@@ -3801,7 +3855,7 @@
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="m-cl-phone">Телефон</label>' +
-            '<input id="m-cl-phone" type="tel" value="' + esc(rec.phone) + '" placeholder="+380670000000" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
+            '<input id="m-cl-phone" type="tel" value="' + esc(formatUaPhone(rec.phone)) + '" placeholder="+38 (067) 000-00-00" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md">' +
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="m-cl-email">Електронна пошта</label>' +
@@ -3879,6 +3933,7 @@
     var catClearBtn = document.getElementById('m-cl-category-clear');
     var errEl = document.getElementById('client-form-err');
     var dupAlertEl = document.getElementById('m-cl-dup-alert');
+    attachUaPhoneMask(document.getElementById('m-cl-phone'));
     attachUaDateMask(birthIn);
 
     function refreshDuplicateMatches() {
@@ -3953,7 +4008,7 @@
       var saved = {
         id: isEdit ? rec.id : genId('CLN'),
         full_name: fullName,
-        phone: document.getElementById('m-cl-phone').value.trim(),
+        phone: formatUaPhone(document.getElementById('m-cl-phone').value),
         email: document.getElementById('m-cl-email').value.trim(),
         address: document.getElementById('m-cl-address').value.trim(),
         passport_info: document.getElementById('m-cl-passport').value.trim(),
@@ -5302,7 +5357,7 @@
     }
     openClientModal({
       full_name: appt.client_name || '',
-      phone: appt.client_phone || '+380',
+      phone: formatUaPhone(appt.client_phone),
       bureau_id: appt.bureau_id || (state.currentUser && state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4'),
       staff_id: appt.staff_id || (state.currentUser ? state.currentUser.id : '')
     }, function (createdClient) {
@@ -5672,7 +5727,7 @@
         }
         var matches = [];
         (state.db.Clients || []).forEach(function (c) {
-          var hay = (String(c.full_name || '') + ' ' + String(c.phone || '') + ' ' + String(c.rnokpp || '')).toLowerCase();
+          var hay = (String(c.full_name || '') + ' ' + String(c.phone || '') + ' ' + normalizePhoneDigits(c.phone) + ' ' + String(c.rnokpp || '')).toLowerCase();
           if (hay.indexOf(q) !== -1) {
             matches.push({ clientId: c.id, title: c.full_name, sub: c.phone || getBureauShortName(c.bureau_id) });
           }
@@ -7353,7 +7408,7 @@
       status: 'Записаний'
     }, preset || {});
     var noPhoneInitial = isEdit ? (!String(rec.client_phone || '').trim()) : false;
-    var phoneInitialValue = noPhoneInitial ? '' : (String(rec.client_phone || '').trim() || '+380');
+    var phoneInitialValue = noPhoneInitial ? '' : formatUaPhone(rec.client_phone);
 
     function buildStaffOptions(bureauId, selectedStaffId) {
       var list = state.db.Staff.filter(function (s) {
@@ -7446,7 +7501,7 @@
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs">' +
             '<label class="font-label text-label-md" for="m-appt-phone">Телефон клієнта</label>' +
-            '<input id="m-appt-phone" type="tel" value="' + esc(phoneInitialValue) + '" placeholder="+380670000000"' + (noPhoneInitial ? ' disabled' : ' required') + ' class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md disabled:opacity-50">' +
+            '<input id="m-appt-phone" type="tel" value="' + esc(phoneInitialValue) + '" placeholder="+38 (067) 000-00-00"' + (noPhoneInitial ? ' disabled' : ' required') + ' class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-mono text-mono-md disabled:opacity-50">' +
             '<label class="inline-flex items-center gap-1.5 cursor-pointer font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">' +
               '<input id="m-appt-no-phone" type="checkbox"' + (noPhoneInitial ? ' checked' : '') + ' class="rounded border-light-outline text-light-primary">' +
               '<span>Номер телефону відсутній</span>' +
@@ -7523,6 +7578,7 @@
     var noPhoneCb = document.getElementById('m-appt-no-phone');
     var alertEl = document.getElementById('appt-validation-alert');
     var submitBtn = document.getElementById('m-appt-submit');
+    attachUaPhoneMask(phoneIn);
 
     function runLiveValidation() {
       var res = validateAppointmentSlot(rec.id, bSel.value, sSel.value, dIn.value, tSel.value, durSel.value);
@@ -7547,7 +7603,6 @@
       } else {
         phoneIn.disabled = false;
         phoneIn.required = true;
-        if (!phoneIn.value.trim()) phoneIn.value = '+380';
         phoneIn.focus();
       }
     });
@@ -7589,7 +7644,7 @@
         } else {
           openClientModal({
             full_name: rec.client_name || '',
-            phone: rec.client_phone || '+380',
+            phone: formatUaPhone(rec.client_phone),
             bureau_id: rec.bureau_id || '',
             staff_id: rec.staff_id || (state.currentUser ? state.currentUser.id : '')
           }, function (createdClient) {
@@ -7607,7 +7662,7 @@
         var q = String(term || '').trim().toLowerCase();
         var matches = clientsListForPicker.filter(function (c) {
           if (!q) return true;
-          return (String(c.full_name || '') + ' ' + String(c.phone || '') + ' ' + String(c.rnokpp || '')).toLowerCase().indexOf(q) !== -1;
+          return (String(c.full_name || '') + ' ' + String(c.phone || '') + ' ' + normalizePhoneDigits(c.phone) + ' ' + String(c.rnokpp || '')).toLowerCase().indexOf(q) !== -1;
         }).slice(0, 8);
         if (!matches.length) {
           pickerList.innerHTML = '<div class="px-gutter-sm py-2 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Збігів не знайдено</div>';
@@ -7635,7 +7690,7 @@
           noPhoneCb.checked = false;
           phoneIn.disabled = false;
           phoneIn.required = true;
-          phoneIn.value = chosen.phone;
+          phoneIn.value = formatUaPhone(chosen.phone);
         }
         if (chosen.bureau_id && bSel.querySelector('option[value="' + chosen.bureau_id + '"]')) {
           bSel.value = chosen.bureau_id;
@@ -7668,10 +7723,11 @@
 
       var phoneVal = '';
       if (!noPhoneCb.checked) {
-        phoneVal = phoneIn.value.trim();
+        phoneVal = formatUaPhone(phoneIn.value);
+        phoneIn.value = phoneVal;
         var digitsOnly = phoneVal.replace(/\D/g, '');
         if (!phoneVal || digitsOnly.length < 9) {
-          alertEl.textContent = 'Введіть коректний номер телефону після +380 або поставте позначку «Номер телефону відсутній».';
+          alertEl.textContent = 'Введіть коректний номер телефону у форматі +38 (0XX) XXX-XX-XX або поставте позначку «Номер телефону відсутній».';
           alertEl.classList.remove('hidden');
           phoneIn.focus();
           return;
@@ -7842,7 +7898,7 @@
             '</div>' +
             '<div class="flex flex-col gap-gutter-xs">' +
               '<label for="t-phone" class="font-label text-label-md">Телефон (для обліку)</label>' +
-              '<input id="t-phone" type="tel" value="' + esc(d.client_phone) + '" placeholder="+380670000000"' + (d.appointment_id && !d.client_phone ? ' disabled' : '') + ' class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-mono text-mono-md px-gutter-sm py-gutter-xs disabled:opacity-50">' +
+              '<input id="t-phone" type="tel" value="' + esc(formatUaPhone(d.client_phone)) + '" placeholder="+38 (067) 000-00-00"' + (d.appointment_id && !d.client_phone ? ' disabled' : '') + ' class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-mono text-mono-md px-gutter-sm py-gutter-xs disabled:opacity-50">' +
               '<label class="inline-flex items-center gap-1.5 cursor-pointer font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
                 '<input id="t-no-phone" type="checkbox"' + (d.appointment_id && !d.client_phone ? ' checked' : '') + ' class="rounded border-light-outline text-light-primary">' +
                 '<span>Номер телефону відсутній</span>' +
@@ -7940,8 +7996,12 @@
 
     var tPhoneEl = document.getElementById('t-phone');
     var tNoPhoneEl = document.getElementById('t-no-phone');
+    attachUaPhoneMask(tPhoneEl);
     tPhoneEl.addEventListener('input', function (e) {
       state.ticketDraft.client_phone = e.target.value;
+    });
+    tPhoneEl.addEventListener('blur', function () {
+      state.ticketDraft.client_phone = formatUaPhone(tPhoneEl.value);
     });
     tNoPhoneEl.addEventListener('change', function () {
       if (tNoPhoneEl.checked) {
@@ -7950,8 +8010,8 @@
         state.ticketDraft.client_phone = '';
       } else {
         tPhoneEl.disabled = false;
-        if (!tPhoneEl.value.trim()) tPhoneEl.value = '+380';
         state.ticketDraft.client_phone = tPhoneEl.value;
+        tPhoneEl.focus();
       }
     });
 
@@ -10221,7 +10281,8 @@
         }
         if (!state.db.Clients) state.db.Clients = [];
         var nowBvpdIso = new Date().toISOString().slice(0, 19);
-        var dups = findDuplicateClients({ full_name: bName, phone: bp.phone || '', rnokpp: bp.rnokpp || '' }, '');
+        var bpPhone = formatUaPhone(bp.phone || '');
+        var dups = findDuplicateClients({ full_name: bName, phone: bpPhone, rnokpp: bp.rnokpp || '' }, '');
         var targetClientObj = null;
         var clientSyncPromise = Promise.resolve();
         var clientUpdated = false;
@@ -10233,7 +10294,7 @@
           clientDupReason = dups[0].reasons.join(', ');
           var mergedFields = {
             full_name: bName || targetCl.full_name || '',
-            phone: bp.phone || targetCl.phone || '',
+            phone: bpPhone || formatUaPhone(targetCl.phone) || '',
             email: bp.email || targetCl.email || '',
             address: bp.address || targetCl.address || '',
             passport_info: bp.passport_info || targetCl.passport_info || '',
@@ -10262,7 +10323,7 @@
           var newCl = {
             id: genId('CLN'),
             full_name: bName,
-            phone: String(bp.phone || ''),
+            phone: bpPhone,
             email: String(bp.email || ''),
             address: String(bp.address || ''),
             passport_info: String(bp.passport_info || ''),

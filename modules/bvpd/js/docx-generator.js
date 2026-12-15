@@ -205,7 +205,7 @@ function openPreview(type, isLawyer = false) {
     const previewDocContent = document.getElementById('previewDocContent');
     const previewModal = document.getElementById('previewModal');
 
-    if (type === 'zayava') {
+    if (type === 'zayava' || type === 'zayava_refusal') {
         const normApplicant = (d.applicantName || '').trim().toLowerCase().replace(/\s+/g, ' ');
         const normReceiver = (d.helpReceiverName || '').trim().toLowerCase().replace(/\s+/g, ' ');
         const isSelf = normApplicant && normReceiver && normApplicant === normReceiver;
@@ -262,13 +262,22 @@ function openPreview(type, isLawyer = false) {
                 </tr>
             </table>
         </div>`;
-    } else if (type === 'talon') {
+    } else if (type === 'talon' || type === 'talon_violation' || type === 'talon_refusal') {
+        const isViolation = type === 'talon_violation';
         let attHtml = d.attachments.map((a, i) => {
             if (!a.name) return '';
             return `<tr><td class="pr-center">${i + 1}</td><td>${escHtmlPreview(a.name)}</td><td class="pr-center">${regDateStr}</td></tr>`;
         }).join('');
         
         const centerNameInstrumental = escHtmlPreview(String(d.centerName || '').replace('ому міжрегіональному центру', 'им міжрегіональним центром'));
+        const violationHtml = isViolation
+            ? `
+            <div class="pr-flex" style="margin-top:24px;">
+                <span>Отримав:</span>
+                <span class="pr-sign-block">${escHtmlPreview(d.signerName)}<br><span class="pr-sign-hint">( власне ім’я, прізвище особи, яка звернулася за безоплатною вторинною правничою допомогою )</span></span>
+            </div>
+            <p class="pr-p" style="margin-top:28px;">Заяву про надання БВПД подано з порушенням вимог ст. 18 Закону України «Про безоплатну правничу допомогу»</p>`
+            : '';
         
         html = `
         <div class="pr-wrap">
@@ -288,6 +297,7 @@ function openPreview(type, isLawyer = false) {
                 <span>Дата видачі: ${shortDate}</span>
                 <span class="pr-sign-block">${escHtmlPreview(d.workerName)}<br><span class="pr-sign-hint">/власне ім’я, прізвище працівника центру/</span></span>
             </div>
+            ${violationHtml}
         </div>`;
     } else if (type === 'order') {
         const initialsDative = escHtmlPreview(formatInitialsSurnameDative(d.helpReceiverNameDative));
@@ -390,6 +400,9 @@ function openPreview(type, isLawyer = false) {
         const docLabels = {
             zayava: 'Заява',
             talon: 'Талон',
+            talon_violation: 'Талон з порушенням',
+            zayava_refusal: 'Заява (Відмова)',
+            talon_refusal: 'Талон (Відмова)',
             order: isLawyer ? 'Наказ на адвоката' : 'Наказ на працівника',
             letter: isLawyer ? 'Службова на адвоката' : 'Службова на працівника'
         };
@@ -536,7 +549,8 @@ async function generateDoc() {
 /**
  * 2. Генерація талону (DOCX)
  */
-async function generateTalon() {
+async function generateTalon(opts) {
+    const withViolation = Boolean(opts && opts.withViolation);
     const { Document, Packer, Paragraph, TextRun, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle, UnderlineType } = docx;
     const d = collectData(); 
     const regDateStr = getShortDate(d.regDate); 
@@ -578,13 +592,7 @@ async function generateTalon() {
         insideVertical: { style: BorderStyle.NONE }
     };
     
-    const doc = new Document({
-        creator: "Система БВПД",
-        title: "Талон",
-        sections: [
-            {
-                properties: { page: { margin: talonMargins } },
-                children: [
+    const firstPageChildren = [
                     new Paragraph({ children: [TR_B("ТАЛОН", { size: 28 })], alignment: AlignmentType.CENTER, spacing: NO_SPACE }),
                     new Paragraph({ children: [TR_B("про прийняття заяви про надання безоплатної вторинної правничої допомоги")], alignment: AlignmentType.CENTER, spacing: NO_SPACE }),
                     new Paragraph({ children: [TR(`до реєстраційного номеру звернення від ${regDateStr} № ${d.rkzkNum}`, { size: 20 })], alignment: AlignmentType.CENTER, spacing: NO_SPACE }), 
@@ -633,7 +641,28 @@ async function generateTalon() {
                             })
                         ]
                     })
-                ]
+    ];
+
+    if (withViolation) {
+        firstPageChildren.push(
+            new Paragraph({ text: "", spacing: { after: 240 } }),
+            new Paragraph({ text: "", spacing: { after: 120 } }),
+            new Paragraph({
+                children: [TR("Заяву про надання БВПД подано з порушенням вимог ст. 18 Закону України «Про безоплатну правничу допомогу»")],
+                alignment: AlignmentType.JUSTIFIED,
+                indent: { firstLine: INDENT },
+                spacing: SPACING
+            })
+        );
+    }
+
+    const doc = new Document({
+        creator: "Система БВПД",
+        title: withViolation ? "Талон з порушенням" : "Талон",
+        sections: [
+            {
+                properties: { page: { margin: talonMargins } },
+                children: firstPageChildren
             },
             {
                 properties: { page: { margin: talonMargins } },
@@ -684,7 +713,7 @@ async function generateTalon() {
     });
 
     const blob = await Packer.toBlob(doc);
-    saveAs(blob, buildFileName('Талон'));
+    saveAs(blob, buildFileName(withViolation ? 'Талон з порушенням' : 'Талон'));
     return blob;
 }
 

@@ -4,7 +4,14 @@
  */
 
 const MAX_API_BODY = 524288; // 512 KB
-const BLOCKING_STATUSES = new Set(['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом', 'Правопросвітництво']);
+const BLOCKING_STATUSES = new Set(['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом', 'Правопросвітництво', 'Навчання']);
+
+function normalizeAssignedTypeServer(val) {
+  if (val === 'Адвокат') return 'Адвокат';
+  if (val === 'Повернення') return 'Повернення';
+  if (val === 'Відмова') return 'Відмова';
+  return 'Працівник';
+}
 
 function formatUaPhone(raw) {
   const s = String(raw || '').trim();
@@ -142,7 +149,7 @@ function buildCaseSearchText(rec) {
       if (Array.isArray(parsed)) extras = parsed;
     } catch (ignore) {}
   }
-  const assignedType = rec?.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
+  const assignedType = normalizeAssignedTypeServer(rec?.assigned_type);
   const extraParts = extras.map((d) => (
     d && typeof d === 'object'
       ? [getExtraDocTypeLabelServer(d.type, assignedType), d.num || '', d.date || '', d.lawyer_name || ''].join(' ')
@@ -208,7 +215,7 @@ function mapClientCaseRow(r) {
     law_category: r.law_category || '',
     law_subcategory: r.law_subcategory || '',
     case_title: r.case_title || '',
-    assigned_type: r.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник',
+    assigned_type: normalizeAssignedTypeServer(r.assigned_type),
     bureau_id: r.bureau_id || '',
     staff_id: r.staff_id || '',
     lawyer_name: r.lawyer_name || '',
@@ -707,10 +714,10 @@ async function readClientsMeta(env, actor) {
   if (isAdm) {
     stmts.push(
       env.DB.prepare(
-        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND TRIM(cc.auth_order_num) = '' ORDER BY cc.updated_at DESC LIMIT 30"
+        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type NOT IN ('Повернення', 'Відмова') AND TRIM(cc.auth_order_num) = '' ORDER BY cc.updated_at DESC LIMIT 30"
       ),
       env.DB.prepare(
-        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type <> 'Адвокат' AND cc.auth_order_date <> '' ORDER BY cc.updated_at DESC LIMIT 50"
+        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type NOT IN ('Адвокат', 'Повернення', 'Відмова') AND cc.auth_order_date <> '' ORDER BY cc.updated_at DESC LIMIT 50"
       )
     );
   }
@@ -1790,7 +1797,7 @@ async function handleApiPost(request, env, ctx) {
       if (!record.created_at) record.created_at = now.iso;
       record.updated_at = now.iso;
       if (!record.created_by) record.created_by = me.id;
-      const assignedType = record.assigned_type === 'Адвокат' ? 'Адвокат' : 'Працівник';
+      const assignedType = normalizeAssignedTypeServer(record.assigned_type);
       record.assigned_type = assignedType;
       const extraOrdersJson = typeof record.extra_orders_json === 'string'
         ? record.extra_orders_json
@@ -2237,7 +2244,7 @@ async function handleCasesList(request, url, env) {
 
   if (assigned !== 'ALL') {
     whereClauses.push('cc.assigned_type = ?');
-    binds.push(assigned === 'Адвокат' ? 'Адвокат' : 'Працівник');
+    binds.push(normalizeAssignedTypeServer(assigned));
   }
 
   if (year !== 'ALL') {

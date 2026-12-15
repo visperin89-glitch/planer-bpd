@@ -1872,6 +1872,26 @@ select {
     background-color: var(--primary-tint);
 }
 
+.btn-generate.btn-warning-action {
+    background-color: var(--warning-bg);
+    border-color: var(--warning-border);
+    color: var(--warning);
+}
+
+.btn-generate.btn-warning-action:hover {
+    filter: brightness(0.96);
+}
+
+.btn-generate.btn-danger-action {
+    background-color: var(--error-bg);
+    border-color: var(--error-border);
+    color: var(--error);
+}
+
+.btn-generate.btn-danger-action:hover {
+    filter: brightness(0.96);
+}
+
 .drawer-footer {
     margin-top: 16px;
     padding-top: 12px;

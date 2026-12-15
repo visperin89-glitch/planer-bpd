@@ -1671,7 +1671,7 @@ document.addEventListener('DOMContentLoaded', function () {
             await actionFn();
             if (opts && (opts.autoSyncClient || opts.autoSyncCase)) {
                 const casePayload = opts.autoSyncCase
-                    ? collectCasePayloadForPlaner(opts.autoSyncCase.assigned_type)
+                    ? collectCasePayloadForPlaner(opts.autoSyncCase.assigned_type, opts.autoSyncCase.status)
                     : null;
                 sendClientToPlanerClients({ silent: true, casePayload });
             }
@@ -1688,6 +1688,9 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('btnPreviewOrderEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('order', false)));
     document.getElementById('btnPreviewLetterLawyer')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('letter', true)));
     document.getElementById('btnPreviewLetterEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('letter', false)));
+    document.getElementById('btnPreviewTalonViolation')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('talon_violation')));
+    document.getElementById('btnPreviewDocRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('zayava_refusal')));
+    document.getElementById('btnPreviewTalonRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('talon_refusal')));
 
     // Слухачі кнопок генерації DOCX
     document.getElementById('btnGenerateDoc')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true }));
@@ -1696,6 +1699,9 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('btnGenerateOrderEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateOrder(false), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Працівник' } }));
     document.getElementById('btnGenerateLetterLawyer')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateServiceLetter(true), { autoSyncClient: true }));
     document.getElementById('btnGenerateLetterEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateServiceLetter(false), { autoSyncClient: true }));
+    document.getElementById('btnGenerateTalonViolation')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateTalon({ withViolation: true }), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Повернення', status: 'Повернуто' } }));
+    document.getElementById('btnGenerateDocRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Відмова', status: 'Відмова' } }));
+    document.getElementById('btnGenerateTalonRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateTalon(), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Відмова', status: 'Відмова' } }));
 
     // Зум і завантаження з модального вікна попереднього перегляду
     let previewZoom = 100;
@@ -1721,6 +1727,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const st = window._lastPreviewState || { type: 'zayava', isLawyer: false };
         if (st.type === 'zayava') handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true });
         else if (st.type === 'talon') handleAction(() => window.DocxGenerator.generateTalon(), { autoSyncClient: true });
+        else if (st.type === 'talon_violation') handleAction(() => window.DocxGenerator.generateTalon({ withViolation: true }), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Повернення', status: 'Повернуто' } });
+        else if (st.type === 'zayava_refusal') handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Відмова', status: 'Відмова' } });
+        else if (st.type === 'talon_refusal') handleAction(() => window.DocxGenerator.generateTalon(), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Відмова', status: 'Відмова' } });
         else if (st.type === 'order') handleAction(() => window.DocxGenerator.generateOrder(!!st.isLawyer), { autoSyncClient: true, autoSyncCase: { assigned_type: st.isLawyer ? 'Адвокат' : 'Працівник' } });
         else if (st.type === 'letter') handleAction(() => window.DocxGenerator.generateServiceLetter(!!st.isLawyer), { autoSyncClient: true });
     });
@@ -2047,7 +2056,7 @@ document.addEventListener('DOMContentLoaded', function () {
         showToast('Дані клієнта «' + handoff.clientName + '» підставлено з ' + sourceLabel, true);
     }
 
-    function collectCasePayloadForPlaner(assignedType) {
+    function collectCasePayloadForPlaner(assignedType, statusOverride) {
         const gV = (id) => (document.getElementById(id)?.value || '').trim();
         const caseType = document.querySelector('input[name="caseType"]:checked')?.value || 'civil';
         const kiasNumber = gV('rkzkNum');
@@ -2095,13 +2104,23 @@ document.addEventListener('DOMContentLoaded', function () {
             ? window.formatLawSubcategoryForSave(gV('caseLawSubcategory'), gV('caseLawSubcategoryCustom'))
             : gV('caseLawSubcategory');
 
+        let normAssigned = 'Працівник';
+        if (assignedType === 'Адвокат') normAssigned = 'Адвокат';
+        else if (assignedType === 'Повернення') normAssigned = 'Повернення';
+        else if (assignedType === 'Відмова') normAssigned = 'Відмова';
+
+        const defaultStatus = normAssigned === 'Повернення'
+            ? 'Повернуто'
+            : (normAssigned === 'Відмова' ? 'Відмова' : 'Активна');
+
         return {
             kias_number: kiasNumber,
             service_type: serviceType,
             law_category: lawCategory,
             law_subcategory: lawSubcategory,
             case_title: caseTitle,
-            assigned_type: assignedType === 'Адвокат' ? 'Адвокат' : 'Працівник'
+            assigned_type: normAssigned,
+            status: statusOverride || defaultStatus
         };
     }
 

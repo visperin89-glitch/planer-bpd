@@ -21,3 +21,8 @@ id = "7edef38ef6ca47e890f83a0c13e60e0d"
 # - GAS_WEB_APP_URL
 # - PROXY_SECRET
 # - TELEGRAM_BOT_TOKEN
+#
+# Optional shared AI secrets (for department-wide AI access without personal keys):
+# - GEMINI_API_KEY
+# - ANTHROPIC_API_KEY
+# - OPENAI_API_KEY

@@ -3605,6 +3605,363 @@ async function handleKiasReview(request, env) {
   return jsonResponse({ ok: true, record: mapKiasRecordRow(updated) });
 }
 
+const AI_PROVIDERS = ['gemini', 'claude', 'openai'];
+const AI_DEFAULT_MODELS = {
+  gemini: 'gemini-4-hydrogen',
+  claude: 'claude-sonnet-5-5',
+  openai: 'gpt-6.2-sol'
+};
+
+function normalizeAiProvider(provider) {
+  const p = String(provider || 'gemini').trim().toLowerCase();
+  return AI_PROVIDERS.includes(p) ? p : '';
+}
+
+function validateAiModelId(model) {
+  const m = String(model || '').trim();
+  return /^[a-zA-Z0-9._:/-]{2,120}$/.test(m) ? m : '';
+}
+
+function resolveSharedAiKey(env, provider) {
+  if (provider === 'gemini') return String(env.GEMINI_API_KEY || '').trim();
+  if (provider === 'claude') return String(env.ANTHROPIC_API_KEY || '').trim();
+  if (provider === 'openai') return String(env.OPENAI_API_KEY || '').trim();
+  return '';
+}
+
+function resolveEffectiveAiKey(env, provider, keyMode, personalKey) {
+  const mode = String(keyMode || '').trim().toLowerCase();
+  const cleanPersonal = String(personalKey || '').trim();
+  const cleanShared = resolveSharedAiKey(env, provider);
+
+  if (mode === 'personal') {
+    return { apiKey: cleanPersonal, usedShared: false };
+  }
+  if (mode === 'shared') {
+    return { apiKey: cleanShared, usedShared: Boolean(cleanShared) };
+  }
+  if (cleanPersonal) {
+    return { apiKey: cleanPersonal, usedShared: false };
+  }
+  return { apiKey: cleanShared, usedShared: Boolean(cleanShared) };
+}
+
+function sanitizeAiErrorMessage(rawMessage, provider, apiKey) {
+  let msg = String(rawMessage || '').trim();
+  if (apiKey && msg) {
+    msg = msg.split(apiKey).join('[KEY]');
+  }
+  const lower = msg.toLowerCase();
+  if (lower.includes('api key not valid') || lower.includes('invalid x-api-key') || lower.includes('incorrect api key') || lower.includes('invalid_api_key') || lower.includes('authentication_error')) {
+    return `Недійсний API-ключ для ${provider === 'claude' ? 'Claude' : provider === 'openai' ? 'ChatGPT (OpenAI)' : 'Gemini'}. Перевірте ключ у «Налаштуваннях ШІ».`;
+  }
+  if (lower.includes('quota') || lower.includes('rate limit') || lower.includes('insufficient_quota') || lower.includes('credit balance')) {
+    return `Перевищено квоту або вичерпано баланс для обраного ключа (${provider}).`;
+  }
+  return msg || 'Помилка зовнішнього сервісу ШІ.';
+}
+
+async function handleAiStatus(request, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+  return jsonResponse({
+    ok: true,
+    sharedKeys: {
+      gemini: Boolean(resolveSharedAiKey(env, 'gemini')),
+      claude: Boolean(resolveSharedAiKey(env, 'claude')),
+      openai: Boolean(resolveSharedAiKey(env, 'openai'))
+    },
+    defaults: {
+      provider: 'gemini',
+      models: AI_DEFAULT_MODELS
+    }
+  });
+}
+
+async function fetchProviderModels(provider, apiKey) {
+  if (provider === 'gemini') {
+    const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      method: 'GET',
+      headers: { 'x-goog-api-key': apiKey }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(sanitizeAiErrorMessage(data?.error?.message || `HTTP ${resp.status}`, provider, apiKey));
+    }
+    const list = Array.isArray(data?.models) ? data.models : [];
+    return list
+      .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => {
+        const id = String(m?.name || '').replace(/^models\//, '').trim();
+        return { id, label: String(m?.displayName || id).trim() || id };
+      })
+      .filter((m) => m.id && !/(embedding|aqa|imagen|veo|tts|robotics|computer-use|-image\b|image-preview|nano-banana|deep-research)/i.test(m.id))
+      .sort((a, b) => {
+        const score = (id) => {
+          if (/^gemini-4/i.test(id)) return 400;
+          if (/^gemini-3\.8/i.test(id)) return 380;
+          if (/^gemini-3/i.test(id)) return 300;
+          if (/^gemini-2\.5/i.test(id)) return 250;
+          if (/^gemini-2/i.test(id)) return 200;
+          return 100;
+        };
+        const diff = score(b.id) - score(a.id);
+        return diff !== 0 ? diff : b.id.localeCompare(a.id);
+      });
+  }
+
+  if (provider === 'claude') {
+    const resp = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+      method: 'GET',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01'
+      }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(sanitizeAiErrorMessage(data?.error?.message || `HTTP ${resp.status}`, provider, apiKey));
+    }
+    const list = Array.isArray(data?.data) ? data.data : [];
+    return list
+      .map((m) => ({
+        id: String(m?.id || '').trim(),
+        label: String(m?.display_name || m?.id || '').trim()
+      }))
+      .filter((m) => m.id);
+  }
+
+  const resp = await fetch('https://api.openai.com/v1/models', {
+    method: 'GET',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`
+    }
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(sanitizeAiErrorMessage(data?.error?.message || `HTTP ${resp.status}`, provider, apiKey));
+  }
+  const list = Array.isArray(data?.data) ? data.data : [];
+  return list
+    .filter((m) => {
+      const id = String(m?.id || '');
+      return /^(gpt-|o1|o3|o4|chatgpt-)/i.test(id) &&
+        !/(embedding|whisper|tts|dall-e|moderation|audio|realtime|transcribe|image|sora|search|instruct|babbage|davinci)/i.test(id);
+    })
+    .sort((a, b) => Number(b?.created || 0) - Number(a?.created || 0) || String(b?.id || '').localeCompare(String(a?.id || '')))
+    .map((m) => {
+      const id = String(m.id).trim();
+      return { id, label: id };
+    });
+}
+
+async function handleAiModels(request, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+  const provider = normalizeAiProvider(body?.provider);
+  if (!provider) {
+    return jsonResponse({ ok: false, error: 'Невідомий провайдер ШІ.' }, 400);
+  }
+
+  const { apiKey, usedShared } = resolveEffectiveAiKey(env, provider, body?.keyMode, body?.apiKey);
+  if (!apiKey) {
+    return jsonResponse({
+      ok: false,
+      code: 'NO_API_KEY',
+      error: `Не вказано API-ключ для ${provider === 'claude' ? 'Claude' : provider === 'openai' ? 'ChatGPT (OpenAI)' : 'Gemini'}.`
+    }, 400);
+  }
+
+  try {
+    const models = await fetchProviderModels(provider, apiKey);
+    return jsonResponse({
+      ok: true,
+      provider,
+      keySource: usedShared ? 'shared' : 'personal',
+      models
+    });
+  } catch (err) {
+    return jsonResponse({
+      ok: false,
+      error: sanitizeAiErrorMessage(err?.message || String(err), provider, apiKey)
+    }, 502);
+  }
+}
+
+async function callUpstreamAi({ provider, model, apiKey, prompt, systemInstruction }) {
+  if (provider === 'gemini') {
+    const cleanModel = model.replace(/^models\//, '');
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
+    const payload = {
+      contents: [{ parts: [{ text: prompt }] }]
+    };
+    if (systemInstruction) {
+      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+    }
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const err = new Error(sanitizeAiErrorMessage(data?.error?.message || `Помилка Gemini: ${resp.status}`, provider, apiKey));
+      err.status = resp.status;
+      throw err;
+    }
+    const parts = data?.candidates?.[0]?.content?.parts;
+    return Array.isArray(parts) ? parts.map((p) => p?.text || '').join('') : '';
+  }
+
+  if (provider === 'claude') {
+    const payload = {
+      model,
+      max_tokens: 4096,
+      messages: [{ role: 'user', content: prompt }]
+    };
+    if (systemInstruction) {
+      payload.system = systemInstruction;
+    }
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const err = new Error(sanitizeAiErrorMessage(data?.error?.message || `Помилка Claude: ${resp.status}`, provider, apiKey));
+      err.status = resp.status;
+      throw err;
+    }
+    const content = Array.isArray(data?.content) ? data.content : [];
+    return content
+      .filter((blk) => blk?.type === 'text' && blk?.text)
+      .map((blk) => blk.text)
+      .join('\n');
+  }
+
+  const sendOpenAi = async (sysRole, useLegacyMaxTokens) => {
+    const messages = [];
+    if (systemInstruction) messages.push({ role: sysRole, content: systemInstruction });
+    messages.push({ role: 'user', content: prompt });
+    const body = { model, messages };
+    if (useLegacyMaxTokens) body.max_tokens = 4096;
+    else body.max_completion_tokens = 4096;
+
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify(body)
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { resp, data };
+  };
+
+  let sysRole = 'system';
+  let useLegacyMax = false;
+  let attempt = await sendOpenAi(sysRole, useLegacyMax);
+  if (!attempt.resp.ok && attempt.resp.status === 400) {
+    const msg = String(attempt.data?.error?.message || '').toLowerCase();
+    let changed = false;
+    if (msg.includes('max_completion_tokens')) {
+      useLegacyMax = true;
+      changed = true;
+    }
+    if (msg.includes('role') && msg.includes('system')) {
+      sysRole = 'developer';
+      changed = true;
+    }
+    if (changed) {
+      attempt = await sendOpenAi(sysRole, useLegacyMax);
+    }
+  }
+
+  if (!attempt.resp.ok) {
+    const err = new Error(sanitizeAiErrorMessage(attempt.data?.error?.message || `Помилка OpenAI: ${attempt.resp.status}`, provider, apiKey));
+    err.status = attempt.resp.status;
+    throw err;
+  }
+  const msgContent = attempt.data?.choices?.[0]?.message?.content;
+  if (Array.isArray(msgContent)) {
+    return msgContent.map((p) => p?.text || '').join('');
+  }
+  return String(msgContent || '');
+}
+
+async function handleAiGenerate(request, env) {
+  const actor = await resolveAccessActor(request, env);
+  if (!actor || !actor.staff) {
+    return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { body = {}; }
+
+  const provider = normalizeAiProvider(body?.provider);
+  if (!provider) {
+    return jsonResponse({ ok: false, error: 'Невідомий провайдер ШІ.' }, 400);
+  }
+
+  const rawModel = String(body?.model || '').trim() || AI_DEFAULT_MODELS[provider];
+  const model = validateAiModelId(rawModel);
+  if (!model) {
+    return jsonResponse({ ok: false, error: 'Некоректний ідентифікатор моделі ШІ.' }, 400);
+  }
+
+  const prompt = String(body?.prompt || '').trim();
+  const systemInstruction = String(body?.systemInstruction || '').trim();
+  if (!prompt) {
+    return jsonResponse({ ok: false, error: 'Порожній текст запиту.' }, 400);
+  }
+  if (prompt.length + systemInstruction.length > 40000) {
+    return jsonResponse({ ok: false, error: 'Текст запиту занадто великий (максимум 40 000 символів).' }, 400);
+  }
+
+  const { apiKey, usedShared } = resolveEffectiveAiKey(env, provider, body?.keyMode, body?.apiKey);
+  if (!apiKey) {
+    return jsonResponse({
+      ok: false,
+      code: 'NO_API_KEY',
+      error: `Не вказано API-ключ для ${provider === 'claude' ? 'Claude' : provider === 'openai' ? 'ChatGPT (OpenAI)' : 'Gemini'}.`
+    }, 400);
+  }
+
+  try {
+    const text = await callUpstreamAi({ provider, model, apiKey, prompt, systemInstruction });
+    return jsonResponse({
+      ok: true,
+      text,
+      provider,
+      model,
+      keySource: usedShared ? 'shared' : 'personal'
+    });
+  } catch (err) {
+    const status = Number(err?.status) || 502;
+    const httpStatus = (status >= 400 && status < 500) ? status : 502;
+    return jsonResponse({
+      ok: false,
+      error: sanitizeAiErrorMessage(err?.message || String(err), provider, apiKey)
+    }, httpStatus);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -3759,6 +4116,33 @@ export default {
           return await handleNakaz10Cases(request, url, env);
         }
         return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/ai/status') {
+      try {
+        if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleAiStatus(request, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/ai/models') {
+      try {
+        if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleAiModels(request, env);
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/ai/generate') {
+      try {
+        if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+        return await handleAiGenerate(request, env);
       } catch (err) {
         return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
       }

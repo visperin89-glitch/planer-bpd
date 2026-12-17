@@ -160,6 +160,148 @@
     return res;
   }
 
+  // ==================== ВЕРСІОНУВАННЯ, АВТООНОВЛЕННЯ ТА HASH-МАРШРУТИЗАЦІЯ ====================
+  var CURRENT_APP_VERSION = (function () {
+    var m = document.querySelector('meta[name="app-version"]');
+    return m ? String(m.getAttribute('content') || '').trim() : '';
+  })();
+  var VALID_VIEWS = [
+    'home', 'dashboard', 'appointments', 'clients', 'tasks', 'directives',
+    'ticket', 'analytics', 'kias', 'admin', 'calculators', 'directory',
+    'portal', 'analytics2026', 'bvpd', 'nakaz10'
+  ];
+  var ROUTE_STORAGE_KEY = 'bpd_last_route_v1';
+  var UPDATE_RELOAD_GUARD_KEY = 'bpd_reloaded_to_version_v1';
+
+  var appUpdateState = {
+    available: false,
+    remoteVersion: '',
+    dismissed: false,
+    checking: false,
+    lastCheckAt: 0,
+    lastActivityAt: Date.now(),
+    hiddenSince: 0
+  };
+
+  function parseHashRoute(rawHash) {
+    var cleaned = String(rawHash || '').trim().replace(/^#/, '').replace(/^\/+/, '').replace(/\/+$/, '');
+    if (!cleaned) return null;
+    var parts = cleaned.split('/');
+    var view = parts[0];
+    if (VALID_VIEWS.indexOf(view) === -1) return null;
+    var sub = '';
+    if (view === 'clients' && parts[1] === 'cases') sub = 'cases';
+    return { view: view, sub: sub };
+  }
+
+  function resolveInitialRoute() {
+    var fromHash = parseHashRoute(global.location ? global.location.hash : '');
+    if (fromHash) return fromHash;
+    try {
+      var saved = sessionStorage.getItem(ROUTE_STORAGE_KEY) || '';
+      var fromSession = parseHashRoute(saved);
+      if (fromSession) return fromSession;
+    } catch (e) {}
+    return { view: 'home', sub: '' };
+  }
+
+  function formatRouteHash(viewName, subTab) {
+    if (viewName === 'clients' && subTab === 'cases') return '#clients/cases';
+    return '#' + (VALID_VIEWS.indexOf(viewName) !== -1 ? viewName : 'home');
+  }
+
+  function syncUrlHash(viewName, subTab, useReplace) {
+    var targetHash = formatRouteHash(viewName, subTab);
+    try { sessionStorage.setItem(ROUTE_STORAGE_KEY, targetHash); } catch (e) {}
+    if (!global.location || global.location.hash === targetHash) return;
+    try {
+      if (global.history && typeof global.history.replaceState === 'function' && typeof global.history.pushState === 'function') {
+        if (useReplace) global.history.replaceState(null, '', targetHash);
+        else global.history.pushState(null, '', targetHash);
+        return;
+      }
+    } catch (e) {}
+    try { global.location.hash = targetHash; } catch (e2) {}
+  }
+
+  function isSafeToAutoReload() {
+    if (state && (state.activeView === 'bvpd' || state.activeView === 'nakaz10')) return false;
+    var modalRoot = document.getElementById('modal-root');
+    if (modalRoot && !modalRoot.classList.contains('hidden')) return false;
+    var authModalRoot = document.getElementById('auth-order-modal-root');
+    if (authModalRoot && !authModalRoot.classList.contains('hidden')) return false;
+    var drawerRoot = document.getElementById('clients-drawer-root');
+    if (drawerRoot && !drawerRoot.classList.contains('hidden')) return false;
+    var activeEl = document.activeElement;
+    var mainEl = document.getElementById('main-view-container');
+    if (activeEl && mainEl && mainEl.contains(activeEl)) {
+      var tag = String(activeEl.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || activeEl.isContentEditable) {
+        return false;
+      }
+    }
+    if ((Date.now() - appUpdateState.lastActivityAt) < 30000) return false;
+    return true;
+  }
+
+  function showUpdateBanner(remoteVersion) {
+    if (appUpdateState.dismissed && appUpdateState.remoteVersion === remoteVersion) return;
+    var banner = document.getElementById('app-update-banner');
+    var textEl = document.getElementById('app-update-text');
+    if (!banner) return;
+    if (textEl) {
+      textEl.textContent = 'Доступне оновлення Планера БПД (' + remoteVersion + '). Збережіть поточну форму та оновіть сторінку.';
+    }
+    banner.classList.remove('hidden');
+  }
+
+  function triggerSafeAppReload(remoteVersion, targetView, targetSub) {
+    var viewToSave = targetView || (state && state.activeView) || 'home';
+    var subToSave = typeof targetSub === 'string'
+      ? targetSub
+      : (viewToSave === 'clients' && state && state.filters ? state.filters.clientsSubTab : '');
+    syncUrlHash(viewToSave, subToSave, true);
+    try {
+      if (remoteVersion) sessionStorage.setItem(UPDATE_RELOAD_GUARD_KEY, remoteVersion);
+    } catch (e) {}
+    global.location.reload();
+  }
+
+  function checkForAppUpdate(opts) {
+    var options = opts || {};
+    if (!CURRENT_APP_VERSION || appUpdateState.checking) return Promise.resolve(false);
+    var now = Date.now();
+    if (!options.force && (now - appUpdateState.lastCheckAt) < 25000) return Promise.resolve(false);
+    appUpdateState.checking = true;
+    appUpdateState.lastCheckAt = now;
+    return fetch('./version.json?t=' + now, { cache: 'no-store' })
+      .then(function (resp) {
+        if (!resp || !resp.ok) return null;
+        return resp.json();
+      })
+      .then(function (data) {
+        var ver = data && data.version ? String(data.version).trim() : '';
+        if (!ver || ver === CURRENT_APP_VERSION) return false;
+        if (appUpdateState.remoteVersion !== ver) {
+          appUpdateState.dismissed = false;
+        }
+        appUpdateState.available = true;
+        appUpdateState.remoteVersion = ver;
+        var alreadyReloaded = '';
+        try { alreadyReloaded = sessionStorage.getItem(UPDATE_RELOAD_GUARD_KEY) || ''; } catch (e) {}
+        if (alreadyReloaded !== ver && isSafeToAutoReload() && (options.fromVisibilityAfterAway || (Date.now() - appUpdateState.lastActivityAt) >= 60000)) {
+          triggerSafeAppReload(ver, state.activeView, state.activeView === 'clients' ? state.filters.clientsSubTab : '');
+          return true;
+        }
+        showUpdateBanner(ver);
+        return true;
+      })
+      .catch(function () { return false; })
+      .finally(function () {
+        appUpdateState.checking = false;
+      });
+  }
+
   // ==================== СТАН ДОДАТКУ ====================
   var state = {
     db: null,
@@ -1548,7 +1690,11 @@
     updateUserProfileChrome();
     populateMobileBureauSelect();
     syncActiveContextToStorage();
-    setActiveView('home');
+    var initialRoute = resolveInitialRoute();
+    if (initialRoute.view === 'clients') {
+      state.filters.clientsSubTab = initialRoute.sub === 'cases' ? 'cases' : 'clients';
+    }
+    setActiveView(initialRoute.view, { skipPushHistory: true, skipAutoReload: true });
   }
 
   function updateUserProfileChrome() {
@@ -2250,8 +2396,26 @@
     subbarEl.classList.add('hidden');
   }
 
-  function setActiveView(viewName) {
+  function setActiveView(viewName, opts) {
+    if (VALID_VIEWS.indexOf(viewName) === -1) viewName = 'home';
+    var navOpts = opts || {};
+
+    if (appUpdateState.available && !navOpts.skipAutoReload && !navOpts.fromPopState) {
+      var alreadyReloadedVer = '';
+      try { alreadyReloadedVer = sessionStorage.getItem(UPDATE_RELOAD_GUARD_KEY) || ''; } catch (e) {}
+      var modalEl = document.getElementById('modal-root');
+      var aoModalEl = document.getElementById('auth-order-modal-root');
+      var noBlockingModal = (!modalEl || modalEl.classList.contains('hidden')) && (!aoModalEl || aoModalEl.classList.contains('hidden'));
+      if (alreadyReloadedVer !== appUpdateState.remoteVersion && noBlockingModal) {
+        var nextSub = viewName === 'clients' ? state.filters.clientsSubTab : '';
+        syncUrlHash(viewName, nextSub, false);
+        triggerSafeAppReload(appUpdateState.remoteVersion, viewName, nextSub);
+        return;
+      }
+    }
+
     state.activeView = viewName;
+    syncUrlHash(viewName, viewName === 'clients' ? state.filters.clientsSubTab : '', Boolean(navOpts.skipPushHistory));
     document.getElementById('mobile-more-sheet').classList.add('hidden');
 
     var isAdmNow = isAdmin();
@@ -2307,7 +2471,7 @@
 
     document.querySelectorAll('.sidebar-nav-item').forEach(function (btn) {
       var active = btn.getAttribute('data-nav-view') === viewName;
-      btn.className = 'sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change ' +
+      btn.className = 'sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change ' +
         (active
           ? 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint'
           : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface');
@@ -2769,9 +2933,10 @@
     var isDark = document.documentElement.classList.contains('dark');
     syncThemeKeys(isDark);
 
+    var frameSrc = mod.src + (CURRENT_APP_VERSION ? ((mod.src.indexOf('?') !== -1 ? '&v=' : '?v=') + encodeURIComponent(CURRENT_APP_VERSION)) : '');
     container.innerHTML =
       '<div class="module-embed-wrap' + (viewName === 'nakaz10' ? ' has-subbar' : '') + '">' +
-        '<iframe id="module-embed-iframe" src="' + esc(mod.src) + '" title="' + esc(mod.title) + '" class="module-embed-frame border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface"></iframe>' +
+        '<iframe id="module-embed-iframe" src="' + esc(frameSrc) + '" title="' + esc(mod.title) + '" class="module-embed-frame border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface"></iframe>' +
       '</div>';
 
     var frame = document.getElementById('module-embed-iframe');
@@ -4616,6 +4781,7 @@
         var nextTab = tabBtn.getAttribute('data-clients-tab') === 'cases' ? 'cases' : 'clients';
         if (state.filters.clientsSubTab === nextTab) return;
         state.filters.clientsSubTab = nextTab;
+        syncUrlHash('clients', nextTab, false);
         state.filters.selectedClientId = '';
         state.filters.selectedCaseId = '';
         if (serverMode) cvd.loadedKey = '';
@@ -11605,6 +11771,52 @@
       }
     });
 
+    var btnApplyUpdate = document.getElementById('btn-apply-app-update');
+    if (btnApplyUpdate) {
+      btnApplyUpdate.addEventListener('click', function () {
+        triggerSafeAppReload(appUpdateState.remoteVersion, state.activeView, state.activeView === 'clients' ? state.filters.clientsSubTab : '');
+      });
+    }
+    var btnDismissUpdate = document.getElementById('btn-dismiss-app-update');
+    if (btnDismissUpdate) {
+      btnDismissUpdate.addEventListener('click', function () {
+        appUpdateState.dismissed = true;
+        var bannerEl = document.getElementById('app-update-banner');
+        if (bannerEl) bannerEl.classList.add('hidden');
+      });
+    }
+
+    var markUserActivity = function () {
+      appUpdateState.lastActivityAt = Date.now();
+    };
+    document.addEventListener('pointerdown', markUserActivity, { passive: true });
+    document.addEventListener('keydown', markUserActivity, { passive: true });
+    document.addEventListener('input', markUserActivity, { passive: true });
+
+    var onBrowserRouteChange = function () {
+      if (!state.currentUser) return;
+      var parsed = parseHashRoute(global.location ? global.location.hash : '');
+      if (!parsed) return;
+      var curSub = state.activeView === 'clients' ? (state.filters.clientsSubTab === 'cases' ? 'cases' : '') : '';
+      if (parsed.view === state.activeView && parsed.sub === curSub) return;
+      if (parsed.view === 'clients') {
+        state.filters.clientsSubTab = parsed.sub === 'cases' ? 'cases' : 'clients';
+      }
+      setActiveView(parsed.view, { skipPushHistory: true, fromPopState: true });
+    };
+    global.addEventListener('hashchange', onBrowserRouteChange);
+    global.addEventListener('popstate', onBrowserRouteChange);
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        appUpdateState.hiddenSince = Date.now();
+      } else {
+        var wasAway = appUpdateState.hiddenSince > 0 && (Date.now() - appUpdateState.hiddenSince) >= 60000;
+        appUpdateState.hiddenSince = 0;
+        checkForAppUpdate({ fromVisibilityAfterAway: wasAway });
+      }
+    });
+
     global.addEventListener('message', function (event) {
       var frame = document.getElementById('module-embed-iframe');
       if (!frame || !frame.contentWindow || event.source !== frame.contentWindow) return;
@@ -12030,11 +12242,23 @@
       }
     });
 
+    global.__bpdCheckAppUpdate = checkForAppUpdate;
+
     setInterval(function () {
       if (state.currentUser && !document.hidden && getApiUrl()) {
         loadData(true);
       }
     }, 60000);
+
+    setTimeout(function () {
+      checkForAppUpdate({});
+    }, 15000);
+
+    setInterval(function () {
+      if (!document.hidden) {
+        checkForAppUpdate({});
+      }
+    }, 300000);
   }
 
   if (document.readyState === 'loading') {

@@ -3785,6 +3785,10 @@ export default {
     if (env.ASSETS) {
       const assetResp = await env.ASSETS.fetch(request);
       const headers = new Headers(assetResp.headers);
+      if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/version.json' || url.pathname.endsWith('.html')) {
+        headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        headers.set('Pragma', 'no-cache');
+      }
       applySecurityHeaders(headers);
       return new Response(assetResp.body, {
         status: assetResp.status,

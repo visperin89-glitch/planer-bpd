@@ -2712,3 +2712,382 @@ html.is-embedded .form-section {
         scroll-margin-top: 64px;
     }
 }
+
+/* ==========================================================================
+   9. Екран попереднього вибору типу звернення та динамічний режим документів
+   ========================================================================== */
+
+body.bvpd-mode-selecting .workspace-grid,
+body.bvpd-mode-selecting .mobile-section-nav,
+body.bvpd-mode-selecting .mobile-sticky-bar {
+    display: none !important;
+}
+
+body:not(.bvpd-mode-selecting) .mode-selector-screen {
+    display: none !important;
+}
+
+.mode-selector-screen {
+    max-width: 980px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 28px 20px 44px;
+}
+
+.mode-selector-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.mode-selector-title {
+    margin: 0 0 6px;
+    font-family: 'Geologica', 'Inter', sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 30px;
+    letter-spacing: -0.3px;
+    color: var(--text-primary);
+}
+
+.mode-selector-subtitle {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--text-secondary);
+}
+
+.btn-back-to-form {
+    height: 38px;
+    padding: 0 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-input);
+    background-color: var(--surface);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.btn-back-to-form:hover {
+    border-color: var(--primary);
+    background-color: var(--primary-tint);
+    color: var(--primary);
+}
+
+.mode-context-banner {
+    margin-bottom: 18px;
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--primary-border-tint);
+    background-color: var(--primary-tint);
+    color: var(--primary);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.mode-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+@media (max-width: 680px) {
+    .mode-selector-screen {
+        padding: 18px 14px 32px;
+    }
+    .mode-selector-title {
+        font-size: 20px;
+        line-height: 26px;
+    }
+    .mode-cards-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+}
+
+.mode-card {
+    appearance: none;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    padding: 20px;
+    border-radius: var(--radius-xl);
+    border: 1.5px solid var(--border);
+    background-color: var(--surface);
+    color: var(--text-primary);
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 140ms ease-out, background-color 140ms ease-out, transform 120ms ease-out;
+}
+
+.mode-card:hover {
+    transform: translateY(-2px);
+}
+
+.mode-card--lawyer:hover,
+.mode-card--lawyer.is-current {
+    border-color: var(--ai);
+    background-color: var(--surface-subtle);
+}
+
+.mode-card--employee:hover,
+.mode-card--employee.is-current {
+    border-color: var(--primary);
+    background-color: var(--surface-subtle);
+}
+
+.mode-card--return:hover,
+.mode-card--return.is-current {
+    border-color: #D97706;
+    background-color: var(--surface-subtle);
+}
+
+.mode-card--refusal:hover,
+.mode-card--refusal.is-current {
+    border-color: var(--error-bright);
+    background-color: var(--surface-subtle);
+}
+
+.mode-card-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.mode-card-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-lg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+}
+
+.mode-card--lawyer .mode-card-icon {
+    background-color: var(--ai-bg);
+    border-color: var(--ai-border);
+    color: var(--ai);
+}
+
+.mode-card--employee .mode-card-icon {
+    background-color: var(--primary-tint);
+    border-color: var(--primary-border-tint);
+    color: var(--primary);
+}
+
+.mode-card--return .mode-card-icon {
+    background-color: var(--warning-bg);
+    border-color: var(--warning-border);
+    color: var(--warning);
+}
+
+.mode-card--refusal .mode-card-icon {
+    background-color: var(--error-bg);
+    border-color: var(--error-border);
+    color: var(--error);
+}
+
+.mode-card-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.mode-card-title {
+    font-family: 'Geologica', 'Inter', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 23px;
+    color: var(--text-primary);
+}
+
+.mode-card-desc {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text-secondary);
+}
+
+.mode-card-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.mode-doc-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+}
+
+.mode-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.mode-db-tag {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.mode-db-tag strong {
+    color: var(--text-primary);
+}
+
+.mode-card-arrow {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+/* Верхня панель активного режиму над формою */
+.active-mode-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-radius: var(--radius-xl);
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.active-mode-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.active-mode-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+    background-color: var(--primary);
+}
+
+.active-mode-bar[data-tone="lawyer"] .active-mode-dot {
+    background-color: var(--ai);
+}
+
+.active-mode-bar[data-tone="return"] .active-mode-dot {
+    background-color: #D97706;
+}
+
+.active-mode-bar[data-tone="refusal"] .active-mode-dot {
+    background-color: var(--error-bright);
+}
+
+.active-mode-title {
+    font-family: 'Geologica', 'Inter', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.active-mode-db-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--radius-full);
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.btn-change-mode {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-input);
+    background-color: var(--surface-subtle);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.btn-change-mode:hover {
+    border-color: var(--primary);
+    background-color: var(--primary-tint);
+    color: var(--primary);
+}
+
+.drawer-mode-badge {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+/* Динамічне приховування зайвих блоків і документів відповідно до обраного режиму */
+body[data-bvpd-mode="lawyer"] [data-doc-group="employee"],
+body[data-bvpd-mode="lawyer"] [data-doc-group="return"],
+body[data-bvpd-mode="lawyer"] [data-doc-group="refusal"],
+body[data-bvpd-mode="lawyer"] [data-doc-divider="employee"] {
+    display: none !important;
+}
+
+body[data-bvpd-mode="employee"] [data-doc-group="lawyer"],
+body[data-bvpd-mode="employee"] [data-doc-group="return"],
+body[data-bvpd-mode="employee"] [data-doc-group="refusal"],
+body[data-bvpd-mode="employee"] [data-doc-divider="lawyer"],
+body[data-bvpd-mode="employee"] #letterAdditionalInfoGroup {
+    display: none !important;
+}
+
+body[data-bvpd-mode="return"] [data-doc-group="base"],
+body[data-bvpd-mode="return"] [data-doc-group="lawyer"],
+body[data-bvpd-mode="return"] [data-doc-group="employee"],
+body[data-bvpd-mode="return"] [data-doc-group="refusal"],
+body[data-bvpd-mode="return"] .drawer-divider,
+body[data-bvpd-mode="return"] #sec-7,
+body[data-bvpd-mode="return"] #sec-8,
+body[data-bvpd-mode="return"] [data-section="sec-7"],
+body[data-bvpd-mode="return"] [data-section="sec-8"] {
+    display: none !important;
+}
+
+body[data-bvpd-mode="refusal"] [data-doc-group="base"],
+body[data-bvpd-mode="refusal"] [data-doc-group="lawyer"],
+body[data-bvpd-mode="refusal"] [data-doc-group="employee"],
+body[data-bvpd-mode="refusal"] [data-doc-group="return"],
+body[data-bvpd-mode="refusal"] .drawer-divider,
+body[data-bvpd-mode="refusal"] #sec-7,
+body[data-bvpd-mode="refusal"] #sec-8,
+body[data-bvpd-mode="refusal"] [data-section="sec-7"],
+body[data-bvpd-mode="refusal"] [data-section="sec-8"] {
+    display: none !important;
+}

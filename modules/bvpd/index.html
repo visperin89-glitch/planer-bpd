@@ -23,7 +23,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Tinos:wght@400;700&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/styles.css?v=2026-12-18.2">
 
     <!-- Зовнішні бібліотеки -->
     <script src="https://unpkg.com/docx@7.1.0/build/index.js"></script>
@@ -34,14 +34,14 @@
     </script>
 
     <!-- Модулі додатку -->
-    <script src="js/config.js"></script>
-    <script src="../../law-categories.js"></script>
-    <script src="js/income-calculator.js"></script>
-    <script src="js/ai-helper.js"></script>
-    <script src="js/docx-generator.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/config.js?v=2026-12-18.2"></script>
+    <script src="../../law-categories.js?v=2026-12-18.2"></script>
+    <script src="js/income-calculator.js?v=2026-12-18.2"></script>
+    <script src="js/ai-helper.js?v=2026-12-18.2"></script>
+    <script src="js/docx-generator.js?v=2026-12-18.2"></script>
+    <script src="js/app.js?v=2026-12-18.2"></script>
 </head>
-<body>
+<body class="bvpd-mode-selecting">
 
 <div id="toastMessage" role="alert" aria-live="polite"></div>
 <input type="file" id="importProfileInput" accept=".json" style="display:none">
@@ -260,6 +260,119 @@
     </div>
 </header>
 
+<!-- Екран попереднього вибору типу звернення на БВПД -->
+<section class="mode-selector-screen" id="modeSelectorScreen" aria-labelledby="modeSelectorTitle">
+    <div class="mode-selector-header">
+        <div class="mode-selector-head-text">
+            <h2 id="modeSelectorTitle" class="mode-selector-title">Оберіть тип звернення на БВПД</h2>
+            <p class="mode-selector-subtitle">Система одразу підготує потрібні блоки форми, перелік документів і правильний статус у Базі клієнтів.</p>
+        </div>
+        <button type="button" class="btn-back-to-form" id="btnBackToFormFromSelector" style="display:none;">
+            ← Повернутись до форми
+        </button>
+    </div>
+
+    <div class="mode-context-banner" id="modeSelectorContextBanner" style="display:none;"></div>
+
+    <div class="mode-cards-grid">
+        <button type="button" class="mode-card mode-card--lawyer" data-bvpd-mode="lawyer">
+            <div class="mode-card-top">
+                <div class="mode-card-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <path d="M9 12l2 2 4-4"/>
+                    </svg>
+                </div>
+                <div class="mode-card-titles">
+                    <span class="mode-card-title">Призначення адвоката</span>
+                    <span class="mode-card-desc">Повний пакет документів для призначення адвоката за рахунок держави.</span>
+                </div>
+            </div>
+            <div class="mode-card-chips">
+                <span class="mode-doc-chip">Заява</span>
+                <span class="mode-doc-chip">Талон</span>
+                <span class="mode-doc-chip">Наказ на адвоката</span>
+                <span class="mode-doc-chip">Службова на адвоката</span>
+            </div>
+            <div class="mode-card-footer">
+                <span class="mode-db-tag">База клієнтів: <strong>Адвокат · Активна</strong></span>
+                <span class="mode-card-arrow" aria-hidden="true">→</span>
+            </div>
+        </button>
+
+        <button type="button" class="mode-card mode-card--employee" data-bvpd-mode="employee">
+            <div class="mode-card-top">
+                <div class="mode-card-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                        <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                </div>
+                <div class="mode-card-titles">
+                    <span class="mode-card-title">Уповноваження працівника</span>
+                    <span class="mode-card-desc">Пакет документів для надання БВПД штатним юристом відділу чи бюро.</span>
+                </div>
+            </div>
+            <div class="mode-card-chips">
+                <span class="mode-doc-chip">Заява</span>
+                <span class="mode-doc-chip">Талон</span>
+                <span class="mode-doc-chip">Наказ на працівника</span>
+                <span class="mode-doc-chip">Службова на працівника</span>
+            </div>
+            <div class="mode-card-footer">
+                <span class="mode-db-tag">База клієнтів: <strong>Працівник · Активна</strong></span>
+                <span class="mode-card-arrow" aria-hidden="true">→</span>
+            </div>
+        </button>
+
+        <button type="button" class="mode-card mode-card--return" data-bvpd-mode="return">
+            <div class="mode-card-top">
+                <div class="mode-card-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 14 4 9 9 4"/>
+                        <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+                    </svg>
+                </div>
+                <div class="mode-card-titles">
+                    <span class="mode-card-title">Повернення заяви</span>
+                    <span class="mode-card-desc">Подання з порушенням ст. 18 ЗУ «Про БПД» — формується лише талон.</span>
+                </div>
+            </div>
+            <div class="mode-card-chips">
+                <span class="mode-doc-chip">Талон з порушенням</span>
+            </div>
+            <div class="mode-card-footer">
+                <span class="mode-db-tag">База клієнтів: <strong>Повернення · Повернуто</strong></span>
+                <span class="mode-card-arrow" aria-hidden="true">→</span>
+            </div>
+        </button>
+
+        <button type="button" class="mode-card mode-card--refusal" data-bvpd-mode="refusal">
+            <div class="mode-card-top">
+                <div class="mode-card-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="15" y1="9" x2="9" y2="15"/>
+                        <line x1="9" y1="9" x2="15" y2="15"/>
+                    </svg>
+                </div>
+                <div class="mode-card-titles">
+                    <span class="mode-card-title">Відмова</span>
+                    <span class="mode-card-desc">Прийняття заяви та видача звичайного талона у справі, по якій буде відмова.</span>
+                </div>
+            </div>
+            <div class="mode-card-chips">
+                <span class="mode-doc-chip">Заява (Відмова)</span>
+                <span class="mode-doc-chip">Талон (Відмова)</span>
+            </div>
+            <div class="mode-card-footer">
+                <span class="mode-db-tag">База клієнтів: <strong>Відмова · Відмова</strong></span>
+                <span class="mode-card-arrow" aria-hidden="true">→</span>
+            </div>
+        </button>
+    </div>
+</section>
+
 <!-- Горизонтальна панель швидкого переходу між секціями (Mobile) -->
 <nav class="mobile-section-nav" id="mobileSectionNav" aria-label="Секції форми">
     <a href="#sec-1" class="mobile-nav-chip active" data-section="sec-1">1. Заявник</a>
@@ -329,6 +442,15 @@
 
     <!-- Центральна колонка з формою -->
     <main class="form-column">
+        <div class="active-mode-bar" id="activeModeBar" data-tone="employee">
+            <div class="active-mode-info">
+                <span class="active-mode-dot" aria-hidden="true"></span>
+                <span class="active-mode-title" id="activeModeTitle">Режим: —</span>
+                <span class="active-mode-db-badge" id="activeModeDbBadge">—</span>
+            </div>
+            <button type="button" class="btn-change-mode" id="btnChangeBvpdMode">Змінити тип</button>
+        </div>
+
         <form id="legalForm">
             <input type="hidden" id="centerSelect" value="Південному міжрегіональному центру з надання безоплатної правничої допомоги">
 
@@ -928,7 +1050,7 @@
                     </div>
                 </div>
 
-                <div class="input-group">
+                <div class="input-group" id="letterAdditionalInfoGroup">
                     <div class="ai-header-bar">
                         <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px;">
                             <label for="letterAdditionalInfo" style="margin-bottom: 0;">Зазначити додаткову інформацію (тільки для службового листа на адвоката)</label>
@@ -965,12 +1087,15 @@
     <aside class="actions-drawer" id="actionsDrawer" aria-label="Формування документів">
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="drawer-header">
-            <h2 class="drawer-title">Формування документів</h2>
+            <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+                <h2 class="drawer-title">Формування документів</h2>
+                <span class="drawer-mode-badge" id="drawerModeBadge">Оберіть тип звернення</span>
+            </div>
             <button type="button" class="btn-close-sheet" id="closeActionsSheetBtn" aria-label="Закрити панель">&times;</button>
         </div>
 
         <div class="drawer-groups">
-            <div class="drawer-group">
+            <div class="drawer-group" data-doc-group="base">
                 <span class="drawer-group-label">Основні документи клієнта</span>
                 <div class="action-row">
                     <button type="button" class="btn-preview-icon" id="btnPreviewDoc" title="Перегляд Заяви" aria-label="Перегляд Заяви">
@@ -1005,9 +1130,9 @@
                 </div>
             </div>
 
-            <hr class="drawer-divider">
+            <hr class="drawer-divider" data-doc-divider="lawyer">
 
-            <div class="drawer-group">
+            <div class="drawer-group" data-doc-group="lawyer">
                 <span class="drawer-group-label">Призначення адвоката</span>
                 <div class="action-row">
                     <button type="button" class="btn-preview-icon" id="btnPreviewOrderLawyer" title="Перегляд наказу на адвоката" aria-label="Перегляд наказу на адвоката">
@@ -1029,9 +1154,9 @@
                 </div>
             </div>
 
-            <hr class="drawer-divider">
+            <hr class="drawer-divider" data-doc-divider="employee">
 
-            <div class="drawer-group">
+            <div class="drawer-group" data-doc-group="employee">
                 <span class="drawer-group-label">Уповноваження працівника</span>
                 <div class="action-row">
                     <button type="button" class="btn-preview-icon" id="btnPreviewOrderEmployee" title="Перегляд наказу на працівника" aria-label="Перегляд наказу на працівника">
@@ -1053,10 +1178,8 @@
                 </div>
             </div>
 
-            <hr class="drawer-divider">
-
-            <div class="drawer-group">
-                <span class="drawer-group-label">Повернення та відмова</span>
+            <div class="drawer-group" data-doc-group="return">
+                <span class="drawer-group-label">Повернення заяви (ст. 18)</span>
                 <div class="action-row">
                     <button type="button" class="btn-preview-icon" id="btnPreviewTalonViolation" title="Перегляд Талону з порушенням" aria-label="Перегляд Талону з порушенням">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1066,6 +1189,10 @@
                     </button>
                     <button type="button" class="btn-generate btn-warning-action" id="btnGenerateTalonViolation">Талон з порушенням</button>
                 </div>
+            </div>
+
+            <div class="drawer-group" data-doc-group="refusal">
+                <span class="drawer-group-label">Відмова у наданні БВПД</span>
                 <div class="action-row">
                     <button type="button" class="btn-preview-icon" id="btnPreviewDocRefusal" title="Перегляд Заяви (Відмова)" aria-label="Перегляд Заяви (Відмова)">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

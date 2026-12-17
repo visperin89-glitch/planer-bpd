@@ -7,6 +7,8 @@
   <link rel="icon" type="image/svg+xml" href="./brnadbook-bpd/main_logo/svg/color.svg">
   <link rel="preload" href="./brnadbook-bpd/fonts/Inter/Inter-VariableFont_slnt,wght.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./brnadbook-bpd/fonts/Geologica/Geologica-VariableFont_CRSV,SHRP,slnt,wght.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 
@@ -138,7 +140,7 @@
   </script>
 
   <link href="https://fonts.googleapis.com/css2?family=PT+Mono&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased min-h-screen">
@@ -207,12 +209,12 @@
   </div>
 
   <!-- ==================== ОСНОВНИЙ РОБОЧИЙ ІНТЕРФЕЙС ==================== -->
-  <div id="app-shell" class="hidden min-h-screen flex flex-row pb-20 md:pb-0">
+  <div id="app-shell" class="hidden min-h-screen flex flex-row pb-28 md:pb-0">
     <!-- Ліва навігаційна панель (Desktop 260px / Tablet 72px міні-рейка) -->
     <aside id="sidebar" class="hidden md:flex w-64 shrink-0 bg-light-surface dark:bg-dark-surface border-r border-light-outline dark:border-dark-outline flex-col justify-between transition-all duration-surface-enter sticky top-0 h-screen">
-      <div class="p-gutter-md flex flex-col gap-gutter-md overflow-y-auto">
+      <div class="p-gutter-sm flex flex-col gap-gutter-xs overflow-y-auto">
         <!-- Логотип БПД + кнопка згортання -->
-        <div class="flex items-center justify-between gap-gutter-sm pb-gutter-md border-b border-light-outline dark:border-dark-outline">
+        <div class="flex items-center justify-between gap-gutter-sm px-1 pb-gutter-sm border-b border-light-outline dark:border-dark-outline">
           <div class="flex items-center gap-gutter-sm min-w-0">
             <div class="sidebar-logo-wide min-w-0">
               <img src="./brnadbook-bpd/additional_logo/1/svg/color.svg" alt="Безоплатна правнича допомога" class="bpd-logo-light h-9 w-auto max-w-[165px] object-contain">
@@ -230,95 +232,95 @@
         </div>
 
         <!-- Головне меню -->
-        <nav aria-label="Головна навігація" class="p-gutter-sm flex flex-col gap-gutter-xs">
-          <button type="button" data-nav-view="home" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+        <nav aria-label="Головна навігація" class="px-gutter-xs py-1 flex flex-col gap-0.5">
+          <button type="button" data-nav-view="home" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">home</span>
             <span class="sidebar-label truncate">Головна</span>
           </button>
 
-          <button type="button" data-nav-view="dashboard" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="dashboard" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">dashboard</span>
             <span class="sidebar-label truncate">Огляд відділу</span>
           </button>
 
-          <button type="button" data-nav-view="appointments" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="appointments" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">calendar_month</span>
             <span class="sidebar-label truncate">Запис на прийом</span>
           </button>
 
-          <button type="button" data-nav-view="clients" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="clients" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="flex flex-1 items-center gap-gutter-sm min-w-0">
               <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">contacts</span>
               <span class="sidebar-label truncate">База клієнтів</span>
             </span>
-            <span id="nav-clients-badge" class="hidden sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm tabular-nums">0</span>
+            <span id="nav-clients-badge" class="hidden sidebar-label px-gutter-sm py-0.5 rounded-full bg-light-surface-variant dark:bg-dark-surface-variant border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm tabular-nums">0</span>
           </button>
 
-          <button type="button" data-nav-view="tasks" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="tasks" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="flex flex-1 items-center gap-gutter-sm min-w-0">
               <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">task_alt</span>
               <span class="sidebar-label truncate">Завдання</span>
             </span>
-            <span id="nav-overdue-badge" class="hidden sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm tabular-nums">0</span>
+            <span id="nav-overdue-badge" class="hidden sidebar-label px-gutter-sm py-0.5 rounded-full bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm tabular-nums">0</span>
           </button>
 
-          <button type="button" data-nav-view="directives" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="directives" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="flex flex-1 items-center gap-gutter-sm min-w-0">
               <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">assignment_late</span>
               <span class="sidebar-label truncate">Доручення керівництва</span>
             </span>
-            <span id="nav-directives-badge" class="hidden sidebar-label px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm tabular-nums">0</span>
+            <span id="nav-directives-badge" class="hidden sidebar-label px-gutter-sm py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm tabular-nums">0</span>
           </button>
 
-          <button type="button" data-nav-view="ticket" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="ticket" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">confirmation_number</span>
             <span class="sidebar-label truncate">Талон запису</span>
           </button>
 
-          <button type="button" data-nav-view="analytics" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="analytics" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">bar_chart</span>
             <span class="sidebar-label truncate">Аналітика</span>
           </button>
 
-          <button type="button" data-nav-view="kias" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="kias" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">fact_check</span>
             <span class="sidebar-label truncate">Аналітика КІАС</span>
           </button>
 
-          <button type="button" data-nav-view="admin" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="admin" class="sidebar-nav-item w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">badge</span>
             <span class="sidebar-label truncate">Табель і Адміністрування</span>
           </button>
 
-          <div class="my-gutter-xs border-t border-light-outline dark:border-dark-outline"></div>
-          <p class="sidebar-label px-gutter-sm pt-1 pb-0.5 font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">Сервіси та інструменти</p>
+          <div class="my-1 border-t border-light-outline dark:border-dark-outline"></div>
+          <p class="sidebar-label px-gutter-sm pt-0.5 pb-0.5 font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">Сервіси та інструменти</p>
 
-          <button type="button" data-nav-view="portal" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="portal" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">apps</span>
             <span class="sidebar-label truncate">Корисні інструменти</span>
           </button>
 
-          <button type="button" data-nav-view="analytics2026" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="analytics2026" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">monitoring</span>
             <span class="sidebar-label truncate">Дашборд</span>
           </button>
 
-          <button type="button" data-nav-view="bvpd" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="bvpd" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">description</span>
             <span class="sidebar-label truncate">Генератор БВПД</span>
           </button>
 
-          <button type="button" data-nav-view="nakaz10" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="nakaz10" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">folder_shared</span>
             <span class="sidebar-label truncate">Досьє</span>
           </button>
 
-          <button type="button" data-nav-view="calculators" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="calculators" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">calculate</span>
             <span class="sidebar-label truncate">Юридичні калькулятори</span>
           </button>
 
-          <button type="button" data-nav-view="directory" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-gutter-sm rounded font-label text-label-lg text-left transition-colors duration-state-change">
+          <button type="button" data-nav-view="directory" class="sidebar-nav-item w-full flex items-center justify-start gap-gutter-sm px-gutter-sm py-1.5 rounded font-label text-[13px] leading-5 text-left transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">account_balance</span>
             <span class="sidebar-label truncate">Довідник судів та органів</span>
           </button>
@@ -326,7 +328,7 @@
       </div>
 
       <!-- Профіль поточного працівника + контакти відділу -->
-      <div class="p-gutter-md border-t border-light-outline dark:border-dark-outline flex flex-col gap-gutter-sm">
+      <div class="p-gutter-sm border-t border-light-outline dark:border-dark-outline flex flex-col gap-1.5">
         <div class="sidebar-label flex flex-col gap-gutter-xs">
           <div class="flex items-center justify-between gap-gutter-xs">
             <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Активний профіль</span>
@@ -380,8 +382,8 @@
           <div class="flex flex-wrap items-center gap-gutter-xs sm:gap-gutter-sm shrink-0">
             <div id="header-module-actions" class="hidden flex flex-wrap items-center gap-gutter-xs"></div>
 
-            <button type="button" id="btn-sync-now" title="Синхронізувати дані" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">
-              <span class="material-symbols-outlined text-[18px]">sync</span>
+            <button type="button" id="btn-sync-now" title="Синхронізувати дані" aria-label="Синхронізувати дані" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span>
               <span class="hidden sm:inline">Оновити</span>
             </button>
 
@@ -441,14 +443,14 @@
 
   <!-- Мобільне меню «Ще» -->
   <div id="mobile-more-sheet" class="hidden fixed inset-0 z-40 bg-black/50 flex items-end md:hidden">
-    <div class="w-full bg-light-surface dark:bg-dark-surface-elevated border-t border-light-outline dark:border-dark-outline rounded-t-lg p-gutter-md flex flex-col gap-gutter-sm">
+    <div class="w-full max-h-[85vh] overflow-y-auto bg-light-surface dark:bg-dark-surface-elevated border-t border-light-outline dark:border-dark-outline rounded-t-lg p-gutter-md flex flex-col gap-gutter-sm">
       <div class="flex items-center justify-between pb-gutter-xs border-b border-light-outline dark:border-dark-outline">
         <div>
           <p id="mobile-more-user" class="font-title text-title-md">—</p>
           <p id="mobile-more-role" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">—</p>
         </div>
-        <button type="button" id="close-mobile-more" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center">
-          <span class="material-symbols-outlined text-[18px]">close</span>
+        <button type="button" id="close-mobile-more" aria-label="Закрити меню" class="w-9 h-9 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
       <button type="button" data-nav-view="dashboard" class="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant font-label text-label-lg text-left">
@@ -514,12 +516,12 @@
   <!-- Висувна панель деталей клієнта / справи -->
   <div id="clients-drawer-root" class="hidden fixed inset-0 z-40 flex justify-end bg-black/40" aria-modal="true" role="dialog"></div>
   <!-- Контейнер модальних вікон -->
-  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md overflow-y-auto"></div>
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md overflow-y-auto" role="dialog" aria-modal="true"></div>
   <!-- Окреме вікно генерації наказу УПП (поверх картки або редагування справи) -->
-  <div id="auth-order-modal-root" class="hidden fixed inset-0 z-[55] bg-black/60 flex items-center justify-center p-gutter-md overflow-y-auto"></div>
+  <div id="auth-order-modal-root" class="hidden fixed inset-0 z-[55] bg-black/60 flex items-center justify-center p-gutter-md overflow-y-auto" role="dialog" aria-modal="true"></div>
 
   <!-- Контейнер сповіщень (Toast) -->
-  <div id="toast-container" class="fixed top-4 right-4 z-[60] flex flex-col gap-gutter-sm max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+  <div id="toast-container" class="fixed top-4 right-4 z-[60] flex flex-col gap-gutter-sm max-w-sm w-[calc(100%-2rem)] pointer-events-none" role="status" aria-live="polite"></div>
 
   <!-- Сторонні бібліотеки для QR-коду, Word (.docx), PDF, Excel (.xlsx) та відмінювання ПІБ -->
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>

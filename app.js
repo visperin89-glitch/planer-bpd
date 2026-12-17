@@ -3279,7 +3279,7 @@
       ? (
           (isRefusalCase || cc.grant_order_num || cc.grant_order_date)
             ? '<div class="grid grid-cols-1 gap-gutter-sm">' +
-                '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
+                '<div class="p-2.5 rounded border border-light-outline/60 dark:border-dark-outline/60 bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
                   '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(grantOrderCardTitle) + '</span>' +
                   '<div class="text-body-sm">' + formatOrderMeta(cc.grant_order_num, cc.grant_order_date) + '</div>' +
                 '</div>' +
@@ -3288,11 +3288,11 @@
         )
       : (
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">' +
-            '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
+            '<div class="p-2.5 rounded border border-light-outline/60 dark:border-dark-outline/60 bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
               '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1. Наказ про надання БВПД</span>' +
               '<div class="text-body-sm">' + formatOrderMeta(cc.grant_order_num, cc.grant_order_date) + '</div>' +
             '</div>' +
-            '<div class="p-2.5 rounded border ' + (pAuthReplaced ? 'border-light-outline dark:border-dark-outline opacity-80' : 'border-light-outline dark:border-dark-outline') + ' bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
+            '<div class="p-2.5 rounded border border-light-outline/60 dark:border-dark-outline/60 ' + (pAuthReplaced ? 'opacity-80 ' : '') + 'bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
               '<div class="flex items-center justify-between gap-1">' +
                 '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + (isLawyerCase ? '2. Доручення' : '2. Наказ про уповноваження працівника') + '</span>' +
                 (pAuthReplaced ? '<span class="px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[10px]">Замінено</span>' : '') +
@@ -3328,7 +3328,7 @@
                 }
               }
               return (
-                '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
+                '<div class="p-2.5 rounded border border-light-outline/60 dark:border-dark-outline/60 bg-light-surface dark:bg-dark-surface flex flex-col gap-0.5">' +
                   '<div class="flex items-center justify-between gap-1">' +
                     '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + (docIdx + 3) + '. ' + esc(getExtraDocTypeLabel(doc.type, cc.assigned_type)) + '</span>' +
                     (isDocReplaced ? '<span class="px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[10px]">Замінено</span>' : '') +
@@ -3343,7 +3343,7 @@
     var checklistSectionHtml = isNoExecCase
       ? ''
       : (
-          '<div class="p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-2">' +
+          '<div class="p-2.5 rounded border border-light-outline/60 dark:border-dark-outline/60 bg-light-surface dark:bg-dark-surface flex flex-col gap-2">' +
             '<div class="flex flex-wrap items-center justify-between gap-2">' +
               '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Чек-лист комплектності досьє (Наказ №10 · ' + chkEval.doneCount + '/' + chkEval.total + ')</span>' +
               '<label class="inline-flex items-center gap-1.5 font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
@@ -3368,8 +3368,8 @@
         );
 
     return (
-      '<div class="p-gutter-md rounded-md border border-light-outline dark:border-dark-outline bg-light-surface-variant/40 dark:bg-dark-surface-variant/40 flex flex-col gap-gutter-md">' +
-        '<div class="flex flex-wrap items-start justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline dark:border-dark-outline">' +
+      '<div class="p-gutter-md rounded-md border border-light-outline dark:border-dark-outline bg-light-surface-variant/25 dark:bg-dark-surface-variant/25 flex flex-col gap-gutter-md">' +
+        '<div class="flex flex-wrap items-start justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline/70 dark:border-dark-outline/70">' +
           '<div class="flex flex-col gap-1 min-w-0">' +
             '<div class="flex flex-wrap items-center gap-2">' +
               '<span class="px-2 py-0.5 rounded-full border font-label text-label-sm ' + getCaseStatusBadgeClass(cc.status) + '">' + esc(cc.status || 'Активна') + '</span>' +
@@ -3379,7 +3379,7 @@
               activeExecHtml +
             '</div>' +
             (cc.service_type ? '<p class="font-label text-label-sm text-light-primary dark:text-dark-primary">' + esc(cc.service_type) + '</p>' : '') +
-            '<h4 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">' + esc(cc.case_title || 'Справа БВПД без назви') + '</h4>' +
+            '<h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">' + esc(cc.case_title || 'Справа БВПД без назви') + '</h3>' +
             ((cc.law_category || cc.law_subcategory)
               ? '<div class="flex flex-wrap items-center gap-1.5 text-body-sm mt-0.5">' +
                   (cc.law_category ? '<span class="px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-[11px] text-light-on-surface dark:text-dark-on-surface">' + esc(cc.law_category) + '</span>' : '') +
@@ -3389,11 +3389,11 @@
           '</div>' +
           '<div class="flex items-center gap-gutter-xs shrink-0">' +
             '<button type="button" data-edit-case="' + esc(cc.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm">' +
-              '<span class="material-symbols-outlined text-[15px]">edit</span><span>Редагувати</span>' +
+              '<span class="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span><span>Редагувати</span>' +
             '</button>' +
             (canDeleteCase(cc)
-              ? '<button type="button" data-delete-case="' + esc(cc.id) + '" title="Видалити справу" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical">' +
-                  '<span class="material-symbols-outlined text-[16px]">delete</span>' +
+              ? '<button type="button" data-delete-case="' + esc(cc.id) + '" title="Видалити справу" aria-label="Видалити справу" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical">' +
+                  '<span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>' +
                 '</button>'
               : '') +
           '</div>' +
@@ -3750,11 +3750,11 @@
         '</div>' +
 
         '<div class="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs border-t border-light-outline dark:border-dark-outline">' +
-          '<div class="relative flex-1 min-w-[220px]">' +
-            '<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>' +
+          '<div class="relative w-full md:w-auto flex-1 md:min-w-[260px]">' +
+            '<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>' +
             '<input id="client-search-input" type="search" value="' + esc(state.filters.clientSearch) + '" placeholder="' + esc(searchPlaceholder) + '" class="w-full pl-9 pr-3 py-gutter-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-body text-body-md">' +
           '</div>' +
-          '<select id="client-bureau-filter" aria-label="Фільтр за підрозділом" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+          '<select id="client-bureau-filter" aria-label="Фільтр за підрозділом" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-gutter-xs font-label text-label-md">' +
             '<option value="ALL">Усі підрозділи</option>' +
             '<option value="DEPT"' + ((state.filters.clientBureau || 'ALL') === 'DEPT' ? ' selected' : '') + '>Одеський відділ</option>' +
             state.db.Bureaus.map(function (b) {
@@ -3762,7 +3762,7 @@
             }).join('') +
           '</select>' +
           (subTab === 'clients'
-            ? '<select id="client-category-filter" aria-label="Фільтр за категорією права" class="max-w-[260px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+            ? '<select id="client-category-filter" aria-label="Фільтр за категорією права" class="max-w-[260px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-gutter-xs font-label text-label-md">' +
                 '<option value="ALL"' + ((state.filters.clientCategory || 'ALL') === 'ALL' ? ' selected' : '') + '>Усі категорії (' + clientsCountDisplay + ')</option>' +
                 '<option value="__EMPTY__"' + (state.filters.clientCategory === '__EMPTY__' ? ' selected' : '') + '>Без категорії' + (emptyCatCount ? ' (' + emptyCatCount + ')' : '') + '</option>' +
                 (CFG.CLIENT_CATEGORIES || []).map(function (cat) {
@@ -3770,26 +3770,26 @@
                   return '<option value="' + esc(cat) + '"' + (state.filters.clientCategory === cat ? ' selected' : '') + '>' + esc(cat) + (cnt ? ' (' + cnt + ')' : '') + '</option>';
                 }).join('') +
               '</select>'
-            : '<select id="case-year-filter" aria-label="Фільтр за роком" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+            : '<select id="case-year-filter" aria-label="Фільтр за роком" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-gutter-xs font-label text-label-md">' +
                 '<option value="ALL"' + (selYearFilter === 'ALL' ? ' selected' : '') + '>Усі роки</option>' +
                 availableYears.map(function (yr) {
                   return '<option value="' + esc(yr) + '"' + (selYearFilter === yr ? ' selected' : '') + '>' + esc(yr) + ' рік</option>';
                 }).join('') +
               '</select>' +
-              '<select id="case-status-filter" aria-label="Фільтр за станом справи" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+              '<select id="case-status-filter" aria-label="Фільтр за станом справи" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-gutter-xs font-label text-label-md">' +
                 '<option value="ALL"' + ((state.filters.caseStatusFilter || 'ALL') === 'ALL' ? ' selected' : '') + '>Усі стани</option>' +
                 caseStatusOptions.map(function (st) {
                   return '<option value="' + esc(st) + '"' + ((state.filters.caseStatusFilter || 'ALL') === st ? ' selected' : '') + '>' + esc(st) + '</option>';
                 }).join('') +
               '</select>' +
-              '<select id="case-assigned-filter" aria-label="Фільтр за призначенням" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+              '<select id="case-assigned-filter" aria-label="Фільтр за призначенням" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-gutter-xs font-label text-label-md">' +
                 '<option value="ALL"' + ((state.filters.caseAssignedFilter || 'ALL') === 'ALL' ? ' selected' : '') + '>Усі виконавці</option>' +
                 '<option value="Працівник"' + (state.filters.caseAssignedFilter === 'Працівник' ? ' selected' : '') + '>Працівник</option>' +
                 '<option value="Адвокат"' + (state.filters.caseAssignedFilter === 'Адвокат' ? ' selected' : '') + '>Адвокат</option>' +
                 '<option value="Повернення"' + (state.filters.caseAssignedFilter === 'Повернення' ? ' selected' : '') + '>Повернення</option>' +
                 '<option value="Відмова"' + (state.filters.caseAssignedFilter === 'Відмова' ? ' selected' : '') + '>Відмова</option>' +
               '</select>' +
-              '<select id="case-law-category-filter" aria-label="Фільтр за категорією права" class="max-w-[240px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-label text-label-md">' +
+              '<select id="case-law-category-filter" aria-label="Фільтр за категорією права" class="max-w-[240px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-gutter-xs font-label text-label-md">' +
                 '<option value="ALL"' + (selLawCatFilter === 'ALL' ? ' selected' : '') + '>Усі категорії права</option>' +
                 '<option value="__EMPTY__"' + (selLawCatFilter === '__EMPTY__' ? ' selected' : '') + '>Без категорії права' + (emptyCaseLawCategoryCount ? ' (' + emptyCaseLawCategoryCount + ')' : '') + '</option>' +
                 lawCatFilterList.map(function (lc) {
@@ -4125,12 +4125,12 @@
                 '<span class="material-symbols-outlined text-[16px]">edit</span><span>Редагувати</span>' +
               '</button>' +
               (canDeleteClient(activeClient)
-                ? '<button type="button" id="btn-delete-client" title="Видалити клієнта" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical">' +
-                    '<span class="material-symbols-outlined text-[18px]">delete</span>' +
+                ? '<button type="button" id="btn-delete-client" title="Видалити клієнта" aria-label="Видалити клієнта" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical">' +
+                    '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>' +
                   '</button>'
                 : '') +
               '<button type="button" id="btn-close-clients-drawer" title="Закрити панель" aria-label="Закрити панель" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline dark:border-dark-outline hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
-                '<span class="material-symbols-outlined text-[20px]">close</span>' +
+                '<span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>' +
               '</button>' +
             '</div>' +
           '</div>' +
@@ -4364,7 +4364,7 @@
                 var cCasesCount = serverMode ? (Number(c.cases_count) || 0) : ((casesByClientId[c.id] || []).length);
                 var isSel = state.filters.selectedClientId === c.id;
                 return (
-                  '<button type="button" data-open-client-drawer="' + esc(c.id) + '" class="w-full text-left px-gutter-md py-gutter-sm grid grid-cols-1 md:grid-cols-[minmax(190px,1.4fr)_minmax(190px,1.6fr)_minmax(130px,0.9fr)_minmax(160px,1.1fr)_96px] gap-1.5 md:gap-gutter-sm items-center transition-colors duration-state-change hover:bg-light-surface-variant/50 dark:hover:bg-dark-surface-variant/50 ' +
+                  '<button type="button" data-open-client-drawer="' + esc(c.id) + '" aria-label="Відкрити картку клієнта: ' + esc(c.full_name) + '" class="w-full text-left px-gutter-md py-gutter-sm grid grid-cols-1 md:grid-cols-[minmax(190px,1.4fr)_minmax(190px,1.6fr)_minmax(130px,0.9fr)_minmax(160px,1.1fr)_96px] gap-1.5 md:gap-gutter-sm items-center transition-colors duration-state-change hover:bg-light-surface-variant/50 dark:hover:bg-dark-surface-variant/50 ' +
                     (isSel ? 'bg-light-primary-tint/55 dark:bg-dark-primary-tint/55 border-l-4 border-l-light-primary dark:border-l-dark-primary' : '') + '">' +
                     '<span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate" title="' + esc(c.full_name) + '">' + esc(c.full_name) + '</span>' +
                     '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2" title="' + esc(c.address || '') + '">' +
@@ -4533,7 +4533,7 @@
               }
               var isSel = state.filters.selectedCaseId === cc.id;
               return (
-                '<button type="button" data-open-case-drawer="' + esc(cc.id) + '" class="w-full text-left px-gutter-md py-gutter-sm grid grid-cols-1 md:grid-cols-[minmax(180px,1.2fr)_minmax(170px,1.1fr)_minmax(220px,1.7fr)_minmax(145px,0.9fr)] gap-1.5 md:gap-gutter-sm items-center transition-colors duration-state-change hover:bg-light-surface-variant/50 dark:hover:bg-dark-surface-variant/50 ' +
+                '<button type="button" data-open-case-drawer="' + esc(cc.id) + '" aria-label="Відкрити справу: ' + esc(cc.case_title || clName) + '" class="w-full text-left px-gutter-md py-gutter-sm grid grid-cols-1 md:grid-cols-[minmax(180px,1.2fr)_minmax(170px,1.1fr)_minmax(220px,1.7fr)_minmax(145px,0.9fr)] gap-1.5 md:gap-gutter-sm items-center transition-colors duration-state-change hover:bg-light-surface-variant/50 dark:hover:bg-dark-surface-variant/50 ' +
                   (isSel ? 'bg-light-primary-tint/55 dark:bg-dark-primary-tint/55 border-l-4 border-l-light-primary dark:border-l-dark-primary' : '') + '">' +
                   '<span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate" title="' + esc(clName) + '">' + esc(clName) + '</span>' +
                   '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2" title="' + esc(cc.service_type || '') + '">' +
@@ -5776,7 +5776,7 @@
                     '</button>'
                   : '') +
                 '<button type="button" data-remove-extra-doc="' + idx + '" title="Видалити документ" aria-label="Видалити документ" class="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline dark:border-dark-outline hover:border-light-critical dark:hover:border-dark-critical text-light-critical dark:text-dark-critical bg-light-surface dark:bg-dark-surface shrink-0">' +
-                  '<span class="material-symbols-outlined text-[16px]">delete</span>' +
+                  '<span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>' +
                 '</button>' +
               '</div>' +
             '</div>' +
@@ -6390,7 +6390,7 @@
               : '<span class="ml-gutter-sm font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(formatUaShortDate(range.from) + ' – ' + formatUaShortDate(range.to)) + '</span>') +
           '</div>' +
           '<button type="button" id="btn-export-analytics-xlsx" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">' +
-            '<span>📥 Експорт в Excel (.xlsx)</span>' +
+            '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span><span>Експорт в Excel (.xlsx)</span>' +
           '</button>' +
         '</div>' +
 
@@ -6419,7 +6419,7 @@
 
         '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
           '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex items-center justify-between">' +
-            '<h3 class="font-headline text-title-lg">Розріз по підрозділах (бюро / відділ)</h3>' +
+            '<h2 class="font-headline text-title-lg">Розріз по підрозділах (бюро / відділ)</h2>' +
           '</div>' +
           '<div class="overflow-x-auto">' +
             '<table class="w-full text-left border-collapse">' +
@@ -6445,7 +6445,7 @@
 
         '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
           '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline">' +
-            '<h3 class="font-headline text-title-lg">Продуктивність і завантаженість фахівців</h3>' +
+            '<h2 class="font-headline text-title-lg">Продуктивність і завантаженість фахівців</h2>' +
           '</div>' +
           '<div class="overflow-x-auto">' +
             '<table class="w-full text-left border-collapse">' +
@@ -6457,7 +6457,7 @@
                   return '<tr>' +
                     '<td class="p-gutter-md font-medium">' + esc(r.name) + '</td>' +
                     '<td class="p-gutter-md text-body-sm">' + esc(r.bureau) + '</td>' +
-                    '<td class="p-gutter-md font-mono text-mono-md">' + r.appts + ' (прийшло: ' + r.attended + ')</td>' +
+                    '<td class="p-gutter-md font-mono text-mono-md whitespace-nowrap">' + r.appts + ' (прийшло: ' + r.attended + ')</td>' +
                     '<td class="p-gutter-md font-mono text-mono-md">' + r.tasks + ' (' + r.tasksDone + ' / ' + r.tasksOverdue + ')</td>' +
                     '<td class="p-gutter-md font-mono text-mono-md">' + r.dirs + '</td>' +
                     '<td class="p-gutter-md font-mono text-mono-md">' + r.dutyCount + ' / ' + r.outreachCount + ' / ' + r.trainingCount + ' / ' + r.absenceCount + '</td>' +
@@ -7219,7 +7219,7 @@
             : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint border border-light-primary dark:border-dark-primary text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm"><span class="w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary" aria-hidden="true"></span>У нормі</span>');
 
       return (
-        '<article data-cmd-bureau="' + esc(b.id) + '" class="cursor-pointer bg-light-surface dark:bg-dark-surface border ' + cardBorder + ' rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-md h-full hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">' +
+        '<article data-cmd-bureau="' + esc(b.id) + '" class="' + (b.id === 'DEPT' ? 'md:col-span-2 lg:col-span-3 ' : '') + 'cursor-pointer bg-light-surface dark:bg-dark-surface border ' + cardBorder + ' rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-md h-full hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">' +
           '<div class="flex flex-col gap-1">' +
             '<div class="flex items-center justify-between gap-gutter-sm">' +
               '<h3 class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">' + esc(b.short_name || b.name) + '</h3>' +
@@ -7387,13 +7387,13 @@
         '</div>' +
 
         '<!-- 1. Топ-5 KPI карток -->' +
-        '<section aria-label="Ключові показники відділу" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-md items-stretch">' +
-          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
+        '<section aria-label="Ключові показники відділу" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-gutter-md items-stretch min-w-0">' +
+          '<article class="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
             '<div class="flex items-center justify-between gap-1">' +
               '<span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Прийомів ' + esc(periodLabel) + '</span>' +
               '<span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">event_available</span>' +
             '</div>' +
-            '<div class="flex items-baseline justify-between gap-1">' +
+            '<div class="flex flex-wrap items-baseline justify-between gap-1">' +
               '<span class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface tabular-nums">' + periodAppts.length + '</span>' +
               '<span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">' + esc(deltaApptsText) + '</span>' +
             '</div>' +
@@ -7406,12 +7406,12 @@
             '</div>' +
           '</article>' +
 
-          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
+          '<article class="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
             '<div class="flex items-center justify-between gap-1">' +
               '<span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Активні справи БВПД</span>' +
               '<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">folder_open</span>' +
             '</div>' +
-            '<div class="flex items-baseline justify-between gap-1">' +
+            '<div class="flex flex-wrap items-baseline justify-between gap-1">' +
               '<span class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface tabular-nums">' + activeCasesTotalCount + '</span>' +
             '</div>' +
             '<div class="pt-1 border-t border-light-outline dark:border-dark-outline">' +
@@ -7419,39 +7419,56 @@
             '</div>' +
           '</article>' +
 
-          '<button type="button" id="cmd-kpi-overdue" class="text-left bg-light-critical-container dark:bg-dark-critical-container border border-light-critical dark:border-dark-critical rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full hover:opacity-95 transition-opacity">' +
-            '<div class="flex items-center justify-between gap-1 w-full">' +
-              '<span class="font-label text-label-md text-light-on-critical-container dark:text-dark-on-critical-container">Прострочені завдання</span>' +
-              '<span class="material-symbols-outlined text-[18px] text-light-critical dark:text-dark-critical" aria-hidden="true">error</span>' +
-            '</div>' +
-            '<div class="flex items-baseline justify-between gap-1 w-full">' +
-              '<span class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface tabular-nums">' + overdueTasksList.length + '</span>' +
-              '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-critical dark:border-dark-critical text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm">Критично</span>' +
-            '</div>' +
-            '<div class="pt-1 border-t border-light-critical/50 dark:border-dark-critical/50 w-full">' +
-              '<span class="font-label text-label-sm text-light-on-critical-container dark:text-dark-on-critical-container">Переглянути в стрічці ↓</span>' +
-            '</div>' +
-          '</button>' +
+          (overdueTasksList.length > 0
+            ? '<button type="button" id="cmd-kpi-overdue" class="min-w-0 text-left bg-light-critical-container dark:bg-dark-critical-container border border-light-critical dark:border-dark-critical rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full hover:opacity-95 transition-opacity">' +
+                '<div class="flex items-center justify-between gap-1 w-full">' +
+                  '<span class="font-label text-label-md text-light-on-critical-container dark:text-dark-on-critical-container">Прострочені завдання</span>' +
+                  '<span class="material-symbols-outlined text-[18px] text-light-critical dark:text-dark-critical shrink-0" aria-hidden="true">error</span>' +
+                '</div>' +
+                '<div class="flex flex-wrap items-baseline justify-between gap-1 w-full">' +
+                  '<span class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface tabular-nums">' + overdueTasksList.length + '</span>' +
+                  '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-critical dark:border-dark-critical text-light-on-critical-container dark:text-dark-on-critical-container font-label text-label-sm">Критично</span>' +
+                '</div>' +
+                '<div class="pt-1 border-t border-light-critical/50 dark:border-dark-critical/50 w-full">' +
+                  '<span class="font-label text-label-sm text-light-on-critical-container dark:text-dark-on-critical-container">Переглянути в стрічці ↓</span>' +
+                '</div>' +
+              '</button>'
+            : '<button type="button" id="cmd-kpi-overdue" class="min-w-0 text-left bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full hover:border-light-primary dark:hover:border-dark-primary transition-colors">' +
+                '<div class="flex items-center justify-between gap-1 w-full">' +
+                  '<span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Прострочені завдання</span>' +
+                  '<span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">check_circle</span>' +
+                '</div>' +
+                '<div class="flex flex-wrap items-baseline justify-between gap-1 w-full">' +
+                  '<span class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface tabular-nums">0</span>' +
+                  '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Без прострочень</span>' +
+                '</div>' +
+                '<div class="pt-1 border-t border-light-outline dark:border-dark-outline w-full">' +
+                  '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Усе вчасно</span>' +
+                '</div>' +
+              '</button>') +
 
-          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
+          '<article class="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
             '<div class="flex items-center justify-between gap-1">' +
               '<span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Активні доручення</span>' +
-              '<span class="material-symbols-outlined text-[18px] text-light-warning dark:text-dark-warning" aria-hidden="true">assignment_late</span>' +
+              '<span class="material-symbols-outlined text-[18px] ' + (dueTodayDirsCount > 0 ? 'text-light-warning dark:text-dark-warning' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant') + '" aria-hidden="true">assignment_late</span>' +
             '</div>' +
-            '<div class="flex items-baseline justify-between gap-1">' +
+            '<div class="flex flex-wrap items-baseline justify-between gap-1">' +
               '<span class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface tabular-nums">' + activeDirectivesList.length + '</span>' +
             '</div>' +
             '<div class="pt-1 border-t border-light-outline dark:border-dark-outline">' +
-              '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container border border-light-warning dark:border-dark-warning text-light-on-warning-container dark:text-dark-on-warning-container font-label text-label-sm">' + dueTodayDirsCount + ' на контролі сьогодні</span>' +
+              '<span class="inline-flex items-center px-2 py-0.5 rounded-full border font-label text-label-sm ' +
+                (dueTodayDirsCount > 0
+                  ? 'bg-light-warning-container dark:bg-dark-warning-container border-light-warning dark:border-dark-warning text-light-on-warning-container dark:text-dark-on-warning-container'
+                  : 'bg-light-surface-variant dark:bg-dark-surface-variant border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant') + '">' + dueTodayDirsCount + ' на контролі сьогодні</span>' +
             '</div>' +
           '</article>' +
 
-          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
+          '<article class="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm h-full">' +
             '<div class="flex items-center justify-between gap-1">' +
               '<span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Працівників на зміні</span>' +
               '<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">badge</span>' +
             '</div>' +
-            '<div class="flex items-baseline justify-between gap-1">' +
+            '<div class="flex flex-wrap items-baseline justify-between gap-1">' +
               '<span class="font-display text-display-md text-light-on-surface dark:text-dark-on-surface tabular-nums">' + presentStaffCount + ' / ' + activeStaff.length + '</span>' +
             '</div>' +
             '<div class="pt-1 border-t border-light-outline dark:border-dark-outline">' +
@@ -7460,10 +7477,10 @@
           '</article>' +
         '</section>' +
 
-        '<!-- 2. Сітка 6 підпорядкованих бюро -->' +
-        '<section aria-label="Оперативний стан по 6 бюро" class="flex flex-col gap-gutter-sm">' +
+        '<!-- 2. Сітка підрозділів та бюро -->' +
+        '<section aria-label="Оперативний стан підрозділів" class="flex flex-col gap-gutter-sm">' +
           '<div class="flex items-center justify-between gap-gutter-md">' +
-            '<h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Оперативний стан по 6 бюро</h2>' +
+            '<h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Оперативний стан підрозділів (' + state.db.Bureaus.length + ')</h2>' +
             '<button type="button" id="cmd-open-admin" class="inline-flex items-center gap-1 text-light-primary dark:text-dark-primary hover:underline font-label text-label-md">Табель і графік →</button>' +
           '</div>' +
           '<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md items-stretch">' + bureauCardsHtml + '</div>' +
@@ -7475,10 +7492,13 @@
             '<header class="flex flex-col gap-gutter-sm pb-gutter-sm border-b border-light-outline dark:border-dark-outline">' +
               '<div class="flex items-center justify-between gap-gutter-md">' +
                 '<div class="flex items-center gap-gutter-sm">' +
-                  '<span class="material-symbols-outlined text-[20px] text-light-critical dark:text-dark-critical" aria-hidden="true">notifications_active</span>' +
+                  '<span class="material-symbols-outlined text-[20px] ' + (alerts.length > 0 ? 'text-light-critical dark:text-dark-critical' : 'text-light-primary dark:text-dark-primary') + '" aria-hidden="true">' + (alerts.length > 0 ? 'notifications_active' : 'notifications') + '</span>' +
                   '<h2 class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">Потребує уваги керівника</h2>' +
                 '</div>' +
-                '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-critical-container dark:bg-dark-critical-container border border-light-critical dark:border-dark-critical text-light-on-critical-container dark:text-dark-on-critical-container font-mono text-mono-sm tabular-nums">' + alerts.length + ' подій</span>' +
+                '<span class="inline-flex items-center px-2 py-0.5 rounded-full border font-mono text-mono-sm tabular-nums ' +
+                  (alerts.length > 0
+                    ? 'bg-light-critical-container dark:bg-dark-critical-container border-light-critical dark:border-dark-critical text-light-on-critical-container dark:text-dark-on-critical-container'
+                    : 'bg-light-surface-variant dark:bg-dark-surface-variant border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant') + '">' + alerts.length + ' подій</span>' +
               '</div>' +
               '<div role="tablist" aria-label="Фільтр подій контролю" class="flex flex-wrap items-center gap-1.5">' +
                 [
@@ -10261,8 +10281,8 @@
         if (st !== 'На робочому місці') nonOfficeDays++;
         var fullLabel = formatAvailabilityLabel(avRec);
         var cellText = compactMode ? getCompactAvailCode(st) : fullLabel;
-        return '<td class="' + (compactMode ? 'px-1 py-gutter-xs' : 'px-gutter-xs py-gutter-sm') + ' text-center">' +
-          '<button type="button" title="' + esc(formatUaShortDate(dObj.iso) + ' — ' + fullLabel) + '" ' + (editable ? ('data-edit-avail="' + esc(s.id) + '|' + esc(dObj.iso) + '"') : 'disabled') + ' class="' + (compactMode ? 'min-w-[26px] px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]') + ' rounded-full font-label ' + getAvailabilityBadgeClass(st) + (editable ? ' hover:opacity-85 cursor-pointer' : ' cursor-default') + '">' + esc(cellText) + '</button>' +
+        return '<td class="' + (compactMode ? 'px-0.5 py-gutter-xs' : 'px-gutter-xs py-gutter-sm') + ' text-center">' +
+          '<button type="button" aria-label="' + esc(shortName(s.full_name) + ', ' + formatUaShortDate(dObj.iso) + ': ' + fullLabel) + '" title="' + esc(formatUaShortDate(dObj.iso) + ' — ' + fullLabel) + '" ' + (editable ? ('data-edit-avail="' + esc(s.id) + '|' + esc(dObj.iso) + '"') : 'disabled') + ' class="' + (compactMode ? 'min-w-[26px] min-h-[28px] px-1 py-0.5 text-[11px]' : 'px-2 py-1 text-[11px]') + ' rounded-full font-label ' + getAvailabilityBadgeClass(st) + (editable ? ' hover:opacity-85 cursor-pointer' : ' cursor-default') + '">' + esc(cellText) + '</button>' +
         '</td>';
       }).join('');
 
@@ -10278,10 +10298,10 @@
         : '';
 
       return '<tr>' +
-        '<td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm border-r border-light-outline dark:border-dark-outline min-w-[220px]">' +
+        '<td class="sticky left-0 z-10 bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm border-r border-light-outline dark:border-dark-outline ' + (compactMode ? 'min-w-[185px]' : 'min-w-[220px]') + '">' +
           '<div class="flex items-start justify-between gap-1.5">' +
             '<div class="min-w-0">' +
-              '<p class="font-title text-title-md">' + esc(shortName(s.full_name)) + '</p>' +
+              '<p class="font-title text-title-md whitespace-nowrap">' + esc(shortName(s.full_name)) + '</p>' +
               '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(getBureauShortName(s.bureau_id)) + '</p>' +
             '</div>' +
             ((ahBadge || ahBtn) ? '<div class="flex flex-col items-end gap-1 shrink-0">' + ahBadge + ahBtn + '</div>' : '') +
@@ -10387,7 +10407,7 @@
               '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Останні 100 подій у системі: зміни статусів, входи, табель, бекапи</p>' +
             '</div>' +
             '<div class="flex flex-wrap items-center gap-gutter-xs">' +
-              '<select id="adm-audit-entity" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-1 font-label text-label-sm">' +
+              '<select id="adm-audit-entity" aria-label="Фільтр журналу за розділом" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-1 font-label text-label-sm">' +
                 auditEntities.map(function (en) {
                   return '<option value="' + esc(en) + '"' + ((state.filters.auditEntity || 'ALL') === en ? ' selected' : '') + '>' + (en === 'ALL' ? 'Всі розділи' : esc(en)) + '</option>';
                 }).join('') +
@@ -10416,7 +10436,7 @@
 
     container.innerHTML =
       '<!-- Матриця табеля присутності та чергувань -->' +
-      '<section aria-label="Матриця присутності та чергувань" class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
+      '<section aria-label="Матриця присутності та чергувань" class="min-w-0 max-w-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md overflow-hidden">' +
         '<div class="p-gutter-md border-b border-light-outline dark:border-dark-outline flex flex-col gap-gutter-sm">' +
           '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">' +
             '<div>' +
@@ -10439,20 +10459,20 @@
                   '<input id="av-custom-to" type="date" value="' + esc(rangeEnd) + '" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-1 font-mono text-mono-md">' +
                 '</div>'
               : '<div class="flex items-center gap-gutter-xs">' +
-                  '<button type="button" id="av-prev-period" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_left</span></button>' +
+                  '<button type="button" id="av-prev-period" aria-label="Попередній період" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span></button>' +
                   '<button type="button" id="av-curr-period" class="px-gutter-sm py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-md">' + currBtnLabel + '</button>' +
-                  '<button type="button" id="av-next-period" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">chevron_right</span></button>' +
+                  '<button type="button" id="av-next-period" aria-label="Наступний період" class="w-8 h-8 rounded border border-light-outline dark:border-dark-outline flex items-center justify-center"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span></button>' +
                 '</div>') +
           '</div>' +
         '</div>' +
-        '<div class="overflow-x-auto">' +
+        '<div class="overflow-x-auto max-w-full">' +
           '<table class="min-w-full w-full text-left border-collapse">' +
             '<thead class="bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline">' +
               '<tr>' +
-                '<th scope="col" class="sticky left-0 z-10 bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-md py-gutter-sm font-label text-label-md border-r border-light-outline dark:border-dark-outline min-w-[190px]">Працівник / Бюро</th>' +
+                '<th scope="col" class="sticky left-0 z-10 bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-md py-gutter-sm font-label text-label-md border-r border-light-outline dark:border-dark-outline ' + (compactMode ? 'min-w-[185px]' : 'min-w-[220px]') + '">Працівник / Бюро</th>' +
                 '<th scope="col" class="px-gutter-xs py-gutter-sm font-label text-label-sm text-center border-r border-light-outline dark:border-dark-outline whitespace-nowrap">Поза місцем</th>' +
                 weekDates.map(function (dObj) {
-                  return '<th scope="col" class="' + (compactMode ? 'px-1 py-1.5 text-[11px]' : 'px-gutter-sm py-gutter-sm text-label-md') + ' font-label text-center whitespace-nowrap">' + dayLabels[dObj.dowIdx] + (compactMode ? ('<br>' + dObj.dayNum) : (' ' + formatUaDayMonth(dObj.iso))) + '</th>';
+                  return '<th scope="col" class="' + (compactMode ? 'px-0.5 py-1.5 text-[11px]' : 'px-gutter-sm py-gutter-sm text-label-md') + ' font-label text-center whitespace-nowrap">' + dayLabels[dObj.dowIdx] + (compactMode ? ('<br>' + dObj.dayNum) : (' ' + formatUaDayMonth(dObj.iso))) + '</th>';
                 }).join('') +
               '</tr>' +
             '</thead>' +
@@ -10462,7 +10482,7 @@
       '</section>' +
 
       '<section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-start">' +
-        '<!-- Довідник бюро, Telegram та хмарний бекенд -->' +
+        '<!-- Довідник бюро та Telegram -->' +
         '<div class="flex flex-col gap-gutter-md">' +
           '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
             '<div class="flex items-center justify-between"><h2 class="font-headline text-title-lg">Довідник бюро</h2></div>' +
@@ -10473,6 +10493,17 @@
             '<h2 class="font-headline text-title-lg">Telegram Chat ID працівників</h2>' +
             '<div class="flex flex-col">' + staffTgHtml + '</div>' +
           '</article>' +
+        '</div>' +
+
+        '<!-- Штатний розпис, API та Бекапи (праворуч від Довідника бюро) -->' +
+        '<div class="flex flex-col gap-gutter-md">' +
+          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<h2 class="font-headline text-title-lg">Штатний розпис (персонал)</h2>' +
+              (isAdmin() ? '<button type="button" id="adm-new-staff" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">+ Додати працівника</button>' : '') +
+            '</div>' +
+            '<div class="flex flex-col gap-gutter-sm">' + staffAdminHtml + '</div>' +
+          '</article>' +
 
           '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">' +
             '<h2 class="font-headline text-title-lg">Підключення API, Бекап та Звіти</h2>' +
@@ -10482,21 +10513,10 @@
               '<button type="button" id="adm-save-api" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Зберегти</button>' +
             '</div>' +
             '<div class="flex flex-wrap gap-gutter-sm pt-gutter-xs">' +
-              (isAdmin() ? '<button type="button" id="adm-backup-sheets" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-md"><span class="material-symbols-outlined text-[16px]">cloud_upload</span>Бекап у Google Таблицю зараз</button>' : '') +
-              '<button type="button" id="adm-export-reports" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-md"><span class="material-symbols-outlined text-[16px]">download</span>Експорт звітів (.xlsx / .csv)</button>' +
-              '<button type="button" id="adm-reset-demo" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline text-light-warning dark:text-dark-warning font-label text-label-md"><span class="material-symbols-outlined text-[16px]">restart_alt</span>Скинути локальний кеш</button>' +
+              (isAdmin() ? '<button type="button" id="adm-backup-sheets" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-md"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">cloud_upload</span>Бекап у Google Таблицю зараз</button>' : '') +
+              '<button type="button" id="adm-export-reports" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline font-label text-label-md"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>Експорт звітів (.xlsx / .csv)</button>' +
+              '<button type="button" id="adm-reset-demo" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-light-outline dark:border-dark-outline text-light-warning dark:text-dark-warning font-label text-label-md"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>Скинути локальний кеш</button>' +
             '</div>' +
-          '</article>' +
-        '</div>' +
-
-        '<!-- Штатний розпис (праворуч від Довідника бюро) -->' +
-        '<div class="flex flex-col gap-gutter-md">' +
-          '<article class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
-            '<div class="flex items-center justify-between gap-2">' +
-              '<h2 class="font-headline text-title-lg">Штатний розпис (персонал)</h2>' +
-              (isAdmin() ? '<button type="button" id="adm-new-staff" class="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">+ Додати працівника</button>' : '') +
-            '</div>' +
-            '<div class="flex flex-col gap-gutter-sm">' + staffAdminHtml + '</div>' +
           '</article>' +
         '</div>' +
       '</section>' +

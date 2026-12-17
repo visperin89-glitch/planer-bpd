@@ -1439,7 +1439,7 @@
     var bodyHtml = '';
     if (kiasState.summaryError) {
       bodyHtml =
-        '<div class="p-gutter-md rounded-lg border border-light-critical bg-light-critical-container text-light-on-critical-container font-body text-body-md">' +
+        '<div class="p-gutter-md rounded-lg border border-light-critical dark:border-dark-critical bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container font-body text-body-md">' +
           esc(kiasState.summaryError) +
         '</div>';
     } else if (kiasState.tab === 'overview') {

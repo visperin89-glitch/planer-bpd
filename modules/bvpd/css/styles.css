@@ -47,8 +47,8 @@
     /* Типографіка */
     --text-primary: #0F172A;
     --text-secondary: #475569;
-    --text-muted: #64748B;
-    --text-readonly: #64748B;
+    --text-muted: #475569;
+    --text-readonly: #475569;
 
     /* Поля вводу */
     --input-bg: #F8FAFC;
@@ -134,7 +134,7 @@
     /* Типографіка */
     --text-primary: #F1F5F9;
     --text-secondary: #94A3B8;
-    --text-muted: #64748B;
+    --text-muted: #94A3B8;
     --text-readonly: #94A3B8;
 
     /* Поля вводу */
@@ -258,6 +258,7 @@ button, input, select, textarea {
     display: flex;
     align-items: center;
     gap: 10px;
+    flex: 1 1 auto;
     min-width: 0;
 }
 
@@ -278,15 +279,16 @@ button, input, select, textarea {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex: 1 1 auto;
     min-width: 0;
 }
 
 .app-title {
     margin: 0;
     font-family: 'Geologica', 'Inter', sans-serif;
-    font-size: 20px;
+    font-size: 18px;
     font-weight: 600;
-    line-height: 28px;
+    line-height: 24px;
     letter-spacing: -0.3px;
     color: var(--text-primary);
     white-space: nowrap;
@@ -613,7 +615,7 @@ button, input, select, textarea {
     background-color: var(--neutral-bg);
     border: 1px solid var(--neutral-border);
     color: var(--neutral);
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
     flex-shrink: 0;
 }
@@ -961,6 +963,8 @@ textarea {
 }
 
 select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
     appearance: none;
     padding-right: 34px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
@@ -968,6 +972,10 @@ select {
     background-position: right 10px center;
     background-size: 16px 16px;
     text-overflow: ellipsis;
+}
+
+select::-ms-expand {
+    display: none;
 }
 
 [data-theme="dark"] select {
@@ -1022,16 +1030,23 @@ select {
 /* Сегментовані картки типу провадження */
 .radio-group {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
+}
+
+@media (max-width: 1180px) {
+    .radio-group {
+        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    }
 }
 
 .radio-label {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
     min-height: 44px;
-    padding: 8px 12px;
+    padding: 8px 10px;
     margin-bottom: 0;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-input);
@@ -1040,6 +1055,7 @@ select {
     font-size: 13px;
     font-weight: 500;
     line-height: 1.3;
+    overflow-wrap: break-word;
     cursor: pointer;
     transition: all 120ms ease-out;
 }
@@ -1797,7 +1813,7 @@ select {
 }
 
 .drawer-group-label {
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
     letter-spacing: 0.3px;
     text-transform: uppercase;
@@ -2316,6 +2332,9 @@ select {
     }
     .mobile-nav-chip {
         flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        min-height: 36px;
         padding: 6px 12px;
         border-radius: var(--radius-full);
         background-color: var(--surface-subtle);
@@ -2358,10 +2377,14 @@ select {
         border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
         padding: 10px 16px calc(24px + env(safe-area-inset-bottom, 0px));
         box-shadow: var(--shadow-modal);
+        visibility: hidden;
+        pointer-events: none;
         transform: translateY(105%);
-        transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+        transition: transform 200ms cubic-bezier(0.2, 0, 0, 1), visibility 200ms linear;
     }
     .actions-drawer.open {
+        visibility: visible;
+        pointer-events: auto;
         transform: translateY(0);
     }
     .sheet-handle {
@@ -2655,12 +2678,22 @@ html.is-embedded .app-header {
 }
 
 html.is-embedded .workspace-grid {
-    padding-top: 16px;
+    max-width: 100%;
+    padding: 14px 16px;
+    gap: 16px;
 }
 
-html.is-embedded .nav-rail,
-html.is-embedded .actions-drawer {
-    top: 16px;
+@media (min-width: 1024px) and (max-width: 1280px) {
+    html.is-embedded .workspace-grid {
+        grid-template-columns: 200px minmax(0, 1fr) 288px;
+    }
+}
+
+@media (min-width: 1024px) {
+    html.is-embedded .nav-rail,
+    html.is-embedded .actions-drawer {
+        top: 16px;
+    }
 }
 
 html.is-embedded .form-section {
@@ -2668,6 +2701,10 @@ html.is-embedded .form-section {
 }
 
 @media (max-width: 1023px) {
+    html.is-embedded .actions-drawer {
+        top: auto;
+        bottom: 0;
+    }
     html.is-embedded .mobile-section-nav {
         top: 0;
     }

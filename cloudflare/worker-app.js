@@ -20,6 +20,14 @@ function normalizeRepresentativeTypeServer(val) {
   return '';
 }
 
+function normalizeIntakeChannelServer(val) {
+  const s = String(val || '').trim();
+  if (s === 'Прийнято у бюро' || s === 'bureau') return 'Прийнято у бюро';
+  if (s === 'КЕП' || s === 'kep') return 'КЕП';
+  if (s === 'Пошта' || s === 'post') return 'Пошта';
+  return '';
+}
+
 function formatUaPhone(raw) {
   const s = String(raw || '').trim();
   if (!s) return '';
@@ -186,6 +194,7 @@ function buildCaseSearchText(rec) {
     rec?.representative_phone || '',
     extractPhoneDigits(rec?.representative_phone || ''),
     rec?.representative_basis || '',
+    normalizeIntakeChannelServer(rec?.intake_channel),
     extraParts,
     yearVal
   ].join(' ').toLowerCase();
@@ -257,7 +266,8 @@ function mapClientCaseRow(r) {
     representative_type: normalizeRepresentativeTypeServer(r.representative_type),
     representative_name: r.representative_name || '',
     representative_phone: formatUaPhone(r.representative_phone || ''),
-    representative_basis: r.representative_basis || ''
+    representative_basis: r.representative_basis || '',
+    intake_channel: normalizeIntakeChannelServer(r.intake_channel)
   };
   if (r.client_full_name !== undefined) out.client_full_name = r.client_full_name || '';
   if (r.client_phone !== undefined) out.client_phone = formatUaPhone(r.client_phone || '');
@@ -718,7 +728,8 @@ async function readClientsMeta(env, actor) {
     env.DB.prepare("SELECT bureau_id, COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND bureau_id <> '' GROUP BY bureau_id"),
     env.DB.prepare('SELECT category, COUNT(*) AS cnt FROM clients GROUP BY category'),
     env.DB.prepare("SELECT DISTINCT case_year FROM client_cases WHERE case_year <> '' ORDER BY case_year DESC"),
-    env.DB.prepare('SELECT law_category, COUNT(*) AS cnt FROM client_cases GROUP BY law_category')
+    env.DB.prepare('SELECT law_category, COUNT(*) AS cnt FROM client_cases GROUP BY law_category'),
+    env.DB.prepare('SELECT intake_channel, COUNT(*) AS cnt FROM client_cases GROUP BY intake_channel')
   ];
 
   if (me) {
@@ -776,6 +787,15 @@ async function readClientsMeta(env, actor) {
     else caseLawCategoryCounts[lc] = (caseLawCategoryCounts[lc] || 0) + cnt;
   }
 
+  const caseIntakeChannelCounts = {};
+  let emptyCaseIntakeChannelCount = 0;
+  for (const r of (results[idx++]?.results || [])) {
+    const cnt = Number(r.cnt) || 0;
+    const ic = normalizeIntakeChannelServer(r.intake_channel);
+    if (!ic) emptyCaseIntakeChannelCount += cnt;
+    else caseIntakeChannelCounts[ic] = (caseIntakeChannelCounts[ic] || 0) + cnt;
+  }
+
   const recentCases = [];
   if (me) {
     const myRes = results[idx++]?.results || [];
@@ -817,6 +837,8 @@ async function readClientsMeta(env, actor) {
     emptyCategoryCount,
     caseLawCategoryCounts,
     emptyCaseLawCategoryCount,
+    caseIntakeChannelCounts,
+    emptyCaseIntakeChannelCount,
     availableYears,
     recentCases,
     alertCases
@@ -1787,7 +1809,7 @@ async function handleApiPost(request, env, ctx) {
       record.category = derived.category;
       const cleanRnokpp = String(record.rnokpp || '').trim();
       const rawRnokppStatus = String(record.rnokpp_status || '').trim();
-      const cleanRnokppStatus = cleanRnokpp ? '' : (rawRnokppStatus === 'child' || rawRnokppStatus === 'refused' ? rawRnokppStatus : '');
+      const cleanRnokppStatus = cleanRnokpp ? '' : ((rawRnokppStatus === 'child' || rawRnokppStatus === 'refused' || rawRnokppStatus === 'not_specified') ? rawRnokppStatus : '');
       record.rnokpp_status = cleanRnokppStatus;
       await env.DB.prepare(
         `INSERT INTO clients (
@@ -1836,6 +1858,7 @@ async function handleApiPost(request, env, ctx) {
       record.representative_name = String(record.representative_name || '').trim();
       record.representative_phone = formatUaPhone(record.representative_phone || '');
       record.representative_basis = String(record.representative_basis || '').trim();
+      record.intake_channel = normalizeIntakeChannelServer(record.intake_channel);
       const caseSearchText = buildCaseSearchText(record);
       await env.DB.prepare(
         `INSERT INTO client_cases (
@@ -1845,8 +1868,9 @@ async function handleApiPost(request, env, ctx) {
            replace_order_num, replace_order_date, terminate_order_num, terminate_order_date,
            extra_orders_json, dossier_checklist_json, notes, created_by, created_at, updated_at,
            case_year, search_text,
-           representative_client_id, representative_type, representative_name, representative_phone, representative_basis
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           representative_client_id, representative_type, representative_name, representative_phone, representative_basis,
+           intake_channel
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            client_id=excluded.client_id, kias_number=excluded.kias_number, service_type=excluded.service_type,
            law_category=excluded.law_category, law_subcategory=excluded.law_subcategory,
@@ -1864,7 +1888,8 @@ async function handleApiPost(request, env, ctx) {
            representative_type=excluded.representative_type,
            representative_name=excluded.representative_name,
            representative_phone=excluded.representative_phone,
-           representative_basis=excluded.representative_basis`
+           representative_basis=excluded.representative_basis,
+           intake_channel=excluded.intake_channel`
       ).bind(
         record.id, record.client_id || '', record.kias_number || '', record.service_type || '',
         record.law_category, record.law_subcategory, record.case_title || '',
@@ -1876,7 +1901,8 @@ async function handleApiPost(request, env, ctx) {
         record.terminate_order_num || '', record.terminate_order_date || '',
         extraOrdersJson, dossierChecklistJson, record.notes || '', record.created_by || me.id, record.created_at, record.updated_at,
         caseYear, caseSearchText,
-        record.representative_client_id, record.representative_type, record.representative_name, record.representative_phone, record.representative_basis
+        record.representative_client_id, record.representative_type, record.representative_name, record.representative_phone, record.representative_basis,
+        record.intake_channel
       ).run();
       await logAudit(env, actor, action, 'ClientCases', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} справу БВПД: ${record.kias_number || record.case_title || record.id}`);
       return jsonResponse({ ok: true, record });
@@ -2257,6 +2283,7 @@ async function handleCasesList(request, url, env) {
   const assigned = String(url.searchParams.get('assigned') || 'ALL').trim() || 'ALL';
   const year = String(url.searchParams.get('year') || 'ALL').trim() || 'ALL';
   const lawCategory = String(url.searchParams.get('lawCategory') || 'ALL').trim() || 'ALL';
+  const intakeChannel = String(url.searchParams.get('intakeChannel') || 'ALL').trim() || 'ALL';
   const onlyMine = url.searchParams.get('onlyMine') === '1' || url.searchParams.get('onlyMine') === 'true';
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
   const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
@@ -2289,6 +2316,13 @@ async function handleCasesList(request, url, env) {
   } else if (lawCategory !== 'ALL') {
     whereClauses.push('cc.law_category = ?');
     binds.push(lawCategory);
+  }
+
+  if (intakeChannel === '__EMPTY__') {
+    whereClauses.push("TRIM(cc.intake_channel) = ''");
+  } else if (intakeChannel !== 'ALL') {
+    whereClauses.push('cc.intake_channel = ?');
+    binds.push(normalizeIntakeChannelServer(intakeChannel));
   }
 
   if (onlyMine && actor.staff.id) {

@@ -28,54 +28,76 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnThemeLight = document.getElementById('btnThemeLight');
     const btnThemeDark = document.getElementById('btnThemeDark');
 
-    // Вибір типу звернення перед роботою з формою (4 режими БВПД)
+    // Вибір типу звернення перед роботою з формою (4 режими БВПД × 3 способи прийняття)
+    const BVPD_INTAKE_CHANNELS = {
+        bureau: { key: 'bureau', label: 'Прийнято у бюро', shortLabel: 'У бюро' },
+        kep: { key: 'kep', label: 'КЕП', shortLabel: 'КЕП' },
+        post: { key: 'post', label: 'Пошта', shortLabel: 'Пошта' }
+    };
     const BVPD_WORKFLOW_MODES = {
         lawyer: {
             label: 'Призначення адвоката',
             dbLabel: 'Адвокат · Активна',
             tone: 'lawyer',
-            docsCount: 4,
-            quickPreviewId: 'btnPreviewDoc',
+            docsCountBureau: 4,
+            docsCountRemote: 3,
+            quickPreviewBureau: 'btnPreviewDoc',
+            quickPreviewRemote: 'btnPreviewTalon',
             autoSyncCase: { assigned_type: 'Адвокат', status: 'Активна' }
         },
         employee: {
             label: 'Уповноваження працівника',
             dbLabel: 'Працівник · Активна',
             tone: 'employee',
-            docsCount: 4,
-            quickPreviewId: 'btnPreviewDoc',
+            docsCountBureau: 4,
+            docsCountRemote: 3,
+            quickPreviewBureau: 'btnPreviewDoc',
+            quickPreviewRemote: 'btnPreviewTalon',
             autoSyncCase: { assigned_type: 'Працівник', status: 'Активна' }
         },
         return: {
             label: 'Повернення заяви',
             dbLabel: 'Повернення · Повернуто',
             tone: 'return',
-            docsCount: 1,
-            quickPreviewId: 'btnPreviewTalonViolation',
+            docsCountBureau: 2,
+            docsCountRemote: 1,
+            quickPreviewBureau: 'btnPreviewDocReturn',
+            quickPreviewRemote: 'btnPreviewTalonViolation',
             autoSyncCase: { assigned_type: 'Повернення', status: 'Повернуто' }
         },
         refusal: {
             label: 'Відмова',
             dbLabel: 'Відмова · Відмова',
             tone: 'refusal',
-            docsCount: 2,
-            quickPreviewId: 'btnPreviewDocRefusal',
+            docsCountBureau: 2,
+            docsCountRemote: 1,
+            quickPreviewBureau: 'btnPreviewDocRefusal',
+            quickPreviewRemote: 'btnPreviewTalonRefusal',
             autoSyncCase: { assigned_type: 'Відмова', status: 'Відмова' }
         }
     };
     let currentBvpdMode = '';
+    let currentBvpdIntake = 'bureau';
+
+    function isRemoteIntakeChannel() {
+        return currentBvpdIntake === 'kep' || currentBvpdIntake === 'post';
+    }
+
+    function getCurrentIntakeChannelLabel() {
+        return (BVPD_INTAKE_CHANNELS[currentBvpdIntake] || BVPD_INTAKE_CHANNELS.bureau).label;
+    }
 
     function getActiveModeAutoSyncCase(fallback) {
         const cfg = BVPD_WORKFLOW_MODES[currentBvpdMode];
         return cfg ? { assigned_type: cfg.autoSyncCase.assigned_type, status: cfg.autoSyncCase.status } : fallback;
     }
 
-    function setBvpdMode(modeKey) {
-        const cfg = BVPD_WORKFLOW_MODES[modeKey];
+    function syncActiveModeHeaderUI() {
+        const cfg = BVPD_WORKFLOW_MODES[currentBvpdMode];
+        const intakeCfg = BVPD_INTAKE_CHANNELS[currentBvpdIntake] || BVPD_INTAKE_CHANNELS.bureau;
         if (!cfg) return;
-        currentBvpdMode = modeKey;
-        document.body.dataset.bvpdMode = modeKey;
-        document.body.classList.remove('bvpd-mode-selecting');
+        const remote = isRemoteIntakeChannel();
+        const docsCount = remote ? cfg.docsCountRemote : cfg.docsCountBureau;
 
         const activeBar = document.getElementById('activeModeBar');
         const activeTitle = document.getElementById('activeModeTitle');
@@ -84,14 +106,53 @@ document.addEventListener('DOMContentLoaded', function () {
         const mobDocsSpan = document.querySelector('#btnOpenActionsSheet span');
 
         if (activeBar) activeBar.dataset.tone = cfg.tone;
-        if (activeTitle) activeTitle.textContent = 'Режим: ' + cfg.label;
+        if (activeTitle) activeTitle.textContent = 'Режим: ' + cfg.label + ' · ' + intakeCfg.label;
         if (activeDbBadge) activeDbBadge.textContent = 'База клієнтів: ' + cfg.dbLabel;
-        if (drawerBadge) drawerBadge.textContent = cfg.label;
-        if (mobDocsSpan) mobDocsSpan.textContent = 'Документи (' + cfg.docsCount + ') ▴';
+        if (drawerBadge) drawerBadge.textContent = cfg.label + ' · ' + intakeCfg.shortLabel;
+        if (mobDocsSpan) mobDocsSpan.textContent = 'Документи (' + docsCount + ') ▴';
 
-        document.querySelectorAll('.mode-card[data-bvpd-mode]').forEach(card => {
-            card.classList.toggle('is-current', card.getAttribute('data-bvpd-mode') === modeKey);
+        document.querySelectorAll('#activeIntakeSwitcher [data-switch-intake]').forEach(btn => {
+            const active = btn.getAttribute('data-switch-intake') === currentBvpdIntake;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
+
+        document.querySelectorAll('.mode-card[data-mode-card]').forEach(card => {
+            const isCurCard = card.getAttribute('data-mode-card') === currentBvpdMode;
+            card.classList.toggle('is-current', isCurCard);
+            card.querySelectorAll('.mode-intake-btn').forEach(btn => {
+                const isActiveBtn = isCurCard && btn.getAttribute('data-bvpd-intake') === currentBvpdIntake;
+                btn.classList.toggle('is-active', isActiveBtn);
+            });
+        });
+    }
+
+    function setBvpdIntakeChannel(intakeKey) {
+        const nextKey = BVPD_INTAKE_CHANNELS[intakeKey] ? intakeKey : 'bureau';
+        currentBvpdIntake = nextKey;
+        document.body.dataset.bvpdIntake = nextKey;
+
+        if (nextKey === 'bureau') {
+            ['applicantPhoneNotSpecified', 'applicantAddressNotSpecified', 'applicantPassportNotSpecified', 'clientBirthDateNotSpecified', 'clientRnokppNotSpecified'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = false;
+            });
+        }
+        if (typeof syncNotSpecifiedFields === 'function') syncNotSpecifiedFields();
+        if (typeof syncRnokppDisabledState === 'function') syncRnokppDisabledState();
+        if (typeof syncSameAsRepFields === 'function') syncSameAsRepFields();
+        if (currentBvpdMode) syncActiveModeHeaderUI();
+        if (typeof updateNavStatus === 'function') updateNavStatus();
+    }
+
+    function setBvpdMode(modeKey, intakeKey) {
+        const cfg = BVPD_WORKFLOW_MODES[modeKey];
+        if (!cfg) return;
+        currentBvpdMode = modeKey;
+        document.body.dataset.bvpdMode = modeKey;
+        document.body.classList.remove('bvpd-mode-selecting');
+        setBvpdIntakeChannel(intakeKey || currentBvpdIntake || 'bureau');
+        syncActiveModeHeaderUI();
 
         try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); }
     }
@@ -107,20 +168,22 @@ document.addEventListener('DOMContentLoaded', function () {
         if (options.handoffName) {
             currentBvpdMode = '';
             delete document.body.dataset.bvpdMode;
+            setBvpdIntakeChannel('bureau');
             if (bannerEl) {
-                bannerEl.textContent = 'Дані клієнта «' + options.handoffName + '» вже підтягнуто — оберіть тип звернення.';
+                bannerEl.textContent = 'Дані клієнта «' + options.handoffName + '» вже підтягнуто — оберіть тип звернення та спосіб прийняття.';
                 bannerEl.style.display = 'block';
             }
             if (backBtn) backBtn.style.display = 'none';
         } else if (options.preserveData && currentBvpdMode) {
             if (bannerEl) {
-                bannerEl.textContent = 'Введені дані форми збережено — оберіть новий тип звернення або поверніться до форми.';
+                bannerEl.textContent = 'Введені дані форми збережено — оберіть новий тип звернення і спосіб прийняття або поверніться до форми.';
                 bannerEl.style.display = 'block';
             }
             if (backBtn) backBtn.style.display = 'inline-flex';
         } else {
             currentBvpdMode = '';
             delete document.body.dataset.bvpdMode;
+            setBvpdIntakeChannel('bureau');
             if (bannerEl) {
                 bannerEl.textContent = '';
                 bannerEl.style.display = 'none';
@@ -128,22 +191,33 @@ document.addEventListener('DOMContentLoaded', function () {
             if (backBtn) backBtn.style.display = 'none';
         }
 
-        document.querySelectorAll('.mode-card[data-bvpd-mode]').forEach(card => {
-            card.classList.toggle('is-current', Boolean(currentBvpdMode) && card.getAttribute('data-bvpd-mode') === currentBvpdMode);
+        document.querySelectorAll('.mode-card[data-mode-card]').forEach(card => {
+            const isCurCard = Boolean(currentBvpdMode) && card.getAttribute('data-mode-card') === currentBvpdMode;
+            card.classList.toggle('is-current', isCurCard);
+            card.querySelectorAll('.mode-intake-btn').forEach(btn => {
+                btn.classList.toggle('is-active', isCurCard && btn.getAttribute('data-bvpd-intake') === currentBvpdIntake);
+            });
         });
 
         try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); }
     }
 
-    document.querySelectorAll('.mode-card[data-bvpd-mode]').forEach(card => {
-        card.addEventListener('click', () => {
-            const m = card.getAttribute('data-bvpd-mode') || '';
-            if (BVPD_WORKFLOW_MODES[m]) setBvpdMode(m);
+    document.querySelectorAll('.mode-intake-btn[data-bvpd-mode][data-bvpd-intake]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const m = btn.getAttribute('data-bvpd-mode') || '';
+            const ic = btn.getAttribute('data-bvpd-intake') || 'bureau';
+            if (BVPD_WORKFLOW_MODES[m]) setBvpdMode(m, ic);
+        });
+    });
+    document.querySelectorAll('#activeIntakeSwitcher [data-switch-intake]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const ic = btn.getAttribute('data-switch-intake') || 'bureau';
+            setBvpdIntakeChannel(ic);
         });
     });
     document.getElementById('btnChangeBvpdMode')?.addEventListener('click', () => openModeSelector({ preserveData: true }));
     document.getElementById('btnBackToFormFromSelector')?.addEventListener('click', () => {
-        if (currentBvpdMode && BVPD_WORKFLOW_MODES[currentBvpdMode]) setBvpdMode(currentBvpdMode);
+        if (currentBvpdMode && BVPD_WORKFLOW_MODES[currentBvpdMode]) setBvpdMode(currentBvpdMode, currentBvpdIntake);
     });
 
     function escHtmlBvpd(str) {
@@ -586,9 +660,56 @@ document.addEventListener('DOMContentLoaded', function () {
     const clientRnokppReqStar = document.getElementById('clientRnokppReqStar');
     const clientIsChildCheckbox = document.getElementById('clientIsChild');
     const clientNoRnokppRefusalCheckbox = document.getElementById('clientNoRnokppRefusal');
+    const clientRnokppNotSpecifiedCheckbox = document.getElementById('clientRnokppNotSpecified');
     const clientRnokppAutoHint = document.getElementById('clientRnokppAutoHint');
     const clientRnokppWarning = document.getElementById('clientRnokppWarning');
     const clientBirthDateInput = document.getElementById('clientBirthDate');
+
+    const NOT_SPECIFIED_FIELD_MAP = [
+        { inputId: 'applicantPhone', checkId: 'applicantPhoneNotSpecified', starId: 'applicantPhoneReqStar' },
+        { inputId: 'applicantAddress', checkId: 'applicantAddressNotSpecified', starId: 'applicantAddressReqStar' },
+        { inputId: 'applicantPassport', checkId: 'applicantPassportNotSpecified', starId: 'applicantPassportReqStar' },
+        { inputId: 'clientBirthDate', checkId: 'clientBirthDateNotSpecified', starId: 'clientBirthDateReqStar' }
+    ];
+
+    function isFieldMarkedNotSpecified(inputId) {
+        if (!isRemoteIntakeChannel()) return false;
+        if (inputId === 'clientRnokpp') return Boolean(clientRnokppNotSpecifiedCheckbox?.checked);
+        const item = NOT_SPECIFIED_FIELD_MAP.find(f => f.inputId === inputId);
+        return Boolean(item && document.getElementById(item.checkId)?.checked);
+    }
+
+    function syncNotSpecifiedFields() {
+        const remote = isRemoteIntakeChannel();
+        NOT_SPECIFIED_FIELD_MAP.forEach(item => {
+            const inp = document.getElementById(item.inputId);
+            const chk = document.getElementById(item.checkId);
+            const star = document.getElementById(item.starId);
+            const skip = Boolean(remote && chk?.checked);
+            if (inp) {
+                inp.disabled = skip;
+                if (skip) {
+                    inp.value = '';
+                    inp.classList.remove('error-border');
+                    if (item.inputId === 'clientBirthDate') {
+                        inp.dataset.autoFromRnokpp = '';
+                    }
+                }
+            }
+            if (star) star.style.display = skip ? 'none' : 'inline';
+        });
+    }
+
+    NOT_SPECIFIED_FIELD_MAP.forEach(item => {
+        const chk = document.getElementById(item.checkId);
+        chk?.addEventListener('change', () => {
+            syncNotSpecifiedFields();
+            if (item.inputId === 'applicantPhone' || item.inputId === 'applicantAddress') {
+                syncSameAsRepFields();
+            }
+            updateNavStatus();
+        });
+    });
 
     const bvpdRepresentativePanel = document.getElementById('bvpdRepresentativePanel');
     const bvpdRepSummaryBanner = document.getElementById('bvpdRepSummaryBanner');
@@ -748,11 +869,16 @@ document.addEventListener('DOMContentLoaded', function () {
     function getClientRnokppStatus() {
         if (clientIsChildCheckbox?.checked) return 'child';
         if (clientNoRnokppRefusalCheckbox?.checked) return 'refused';
+        if (isRemoteIntakeChannel() && clientRnokppNotSpecifiedCheckbox?.checked) return 'not_specified';
         return '';
     }
 
     function syncRnokppDisabledState() {
-        const exempt = Boolean(clientIsChildCheckbox?.checked || clientNoRnokppRefusalCheckbox?.checked);
+        const exempt = Boolean(
+            clientIsChildCheckbox?.checked ||
+            clientNoRnokppRefusalCheckbox?.checked ||
+            (isRemoteIntakeChannel() && clientRnokppNotSpecifiedCheckbox?.checked)
+        );
         if (clientRnokppInput) {
             clientRnokppInput.disabled = exempt;
             if (exempt) {
@@ -813,8 +939,9 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     clientIsChildCheckbox?.addEventListener('change', () => {
-        if (clientIsChildCheckbox.checked && clientNoRnokppRefusalCheckbox) {
-            clientNoRnokppRefusalCheckbox.checked = false;
+        if (clientIsChildCheckbox.checked) {
+            if (clientNoRnokppRefusalCheckbox) clientNoRnokppRefusalCheckbox.checked = false;
+            if (clientRnokppNotSpecifiedCheckbox) clientRnokppNotSpecifiedCheckbox.checked = false;
         }
         syncRnokppDisabledState();
         syncRepresentativePanelVisibility();
@@ -822,8 +949,18 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     clientNoRnokppRefusalCheckbox?.addEventListener('change', () => {
-        if (clientNoRnokppRefusalCheckbox.checked && clientIsChildCheckbox) {
-            clientIsChildCheckbox.checked = false;
+        if (clientNoRnokppRefusalCheckbox.checked) {
+            if (clientIsChildCheckbox) clientIsChildCheckbox.checked = false;
+            if (clientRnokppNotSpecifiedCheckbox) clientRnokppNotSpecifiedCheckbox.checked = false;
+        }
+        syncRnokppDisabledState();
+        updateNavStatus();
+    });
+
+    clientRnokppNotSpecifiedCheckbox?.addEventListener('change', () => {
+        if (clientRnokppNotSpecifiedCheckbox.checked) {
+            if (clientIsChildCheckbox) clientIsChildCheckbox.checked = false;
+            if (clientNoRnokppRefusalCheckbox) clientNoRnokppRefusalCheckbox.checked = false;
         }
         syncRnokppDisabledState();
         updateNavStatus();
@@ -1700,6 +1837,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (clientIsChildCheckbox) clientIsChildCheckbox.checked = false;
         if (clientNoRnokppRefusalCheckbox) clientNoRnokppRefusalCheckbox.checked = false;
+        if (clientRnokppNotSpecifiedCheckbox) clientRnokppNotSpecifiedCheckbox.checked = false;
+        NOT_SPECIFIED_FIELD_MAP.forEach(item => {
+            const chk = document.getElementById(item.checkId);
+            if (chk) chk.checked = false;
+        });
+        syncNotSpecifiedFields();
         syncRnokppDisabledState();
         if (clientRnokppInput) clientRnokppInput.value = '';
         if (clientRnokppWarning) clientRnokppWarning.style.display = 'none';
@@ -1781,12 +1924,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
         commonFields.forEach(id => {
             const el = document.getElementById(id);
-            if (el && !el.value.trim()) { el.classList.add('error-border'); isValid = false; }
-            else if (el) { el.classList.remove('error-border'); }
+            if (!el) return;
+            if (isFieldMarkedNotSpecified(id)) {
+                el.classList.remove('error-border');
+                return;
+            }
+            if (!el.value.trim()) { el.classList.add('error-border'); isValid = false; }
+            else { el.classList.remove('error-border'); }
         });
 
         // Валідація блоку «Додаткова інформація про клієнта» (не йде в DOCX)
-        const rnokppExempt = Boolean(clientIsChildCheckbox?.checked || clientNoRnokppRefusalCheckbox?.checked);
+        const rnokppExempt = Boolean(
+            clientIsChildCheckbox?.checked ||
+            clientNoRnokppRefusalCheckbox?.checked ||
+            isFieldMarkedNotSpecified('clientRnokpp')
+        );
         if (clientRnokppInput) {
             if (rnokppExempt) {
                 clientRnokppInput.classList.remove('error-border');
@@ -1796,7 +1948,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     clientRnokppInput.classList.add('error-border');
                     isValid = false;
                     if (!customValidationMsg) {
-                        customValidationMsg = 'Введіть коректний 10-значний РНОКПП або позначте «Дитина» / «Відмова від РНОКПП».';
+                        customValidationMsg = isRemoteIntakeChannel()
+                            ? 'Введіть коректний 10-значний РНОКПП або позначте «Дитина» / «Відмова від РНОКПП» / «Не зазначено клієнтом».'
+                            : 'Введіть коректний 10-значний РНОКПП або позначте «Дитина» / «Відмова від РНОКПП».';
                     }
                 } else {
                     clientRnokppInput.classList.remove('error-border');
@@ -1804,18 +1958,22 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         if (clientBirthDateInput) {
-            const birthVal = String(clientBirthDateInput.value || '').trim();
-            const birthValid = typeof window.isValidUaBirthDate === 'function'
-                ? window.isValidUaBirthDate(birthVal)
-                : /^\d{2}\.\d{2}\.\d{4}$/.test(birthVal);
-            if (!birthValid) {
-                clientBirthDateInput.classList.add('error-border');
-                isValid = false;
-                if (!customValidationMsg) {
-                    customValidationMsg = 'Введіть коректну дату народження клієнта у форматі дд.мм.рррр.';
-                }
-            } else {
+            if (isFieldMarkedNotSpecified('clientBirthDate')) {
                 clientBirthDateInput.classList.remove('error-border');
+            } else {
+                const birthVal = String(clientBirthDateInput.value || '').trim();
+                const birthValid = typeof window.isValidUaBirthDate === 'function'
+                    ? window.isValidUaBirthDate(birthVal)
+                    : /^\d{2}\.\d{2}\.\d{4}$/.test(birthVal);
+                if (!birthValid) {
+                    clientBirthDateInput.classList.add('error-border');
+                    isValid = false;
+                    if (!customValidationMsg) {
+                        customValidationMsg = 'Введіть коректну дату народження клієнта у форматі дд.мм.рррр.';
+                    }
+                } else {
+                    clientBirthDateInput.classList.remove('error-border');
+                }
             }
         }
 
@@ -1962,7 +2120,10 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('closeActionsSheetBtn')?.addEventListener('click', closeActionsSheet);
     sheetBackdrop?.addEventListener('click', closeActionsSheet);
     document.getElementById('btnMobileQuickPreview')?.addEventListener('click', () => {
-        const previewId = BVPD_WORKFLOW_MODES[currentBvpdMode]?.quickPreviewId || 'btnPreviewDoc';
+        const cfg = BVPD_WORKFLOW_MODES[currentBvpdMode];
+        const previewId = cfg
+            ? (isRemoteIntakeChannel() ? cfg.quickPreviewRemote : cfg.quickPreviewBureau)
+            : 'btnPreviewDoc';
         document.getElementById(previewId)?.click();
     });
 
@@ -2020,6 +2181,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('btnPreviewOrderEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('order', false)));
     document.getElementById('btnPreviewLetterLawyer')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('letter', true)));
     document.getElementById('btnPreviewLetterEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('letter', false)));
+    document.getElementById('btnPreviewDocReturn')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('zayava')));
     document.getElementById('btnPreviewTalonViolation')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('talon_violation')));
     document.getElementById('btnPreviewDocRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('zayava_refusal')));
     document.getElementById('btnPreviewTalonRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.openPreview('talon_refusal')));
@@ -2031,6 +2193,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('btnGenerateOrderEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateOrder(false), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Працівник', status: 'Активна' } }));
     document.getElementById('btnGenerateLetterLawyer')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateServiceLetter(true), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Адвокат', status: 'Активна' } }));
     document.getElementById('btnGenerateLetterEmployee')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateServiceLetter(false), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Працівник', status: 'Активна' } }));
+    document.getElementById('btnGenerateDocReturn')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Повернення', status: 'Повернуто' } }));
     document.getElementById('btnGenerateTalonViolation')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateTalon({ withViolation: true }), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Повернення', status: 'Повернуто' } }));
     document.getElementById('btnGenerateDocRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateDoc(), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Відмова', status: 'Відмова' } }));
     document.getElementById('btnGenerateTalonRefusal')?.addEventListener('click', () => handleAction(() => window.DocxGenerator.generateTalon(), { autoSyncClient: true, autoSyncCase: { assigned_type: 'Відмова', status: 'Відмова' } }));
@@ -2100,13 +2263,19 @@ document.addEventListener('DOMContentLoaded', function () {
     function updateNavStatus() {
         const incomeActive = lawPointHidden?.value === '1_low' || lawPointHidden?.value === '1_disability';
         const sec1Ok = ['applicantName', 'applicantPhone', 'applicantAddress', 'applicantPassport']
-            .every(id => !!document.getElementById(id)?.value?.trim());
-        const rnokppExempt = Boolean(clientIsChildCheckbox?.checked || clientNoRnokppRefusalCheckbox?.checked);
+            .every(id => isFieldMarkedNotSpecified(id) || !!document.getElementById(id)?.value?.trim());
+        const rnokppExempt = Boolean(
+            clientIsChildCheckbox?.checked ||
+            clientNoRnokppRefusalCheckbox?.checked ||
+            isFieldMarkedNotSpecified('clientRnokpp')
+        );
         const rnokppOk = rnokppExempt || /^\d{10}$/.test(String(clientRnokppInput?.value || '').replace(/\D/g, ''));
         const birthRaw = String(clientBirthDateInput?.value || '').trim();
-        const birthOk = typeof window.isValidUaBirthDate === 'function'
-            ? window.isValidUaBirthDate(birthRaw)
-            : /^\d{2}\.\d{2}\.\d{4}$/.test(birthRaw);
+        const birthOk = isFieldMarkedNotSpecified('clientBirthDate') || (
+            typeof window.isValidUaBirthDate === 'function'
+                ? window.isValidUaBirthDate(birthRaw)
+                : /^\d{2}\.\d{2}\.\d{4}$/.test(birthRaw)
+        );
         const repModeOk = !isRepresentativeMode() || Boolean(String(bvpdRepresentativeTypeSelect?.value || '').trim());
         const sec1bOk = rnokppOk && birthOk && repModeOk;
         const sec2Ok = !!document.getElementById('helpReceiverName')?.value?.trim() && !!lawPointHidden?.value;
@@ -2516,7 +2685,8 @@ document.addEventListener('DOMContentLoaded', function () {
             law_subcategory: lawSubcategory,
             case_title: caseTitle,
             assigned_type: normAssigned,
-            status: statusOverride || defaultStatus
+            status: statusOverride || defaultStatus,
+            intake_channel: getCurrentIntakeChannelLabel()
         };
     }
 

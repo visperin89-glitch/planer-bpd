@@ -323,6 +323,10 @@
       activeCasesByBureau: {},
       categoryCounts: {},
       emptyCategoryCount: 0,
+      caseLawCategoryCounts: {},
+      emptyCaseLawCategoryCount: 0,
+      caseIntakeChannelCounts: {},
+      emptyCaseIntakeChannelCount: 0,
       availableYears: [],
       recentCases: [],
       alertCases: []
@@ -369,6 +373,7 @@
       caseAssignedFilter: 'ALL',
       caseYearFilter: 'ALL',
       caseLawCategoryFilter: 'ALL',
+      caseIntakeChannelFilter: 'ALL',
       taskBureau: 'ALL',
       taskAssignee: 'ALL',
       taskPriority: 'ALL',
@@ -578,6 +583,10 @@
       activeCasesByBureau: (rawMeta.activeCasesByBureau && typeof rawMeta.activeCasesByBureau === 'object') ? rawMeta.activeCasesByBureau : {},
       categoryCounts: (rawMeta.categoryCounts && typeof rawMeta.categoryCounts === 'object') ? rawMeta.categoryCounts : {},
       emptyCategoryCount: Number(rawMeta.emptyCategoryCount) || 0,
+      caseLawCategoryCounts: (rawMeta.caseLawCategoryCounts && typeof rawMeta.caseLawCategoryCounts === 'object') ? rawMeta.caseLawCategoryCounts : {},
+      emptyCaseLawCategoryCount: Number(rawMeta.emptyCaseLawCategoryCount) || 0,
+      caseIntakeChannelCounts: (rawMeta.caseIntakeChannelCounts && typeof rawMeta.caseIntakeChannelCounts === 'object') ? rawMeta.caseIntakeChannelCounts : {},
+      emptyCaseIntakeChannelCount: Number(rawMeta.emptyCaseIntakeChannelCount) || 0,
       availableYears: Array.isArray(rawMeta.availableYears) ? rawMeta.availableYears.map(String) : [],
       recentCases: (Array.isArray(rawMeta.recentCases) ? rawMeta.recentCases : []).map(normalizeClientCaseRecord),
       alertCases: (Array.isArray(rawMeta.alertCases) ? rawMeta.alertCases : []).map(normalizeClientCaseRecord)
@@ -846,7 +855,7 @@
     var rec = c || {};
     var cleanRn = String(rec.rnokpp || '').trim();
     var rawRnStatus = String(rec.rnokpp_status || '').trim();
-    var cleanRnStatus = cleanRn ? '' : ((rawRnStatus === 'child' || rawRnStatus === 'refused') ? rawRnStatus : '');
+    var cleanRnStatus = cleanRn ? '' : ((rawRnStatus === 'child' || rawRnStatus === 'refused' || rawRnStatus === 'not_specified') ? rawRnStatus : '');
     var out = {
       id: String(rec.id || ''),
       full_name: String(rec.full_name || ''),
@@ -881,6 +890,22 @@
     var s = String(val || '').trim();
     if (s === 'Законний представник') return 'Законний представник';
     if (s === 'За довіреністю') return 'За довіреністю';
+    return '';
+  }
+
+  function normalizeCaseIntakeChannel(val) {
+    var s = String(val || '').trim();
+    if (s === 'Прийнято у бюро' || s === 'bureau') return 'Прийнято у бюро';
+    if (s === 'КЕП' || s === 'kep') return 'КЕП';
+    if (s === 'Пошта' || s === 'post') return 'Пошта';
+    return '';
+  }
+
+  function getIntakeChannelBadgeClass(val) {
+    var ch = normalizeCaseIntakeChannel(val);
+    if (ch === 'КЕП') return 'bg-light-primary-tint dark:bg-dark-primary-tint border-light-primary/35 dark:border-dark-primary/35 text-light-on-primary-tint dark:text-dark-on-primary-tint';
+    if (ch === 'Пошта') return 'bg-light-warning-container dark:bg-dark-warning-container border-light-warning/40 dark:border-dark-warning/40 text-light-on-warning-container dark:text-dark-on-warning-container';
+    if (ch === 'Прийнято у бюро') return 'bg-light-surface-variant dark:bg-dark-surface-variant border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface';
     return '';
   }
 
@@ -935,7 +960,8 @@
       representative_type: normalizeCaseRepresentativeType(rec.representative_type),
       representative_name: String(rec.representative_name || ''),
       representative_phone: formatUaPhone(rec.representative_phone || ''),
-      representative_basis: String(rec.representative_basis || '')
+      representative_basis: String(rec.representative_basis || ''),
+      intake_channel: normalizeCaseIntakeChannel(rec.intake_channel)
     };
     if (rec.client_full_name !== undefined) out.client_full_name = String(rec.client_full_name || '');
     if (rec.client_phone !== undefined) out.client_phone = formatUaPhone(rec.client_phone || '');
@@ -3553,6 +3579,7 @@
             '<div class="flex flex-wrap items-center gap-2">' +
               '<span class="px-2 py-0.5 rounded-full border font-label text-label-sm ' + getCaseStatusBadgeClass(cc.status) + '">' + esc(cc.status || 'Активна') + '</span>' +
               '<span class="px-2 py-0.5 rounded-full border font-label text-label-sm ' + assignedBadgePillClass + '">' + esc(assignedNorm) + '</span>' +
+              (normalizeCaseIntakeChannel(cc.intake_channel) ? '<span class="px-2 py-0.5 rounded-full border font-label text-label-sm ' + getIntakeChannelBadgeClass(cc.intake_channel) + '">' + esc(normalizeCaseIntakeChannel(cc.intake_channel)) + '</span>' : '') +
               dossierStatusPillsHtml +
               (cc.kias_number ? '<span class="px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-label-sm tabular-nums">КІАС: ' + esc(cc.kias_number) + '</span>' : '') +
               activeExecHtml +
@@ -3890,6 +3917,8 @@
     var emptyCatCount = 0;
     var caseLawCategoryCounts = {};
     var emptyCaseLawCategoryCount = 0;
+    var caseIntakeChannelCounts = {};
+    var emptyCaseIntakeChannelCount = 0;
     var availableYears = [];
 
     if (!serverMode) {
@@ -3929,6 +3958,9 @@
         var lc = String((cc && cc.law_category) || '').trim();
         if (!lc) emptyCaseLawCategoryCount++;
         else caseLawCategoryCounts[lc] = (caseLawCategoryCounts[lc] || 0) + 1;
+        var ic = normalizeCaseIntakeChannel(cc && cc.intake_channel);
+        if (!ic) emptyCaseIntakeChannelCount++;
+        else caseIntakeChannelCounts[ic] = (caseIntakeChannelCounts[ic] || 0) + 1;
       });
       availableYears = Object.keys(yearsSet).sort(function (a, b) { return b.localeCompare(a); });
       allClients.forEach(function (c) {
@@ -3941,12 +3973,16 @@
       emptyCatCount = Number(meta.emptyCategoryCount) || 0;
       caseLawCategoryCounts = (meta.caseLawCategoryCounts && typeof meta.caseLawCategoryCounts === 'object') ? meta.caseLawCategoryCounts : {};
       emptyCaseLawCategoryCount = Number(meta.emptyCaseLawCategoryCount) || 0;
+      caseIntakeChannelCounts = (meta.caseIntakeChannelCounts && typeof meta.caseIntakeChannelCounts === 'object') ? meta.caseIntakeChannelCounts : {};
+      emptyCaseIntakeChannelCount = Number(meta.emptyCaseIntakeChannelCount) || 0;
       availableYears = Array.isArray(meta.availableYears) ? meta.availableYears.slice() : [];
     }
 
     var subTab = state.filters.clientsSubTab === 'cases' ? 'cases' : 'clients';
     var selYearFilter = state.filters.caseYearFilter || 'ALL';
     var selLawCatFilter = state.filters.caseLawCategoryFilter || 'ALL';
+    var selIntakeFilter = state.filters.caseIntakeChannelFilter || 'ALL';
+    var intakeChannelOptions = ['Прийнято у бюро', 'КЕП', 'Пошта'];
     var lawCatFilterList = Array.isArray(global.BPD_LAW_CATEGORY_LIST) ? global.BPD_LAW_CATEGORY_LIST.slice() : [];
     Object.keys(caseLawCategoryCounts).forEach(function (k) {
       if (k && lawCatFilterList.indexOf(k) === -1) lawCatFilterList.push(k);
@@ -4039,6 +4075,14 @@
                   var lcCnt = caseLawCategoryCounts[lc] || 0;
                   return '<option value="' + esc(lc) + '"' + (selLawCatFilter === lc ? ' selected' : '') + '>' + esc(lc) + (lcCnt ? ' (' + lcCnt + ')' : '') + '</option>';
                 }).join('') +
+              '</select>' +
+              '<select id="case-intake-channel-filter" aria-label="Фільтр за способом прийняття" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant pl-gutter-sm pr-8 py-gutter-xs font-label text-label-md">' +
+                '<option value="ALL"' + (selIntakeFilter === 'ALL' ? ' selected' : '') + '>Усі способи прийняття</option>' +
+                intakeChannelOptions.map(function (ic) {
+                  var icCnt = caseIntakeChannelCounts[ic] || 0;
+                  return '<option value="' + esc(ic) + '"' + (selIntakeFilter === ic ? ' selected' : '') + '>' + esc(ic) + (icCnt ? ' (' + icCnt + ')' : '') + '</option>';
+                }).join('') +
+                '<option value="__EMPTY__"' + (selIntakeFilter === '__EMPTY__' ? ' selected' : '') + '>Не вказано' + (emptyCaseIntakeChannelCount ? ' (' + emptyCaseIntakeChannelCount + ')' : '') + '</option>' +
               '</select>') +
           '<button type="button" id="client-only-mine-btn" aria-pressed="' + (state.filters.clientOnlyMine ? 'true' : 'false') + '" class="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border font-label text-label-md ' +
             (state.filters.clientOnlyMine
@@ -4056,7 +4100,7 @@
       if (subTab === 'clients') {
         return ['clients', state.filters.clientSearch || '', state.filters.clientBureau || 'ALL', state.filters.clientCategory || 'ALL', state.filters.clientOnlyMine ? '1' : '0'].join('|');
       }
-      return ['cases', state.filters.clientSearch || '', state.filters.clientBureau || 'ALL', state.filters.caseStatusFilter || 'ALL', state.filters.caseAssignedFilter || 'ALL', state.filters.caseYearFilter || 'ALL', state.filters.caseLawCategoryFilter || 'ALL', state.filters.clientOnlyMine ? '1' : '0'].join('|');
+      return ['cases', state.filters.clientSearch || '', state.filters.clientBureau || 'ALL', state.filters.caseStatusFilter || 'ALL', state.filters.caseAssignedFilter || 'ALL', state.filters.caseYearFilter || 'ALL', state.filters.caseLawCategoryFilter || 'ALL', state.filters.caseIntakeChannelFilter || 'ALL', state.filters.clientOnlyMine ? '1' : '0'].join('|');
     }
 
     function openClientDrawerFromServer(clientId) {
@@ -4159,6 +4203,7 @@
           assigned: state.filters.caseAssignedFilter || 'ALL',
           year: state.filters.caseYearFilter || 'ALL',
           lawCategory: state.filters.caseLawCategoryFilter || 'ALL',
+          intakeChannel: state.filters.caseIntakeChannelFilter || 'ALL',
           onlyMine: state.filters.clientOnlyMine ? '1' : '0',
           limit: '50',
           offset: String(offset)
@@ -4450,7 +4495,7 @@
                 '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Email</span><span>' + esc(activeClient.email || '—') + '</span></div>' +
                 '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Дата народження</span><span class="font-mono tabular-nums">' + esc(activeClient.birth_date || '—') + '</span></div>' +
                 '<div><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">РНОКПП (ІПН)</span><span class="font-mono tabular-nums">' +
-                  esc(activeClient.rnokpp || (activeClient.rnokpp_status === 'child' ? 'Без РНОКПП (дитина)' : (activeClient.rnokpp_status === 'refused' ? 'Відмова від РНОКПП' : '—'))) +
+                  esc(activeClient.rnokpp || (activeClient.rnokpp_status === 'child' ? 'Без РНОКПП (дитина)' : (activeClient.rnokpp_status === 'refused' ? 'Відмова від РНОКПП' : (activeClient.rnokpp_status === 'not_specified' ? 'Не зазначено клієнтом' : '—')))) +
                 '</span></div>' +
                 '<div class="sm:col-span-2"><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Паспорт / документ особи</span><span>' + esc(activeClient.passport_info || '—') + '</span></div>' +
                 '<div class="sm:col-span-2 lg:col-span-3"><span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Адреса проживання / поштова адреса</span><span>' + esc(activeClient.address || '—') + '</span></div>' +
@@ -4755,6 +4800,7 @@
         var assignedFilter = state.filters.caseAssignedFilter || 'ALL';
         var yearFilter = state.filters.caseYearFilter || 'ALL';
         var lawCatFilter = state.filters.caseLawCategoryFilter || 'ALL';
+        var intakeFilter = state.filters.caseIntakeChannelFilter || 'ALL';
 
         var filteredCases = allCasesSorted.filter(function (cc) {
           var cl = clientsById[cc.client_id] || null;
@@ -4769,6 +4815,9 @@
           if (statusFilter !== 'ALL' && (cc.status || 'Активна') !== statusFilter) return false;
           if (lawCatFilter === '__EMPTY__' && String(cc.law_category || '').trim() !== '') return false;
           if (lawCatFilter !== 'ALL' && lawCatFilter !== '__EMPTY__' && String(cc.law_category || '').trim() !== lawCatFilter) return false;
+          var normIntake = normalizeCaseIntakeChannel(cc.intake_channel);
+          if (intakeFilter === '__EMPTY__' && normIntake !== '') return false;
+          if (intakeFilter !== 'ALL' && intakeFilter !== '__EMPTY__' && normIntake !== intakeFilter) return false;
           var normAssigned = normalizeCaseAssignedType(cc.assigned_type);
           if (assignedFilter !== 'ALL' && normAssigned !== assignedFilter) return false;
           if (onlyMineC && curUserIdC) {
@@ -4803,6 +4852,7 @@
             cc.representative_phone,
             normalizePhoneDigits(cc.representative_phone),
             cc.representative_basis,
+            normalizeCaseIntakeChannel(cc.intake_channel),
             effStaff ? effStaff.full_name : '',
             effStaff ? shortName(effStaff.full_name) : '',
             extraText
@@ -4867,7 +4917,11 @@
                       ? '<span class="block text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate mt-0.5">' + esc([cc.law_category, cc.law_subcategory].filter(Boolean).join(' · ')) + '</span>'
                       : '') +
                   '</span>' +
-                  '<span class="flex items-center gap-1.5 flex-wrap">' + assignedBadgeHtml + '</span>' +
+                  '<span class="flex items-center gap-1.5 flex-wrap">' + assignedBadgeHtml +
+                    (normalizeCaseIntakeChannel(cc.intake_channel)
+                      ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full border font-label text-[11px] ' + getIntakeChannelBadgeClass(cc.intake_channel) + '">' + esc(normalizeCaseIntakeChannel(cc.intake_channel)) + '</span>'
+                      : '') +
+                  '</span>' +
                 '</button>'
               );
             }).join('') +
@@ -5007,6 +5061,15 @@
     if (caseLawCatSel) {
       caseLawCatSel.addEventListener('change', function () {
         state.filters.caseLawCategoryFilter = caseLawCatSel.value;
+        state.filters.casesLimit = 50;
+        if (serverMode) loadServerPage(false);
+        else renderClientsListBody();
+      });
+    }
+    var caseIntakeSel = document.getElementById('case-intake-channel-filter');
+    if (caseIntakeSel) {
+      caseIntakeSel.addEventListener('change', function () {
+        state.filters.caseIntakeChannelFilter = caseIntakeSel.value;
         state.filters.casesLimit = 50;
         if (serverMode) loadServerPage(false);
         else renderClientsListBody();
@@ -5419,7 +5482,8 @@
       representative_type: '',
       representative_name: '',
       representative_phone: '',
-      representative_basis: ''
+      representative_basis: '',
+      intake_channel: ''
     }, existingCase || {});
 
     var initAssignedType = normalizeCaseAssignedType(rec.assigned_type);
@@ -5532,6 +5596,15 @@
             '<label class="font-label text-label-md" for="m-cc-service-type">Вид правничої послуги</label>' +
             '<select id="m-cc-service-type" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
               serviceTypeOptionsHtml +
+            '</select>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-xs sm:col-span-3">' +
+            '<label class="font-label text-label-md" for="m-cc-intake-channel">Спосіб прийняття звернення</label>' +
+            '<select id="m-cc-intake-channel" class="rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant px-gutter-sm py-gutter-xs font-body text-body-md">' +
+              '<option value=""' + (!normalizeCaseIntakeChannel(rec.intake_channel) ? ' selected' : '') + '>— Не вказано —</option>' +
+              '<option value="Прийнято у бюро"' + (normalizeCaseIntakeChannel(rec.intake_channel) === 'Прийнято у бюро' ? ' selected' : '') + '>Прийнято у бюро</option>' +
+              '<option value="КЕП"' + (normalizeCaseIntakeChannel(rec.intake_channel) === 'КЕП' ? ' selected' : '') + '>КЕП</option>' +
+              '<option value="Пошта"' + (normalizeCaseIntakeChannel(rec.intake_channel) === 'Пошта' ? ' selected' : '') + '>Пошта</option>' +
             '</select>' +
           '</div>' +
           '<div class="flex flex-col gap-gutter-xs sm:col-span-3">' +
@@ -5678,6 +5751,7 @@
     var authLawyerEl = document.getElementById('m-cc-auth-lawyer');
     var assignedTypeEl = document.getElementById('m-cc-assigned-type');
     var serviceTypeEl = document.getElementById('m-cc-service-type');
+    var intakeChannelEl = document.getElementById('m-cc-intake-channel');
     var lawCatEl = document.getElementById('m-cc-law-category');
     var lawSubcatEl = document.getElementById('m-cc-law-subcategory');
     var lawSubcatCustomWrap = document.getElementById('m-cc-law-subcategory-custom-wrap');
@@ -6499,6 +6573,7 @@
         representative_name: String(rec.representative_name || ''),
         representative_phone: formatUaPhone(rec.representative_phone || ''),
         representative_basis: String(rec.representative_basis || ''),
+        intake_channel: normalizeCaseIntakeChannel(intakeChannelEl ? intakeChannelEl.value : rec.intake_channel),
         dossier_checklist_json: JSON.stringify(checklistObj),
         notes: document.getElementById('m-cc-notes').value.trim(),
         created_by: isEdit ? rec.created_by : (state.currentUser ? state.currentUser.id : ''),
@@ -6713,6 +6788,22 @@
       { id: 'custom', label: 'Період' }
     ];
 
+    var intakeCounts = { 'Прийнято у бюро': 0, 'КЕП': 0, 'Пошта': 0, empty: 0 };
+    if (isServerClientsMode() && state.clientsMeta && state.clientsMeta.caseIntakeChannelCounts) {
+      intakeCounts['Прийнято у бюро'] = Number(state.clientsMeta.caseIntakeChannelCounts['Прийнято у бюро']) || 0;
+      intakeCounts['КЕП'] = Number(state.clientsMeta.caseIntakeChannelCounts['КЕП']) || 0;
+      intakeCounts['Пошта'] = Number(state.clientsMeta.caseIntakeChannelCounts['Пошта']) || 0;
+      intakeCounts.empty = Number(state.clientsMeta.emptyCaseIntakeChannelCount) || 0;
+    } else {
+      (state.db.ClientCases || []).forEach(function (cc) {
+        var ch = normalizeCaseIntakeChannel(cc && cc.intake_channel);
+        if (!ch) intakeCounts.empty++;
+        else intakeCounts[ch] = (intakeCounts[ch] || 0) + 1;
+      });
+    }
+    var intakeTotalAll = intakeCounts['Прийнято у бюро'] + intakeCounts['КЕП'] + intakeCounts['Пошта'] + intakeCounts.empty;
+    function intakePct(n) { return intakeTotalAll ? Math.round((n / intakeTotalAll) * 100) : 0; }
+
     container.innerHTML =
       '<div class="flex flex-col gap-gutter-lg">' +
         '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">' +
@@ -6756,6 +6847,29 @@
             '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Табель: активності</span>' +
             '<span class="font-display text-headline-lg tabular-nums">' + (dutyAll + outreachAll + trainingAll) + '</span>' +
             '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">0 800: ' + dutyAll + ' · Виїзди/Лекції: ' + outreachAll + ' · Навчання: ' + trainingAll + ' · Відсутності: ' + absenceAll + '</span>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+            '<h2 class="font-headline text-title-lg">Звернення БВПД за способом прийняття</h2>' +
+            '<span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Усього справ: ' + intakeTotalAll + '</span>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm">' +
+            [
+              { label: 'Прийнято у бюро', count: intakeCounts['Прийнято у бюро'], cls: 'border-light-outline dark:border-dark-outline bg-light-surface-variant/40 dark:bg-dark-surface-variant/40' },
+              { label: 'КЕП', count: intakeCounts['КЕП'], cls: 'border-light-primary/35 dark:border-dark-primary/35 bg-light-primary-tint/50 dark:bg-dark-primary-tint/40' },
+              { label: 'Пошта', count: intakeCounts['Пошта'], cls: 'border-light-warning/40 dark:border-dark-warning/40 bg-light-warning-container/60 dark:bg-dark-warning-container/50' },
+              { label: 'Не вказано', count: intakeCounts.empty, cls: 'border-light-outline/70 dark:border-dark-outline/70 bg-light-surface dark:bg-dark-surface' }
+            ].map(function (item) {
+              return '<div class="rounded border p-gutter-sm flex flex-col gap-1 ' + item.cls + '">' +
+                '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(item.label) + '</span>' +
+                '<div class="flex items-baseline justify-between gap-2">' +
+                  '<span class="font-display text-headline-md tabular-nums">' + item.count + '</span>' +
+                  '<span class="font-mono text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">' + intakePct(item.count) + '%</span>' +
+                '</div>' +
+              '</div>';
+            }).join('') +
           '</div>' +
         '</div>' +
 
@@ -12181,6 +12295,7 @@
               var cpServiceType = String(cp.service_type || '').trim();
               var cpLawCategory = String(cp.law_category || '').trim();
               var cpLawSubcategory = String(cp.law_subcategory || '').trim();
+              var cpIntakeChannel = normalizeCaseIntakeChannel(cp.intake_channel);
               var cpTitle = String(cp.case_title || cpServiceType || 'Справа БВПД').trim();
 
               var matchBvpdCase = null;
@@ -12221,6 +12336,7 @@
                   representative_name: repLinkFields ? repLinkFields.representative_name : String(matchBvpdCase.representative_name || ''),
                   representative_phone: repLinkFields ? repLinkFields.representative_phone : formatUaPhone(matchBvpdCase.representative_phone || ''),
                   representative_basis: repLinkFields ? repLinkFields.representative_basis : String(matchBvpdCase.representative_basis || ''),
+                  intake_channel: cpIntakeChannel || normalizeCaseIntakeChannel(matchBvpdCase.intake_channel),
                   updated_at: nowBvpdIso
                 });
                 var mcIdx = state.db.ClientCases.findIndex(function (cc) { return cc.id === matchBvpdCase.id; });
@@ -12266,6 +12382,7 @@
                   representative_name: repLinkFields ? repLinkFields.representative_name : '',
                   representative_phone: repLinkFields ? repLinkFields.representative_phone : '',
                   representative_basis: repLinkFields ? repLinkFields.representative_basis : '',
+                  intake_channel: cpIntakeChannel,
                   created_by: state.currentUser ? state.currentUser.id : '',
                   created_at: nowBvpdIso,
                   updated_at: nowBvpdIso

@@ -866,6 +866,7 @@
       updated_at: String(rec.updated_at || '')
     };
     if (rec.cases_count !== undefined) out.cases_count = Number(rec.cases_count) || 0;
+    if (rec.represented_count !== undefined) out.represented_count = Number(rec.represented_count) || 0;
     return out;
   }
 
@@ -874,6 +875,13 @@
     if (val === 'Повернення') return 'Повернення';
     if (val === 'Відмова') return 'Відмова';
     return 'Працівник';
+  }
+
+  function normalizeCaseRepresentativeType(val) {
+    var s = String(val || '').trim();
+    if (s === 'Законний представник') return 'Законний представник';
+    if (s === 'За довіреністю') return 'За довіреністю';
+    return '';
   }
 
   function normalizeClientCaseRecord(cc) {
@@ -922,7 +930,12 @@
       created_by: String(rec.created_by || ''),
       created_at: String(rec.created_at || ''),
       updated_at: String(rec.updated_at || ''),
-      case_year: extractCaseYearClient(rec)
+      case_year: extractCaseYearClient(rec),
+      representative_client_id: String(rec.representative_client_id || ''),
+      representative_type: normalizeCaseRepresentativeType(rec.representative_type),
+      representative_name: String(rec.representative_name || ''),
+      representative_phone: formatUaPhone(rec.representative_phone || ''),
+      representative_basis: String(rec.representative_basis || '')
     };
     if (rec.client_full_name !== undefined) out.client_full_name = String(rec.client_full_name || '');
     if (rec.client_phone !== undefined) out.client_phone = formatUaPhone(rec.client_phone || '');
@@ -2129,7 +2142,7 @@
     launchWithMatched(matchedClient, clientCases);
   }
 
-  function openModuleWithClient(moduleView, client, clientCase) {
+  function openModuleWithClient(moduleView, client, clientCase, latestRepresentative) {
     if (!client) return;
     var chron = clientCase ? getCaseChronology(clientCase) : null;
     var burId = (chron && chron.effectiveBureauId) || (!chron && client.bureau_id) || ((!chron && state.currentUser) ? state.currentUser.bureau_id : '') || '';
@@ -2173,6 +2186,7 @@
       replaceOrderDate: clientCase ? (clientCase.replace_order_date || '') : '',
       terminateOrderNum: clientCase ? (clientCase.terminate_order_num || '') : '',
       terminateOrderDate: clientCase ? (clientCase.terminate_order_date || '') : '',
+      latestRepresentative: (latestRepresentative && latestRepresentative.client) ? latestRepresentative : null,
       ts: Date.now()
     };
     try {
@@ -3551,6 +3565,17 @@
                   (cc.law_subcategory ? '<span class="text-light-on-surface-variant dark:text-dark-on-surface-variant text-[12px]">' + esc(cc.law_subcategory) + '</span>' : '') +
                 '</div>'
               : '') +
+            ((cc.representative_name || cc.representative_client_id)
+              ? '<div class="flex flex-wrap items-center gap-1.5 text-body-sm mt-1 px-2 py-1 rounded border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-tint/45 dark:bg-dark-primary-tint/35">' +
+                  '<span class="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary">badge</span>' +
+                  '<span class="font-label text-[11px] text-light-on-primary-tint dark:text-dark-on-primary-tint">' + esc(cc.representative_type || 'Представник') + ':</span>' +
+                  (cc.representative_client_id
+                    ? '<button type="button" data-jump-client-id="' + esc(cc.representative_client_id) + '" class="font-semibold text-light-primary dark:text-dark-primary hover:underline text-left">' + esc(cc.representative_name || 'Відкрити картку представника') + '</button>'
+                    : '<span class="font-semibold">' + esc(cc.representative_name) + '</span>') +
+                  (cc.representative_phone ? '<span class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">' + esc(formatUaPhone(cc.representative_phone)) + '</span>' : '') +
+                  (cc.representative_basis ? '<span class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">(' + esc(cc.representative_basis) + ')</span>' : '') +
+                '</div>'
+              : '') +
           '</div>' +
           '<div class="flex items-center gap-gutter-xs shrink-0">' +
             '<button type="button" data-edit-case="' + esc(cc.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm">' +
@@ -3600,8 +3625,11 @@
       cvd.clientsTotal = (Number(cvd.clientsTotal) || 0) + 1;
       cvd.drawerClient = nc;
       cvd.drawerClientCases = [];
+      cvd.drawerRepresentedCases = [];
+      cvd.drawerLatestRep = null;
       cvd.drawerCase = null;
       cvd.drawerCaseOwner = null;
+      cvd.drawerCaseRepClient = null;
       if (state.clientsMeta) state.clientsMeta.totalClients = (Number(state.clientsMeta.totalClients) || 0) + 1;
     }
 
@@ -3609,13 +3637,22 @@
       var uc = normalizeClientRecord(o.updatedClient);
       cvd.clientsItems = (cvd.clientsItems || []).map(function (c) {
         if (c.id !== uc.id) return c;
-        return Object.assign({}, uc, { cases_count: uc.cases_count !== undefined ? uc.cases_count : (c.cases_count || 0) });
+        return Object.assign({}, uc, {
+          cases_count: uc.cases_count !== undefined ? uc.cases_count : (c.cases_count || 0),
+          represented_count: uc.represented_count !== undefined ? uc.represented_count : (c.represented_count || 0)
+        });
       });
       if (cvd.drawerClient && cvd.drawerClient.id === uc.id) {
-        cvd.drawerClient = Object.assign({}, uc, { cases_count: cvd.drawerClient.cases_count || (cvd.drawerClientCases || []).length });
+        cvd.drawerClient = Object.assign({}, uc, {
+          cases_count: cvd.drawerClient.cases_count || (cvd.drawerClientCases || []).length,
+          represented_count: cvd.drawerClient.represented_count || 0
+        });
       }
       if (cvd.drawerCaseOwner && cvd.drawerCaseOwner.id === uc.id) {
         cvd.drawerCaseOwner = uc;
+      }
+      if (cvd.drawerCaseRepClient && cvd.drawerCaseRepClient.id === uc.id) {
+        cvd.drawerCaseRepClient = uc;
       }
     }
 
@@ -3709,6 +3746,41 @@
         (item ? (state.db.Clients || []).find(function (cl) { return cl.id === item.client_id; }) : null) || null;
       return { item: item, client: owner };
     }
+
+    rootEl.querySelectorAll('[data-jump-client-id]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var targetClientId = btn.getAttribute('data-jump-client-id') || '';
+        if (!targetClientId) return;
+        state.filters.clientsSubTab = 'clients';
+        state.filters.selectedCaseId = '';
+        state.filters.selectedClientId = targetClientId;
+        if (isServerClientsMode() && state.clientsViewData) {
+          state.clientsViewData.loadedKey = '';
+          state.clientsViewData.drawerClient = null;
+          state.clientsViewData.drawerClientCases = [];
+          state.clientsViewData.drawerRepresentedCases = [];
+          state.clientsViewData.drawerLatestRep = null;
+        }
+        renderCurrentView();
+      });
+    });
+
+    rootEl.querySelectorAll('[data-jump-case-id]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var targetCaseId = btn.getAttribute('data-jump-case-id') || '';
+        if (!targetCaseId) return;
+        state.filters.clientsSubTab = 'cases';
+        state.filters.selectedClientId = '';
+        state.filters.selectedCaseId = targetCaseId;
+        if (isServerClientsMode() && state.clientsViewData) {
+          state.clientsViewData.loadedKey = '';
+          state.clientsViewData.drawerCase = null;
+          state.clientsViewData.drawerCaseOwner = null;
+          state.clientsViewData.drawerCaseRepClient = null;
+        }
+        renderCurrentView();
+      });
+    });
 
     rootEl.querySelectorAll('[data-edit-case]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -3813,6 +3885,7 @@
     var clientsById = {};
     var allCasesSorted = [];
     var casesByClientId = {};
+    var repCasesByRepId = {};
     var categoryCounts = {};
     var emptyCatCount = 0;
     var caseLawCategoryCounts = {};
@@ -3845,6 +3918,11 @@
         if (cid) {
           if (!casesByClientId[cid]) casesByClientId[cid] = [];
           casesByClientId[cid].push(cc);
+        }
+        var rid = cc && cc.representative_client_id;
+        if (rid) {
+          if (!repCasesByRepId[rid]) repCasesByRepId[rid] = [];
+          repCasesByRepId[rid].push(cc);
         }
         var yr = extractCaseYearClient(cc);
         if (yr) yearsSet[yr] = true;
@@ -3990,8 +4068,11 @@
       cvd.drawerLoading = true;
       cvd.drawerClient = previewClient;
       cvd.drawerClientCases = [];
+      cvd.drawerRepresentedCases = [];
+      cvd.drawerLatestRep = null;
       cvd.drawerCase = null;
       cvd.drawerCaseOwner = null;
+      cvd.drawerCaseRepClient = null;
       renderClientsDrawer();
 
       apiGetJson('/clients/' + encodeURIComponent(clientId), {})
@@ -4000,6 +4081,8 @@
           cvd.drawerLoading = false;
           cvd.drawerClient = res && res.client ? normalizeClientRecord(res.client) : null;
           cvd.drawerClientCases = (Array.isArray(res && res.cases) ? res.cases : []).map(normalizeClientCaseRecord);
+          cvd.drawerRepresentedCases = (Array.isArray(res && res.representedCases) ? res.representedCases : []).map(normalizeClientCaseRecord);
+          cvd.drawerLatestRep = (res && res.latestRepresentative) ? res.latestRepresentative : null;
           renderClientsDrawer();
         })
         .catch(function (err) {
@@ -4019,8 +4102,11 @@
       cvd.drawerLoading = true;
       cvd.drawerClient = null;
       cvd.drawerClientCases = [];
+      cvd.drawerRepresentedCases = [];
+      cvd.drawerLatestRep = null;
       cvd.drawerCase = previewCase;
       cvd.drawerCaseOwner = null;
+      cvd.drawerCaseRepClient = null;
       renderClientsDrawer();
 
       apiGetJson('/cases/' + encodeURIComponent(caseId), {})
@@ -4029,6 +4115,7 @@
           cvd.drawerLoading = false;
           cvd.drawerCase = res && res.caseItem ? normalizeClientCaseRecord(res.caseItem) : null;
           cvd.drawerCaseOwner = res && res.client ? normalizeClientRecord(res.client) : null;
+          cvd.drawerCaseRepClient = res && res.representativeClient ? normalizeClientRecord(res.representativeClient) : null;
           renderClientsDrawer();
         })
         .catch(function (err) {
@@ -4163,6 +4250,8 @@
       var activeClient = null;
       var ownerClient = null;
       var clCases = [];
+      var repCases = [];
+      var latestRep = null;
 
       if (serverMode) {
         if (wantCaseId) {
@@ -4171,12 +4260,28 @@
         } else if (wantClientId) {
           activeClient = (cvd.drawerClient && cvd.drawerClient.id === wantClientId) ? cvd.drawerClient : null;
           clCases = (cvd.drawerClientCases || []).filter(function (cc) { return cc.client_id === wantClientId; });
+          repCases = (cvd.drawerRepresentedCases || []).filter(function (cc) { return cc.representative_client_id === wantClientId; });
+          latestRep = cvd.drawerLatestRep || null;
         }
       } else {
         activeCase = wantCaseId ? (allCasesSorted.find(function (cc) { return cc.id === wantCaseId; }) || null) : null;
         ownerClient = activeCase ? (clientsById[activeCase.client_id] || null) : null;
         activeClient = !activeCase && wantClientId ? (clientsById[wantClientId] || null) : null;
         clCases = activeClient ? (casesByClientId[activeClient.id] || []) : [];
+        repCases = activeClient ? (repCasesByRepId[activeClient.id] || []) : [];
+        if (activeClient) {
+          var latestRepCase = clCases.find(function (cc) { return cc.representative_client_id && cc.representative_type; });
+          if (latestRepCase && clientsById[latestRepCase.representative_client_id]) {
+            latestRep = {
+              client: clientsById[latestRepCase.representative_client_id],
+              type: latestRepCase.representative_type,
+              basis: latestRepCase.representative_basis || '',
+              case_id: latestRepCase.id,
+              case_title: latestRepCase.case_title || '',
+              created_at: latestRepCase.created_at || ''
+            };
+          }
+        }
       }
 
       if (!activeCase && !activeClient) {
@@ -4273,6 +4378,43 @@
             );
           }).join('');
 
+      var repClientsCount = new Set(repCases.map(function (rc) { return rc.client_id; }).filter(Boolean)).size;
+      var repSectionHtml = !repCases.length
+        ? ''
+        : (
+            '<section class="bg-light-surface dark:bg-dark-surface border border-light-primary/35 dark:border-dark-primary/35 rounded-md p-gutter-md flex flex-col gap-gutter-sm">' +
+              '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                '<h3 class="font-headline text-title-lg flex items-center gap-1.5">' +
+                  '<span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">groups</span>' +
+                  '<span>Представляє інтереси клієнтів (' + repClientsCount + ')</span>' +
+                '</h3>' +
+                '<span class="px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Справ: ' + repCases.length + '</span>' +
+              '</div>' +
+              '<div class="divide-y divide-light-outline/60 dark:divide-dark-outline/60">' +
+                repCases.map(function (rc) {
+                  var rcOwner = serverMode ? null : (clientsById[rc.client_id] || null);
+                  var rcOwnerName = rc.client_full_name || (rcOwner ? rcOwner.full_name : 'Клієнт');
+                  return (
+                    '<div class="py-2 first:pt-0 last:pb-0 flex flex-wrap items-start justify-between gap-2">' +
+                      '<div class="min-w-0 flex-1 flex flex-col gap-0.5">' +
+                        '<div class="flex flex-wrap items-center gap-1.5">' +
+                          '<button type="button" data-jump-client-id="' + esc(rc.client_id) + '" class="font-title text-title-sm text-light-primary dark:text-dark-primary hover:underline text-left">' + esc(rcOwnerName) + '</button>' +
+                          '<span class="px-1.5 py-0.5 rounded border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-tint/50 dark:bg-dark-primary-tint/40 font-label text-[10px]">' + esc(rc.representative_type || 'Представник') + '</span>' +
+                          '<span class="px-1.5 py-0.5 rounded-full border font-label text-[10px] ' + getCaseStatusBadgeClass(rc.status) + '">' + esc(rc.status || 'Активна') + '</span>' +
+                        '</div>' +
+                        '<p class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">' + esc(rc.case_title || rc.service_type || 'Справа БВПД') + '</p>' +
+                        (rc.representative_basis ? '<p class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(rc.representative_basis) + '</p>' : '') +
+                      '</div>' +
+                      '<button type="button" data-jump-case-id="' + esc(rc.id) + '" class="inline-flex items-center gap-1 px-2 py-1 rounded border border-light-outline dark:border-dark-outline hover:border-light-primary dark:hover:border-dark-primary font-label text-[11px] shrink-0">' +
+                        '<span class="material-symbols-outlined text-[14px]">folder_open</span><span>До справи</span>' +
+                      '</button>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</section>'
+          );
+
       drEl.classList.remove('hidden');
       drEl.innerHTML =
         '<div class="w-full max-w-2xl bg-light-surface dark:bg-dark-surface h-full shadow-2xl border-l border-light-outline dark:border-dark-outline flex flex-col overflow-hidden">' +
@@ -4280,6 +4422,7 @@
             '<div class="min-w-0 flex flex-col gap-1">' +
               '<h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">' + esc(activeClient.full_name) + '</h2>' +
               '<div class="flex flex-wrap items-center gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+                (clCases.length === 0 && repCases.length > 0 ? '<span class="px-2 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">Представник</span>' : '') +
                 (activeClient.bureau_id ? '<span class="px-2 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">' + esc(getBureauShortName(activeClient.bureau_id)) + '</span>' : '') +
                 (clStaff ? '<span>Прийняв: <strong>' + esc(clStaff.full_name) + '</strong></span>' : '') +
                 (activeClient.category ? '<span>· ' + esc(activeClient.category) + '</span>' : '') +
@@ -4326,6 +4469,8 @@
                 '</button>' +
               '</div>' +
             '</section>' +
+
+            repSectionHtml +
 
             '<section class="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">' +
               '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">' +
@@ -4393,7 +4538,7 @@
       }
 
       var clToBvpd = document.getElementById('btn-client-to-bvpd');
-      if (clToBvpd) clToBvpd.addEventListener('click', function () { openModuleWithClient('bvpd', activeClient, null); });
+      if (clToBvpd) clToBvpd.addEventListener('click', function () { openModuleWithClient('bvpd', activeClient, null, latestRep); });
 
       var clToNakaz = document.getElementById('btn-client-to-nakaz10');
       if (clToNakaz) clToNakaz.addEventListener('click', function () { openModuleWithClient('nakaz10', activeClient, null); });
@@ -4527,11 +4672,18 @@
             '<div class="divide-y divide-light-outline dark:divide-dark-outline">' +
               visibleClients.map(function (c) {
                 var cCasesCount = serverMode ? (Number(c.cases_count) || 0) : ((casesByClientId[c.id] || []).length);
+                var cRepCount = serverMode
+                  ? (Number(c.represented_count) || 0)
+                  : new Set((repCasesByRepId[c.id] || []).map(function (rc) { return rc.client_id; }).filter(Boolean)).size;
+                var isRepOnly = cCasesCount === 0 && cRepCount > 0;
                 var isSel = state.filters.selectedClientId === c.id;
                 return (
                   '<button type="button" data-open-client-drawer="' + esc(c.id) + '" aria-label="Відкрити картку клієнта: ' + esc(c.full_name) + '" class="w-full text-left px-gutter-md py-gutter-sm grid grid-cols-1 md:grid-cols-[minmax(190px,1.4fr)_minmax(190px,1.6fr)_minmax(130px,0.9fr)_minmax(160px,1.1fr)_96px] gap-1.5 md:gap-gutter-sm items-center transition-colors duration-state-change hover:bg-light-surface-variant/50 dark:hover:bg-dark-surface-variant/50 ' +
                     (isSel ? 'bg-light-primary-tint/55 dark:bg-dark-primary-tint/55 border-l-4 border-l-light-primary dark:border-l-dark-primary' : '') + '">' +
-                    '<span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate" title="' + esc(c.full_name) + '">' + esc(c.full_name) + '</span>' +
+                    '<span class="flex items-center gap-1.5 min-w-0">' +
+                      '<span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate" title="' + esc(c.full_name) + '">' + esc(c.full_name) + '</span>' +
+                      (isRepOnly ? '<span class="shrink-0 px-1.5 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-[10px]">Представник</span>' : '') +
+                    '</span>' +
                     '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2" title="' + esc(c.address || '') + '">' +
                       '<span class="md:hidden font-label text-label-sm">Адреса: </span>' + esc(c.address || '—') +
                     '</span>' +
@@ -4646,6 +4798,11 @@
             cc.auth_order_num, cc.auth_order_date,
             cc.replace_order_num, cc.replace_order_date,
             cc.terminate_order_num, cc.terminate_order_date,
+            cc.representative_type,
+            cc.representative_name,
+            cc.representative_phone,
+            normalizePhoneDigits(cc.representative_phone),
+            cc.representative_basis,
             effStaff ? effStaff.full_name : '',
             effStaff ? shortName(effStaff.full_name) : '',
             extraText
@@ -5257,7 +5414,12 @@
       notes: '',
       created_by: state.currentUser ? state.currentUser.id : '',
       created_at: '',
-      updated_at: ''
+      updated_at: '',
+      representative_client_id: '',
+      representative_type: '',
+      representative_name: '',
+      representative_phone: '',
+      representative_basis: ''
     }, existingCase || {});
 
     var initAssignedType = normalizeCaseAssignedType(rec.assigned_type);
@@ -5332,6 +5494,15 @@
           '<span>Клієнт: <strong>' + esc(client.full_name) + '</strong></span>' +
           '<span id="m-cc-active-worker-summary" class="hidden"></span>' +
         '</div>' +
+
+        ((rec.representative_name || rec.representative_client_id)
+          ? '<div class="px-gutter-sm py-1.5 rounded border border-light-primary/30 dark:border-dark-primary/30 bg-light-surface-variant/40 dark:bg-dark-surface-variant/40 font-body text-[12px] flex flex-wrap items-center gap-1.5">' +
+              '<span class="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary">badge</span>' +
+              '<span>' + esc(rec.representative_type || 'Представник') + ': <strong>' + esc(rec.representative_name || rec.representative_client_id) + '</strong></span>' +
+              (rec.representative_phone ? '<span class="font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(formatUaPhone(rec.representative_phone)) + '</span>' : '') +
+              (rec.representative_basis ? '<span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">(' + esc(rec.representative_basis) + ')</span>' : '') +
+            '</div>'
+          : '') +
 
         '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
           '<div class="flex flex-col gap-gutter-xs">' +
@@ -6323,6 +6494,11 @@
         terminate_order_date: lastTerminate ? lastTerminate.date : '',
         extra_orders: cleanedExtra,
         extra_orders_json: JSON.stringify(cleanedExtra),
+        representative_client_id: String(rec.representative_client_id || ''),
+        representative_type: normalizeCaseRepresentativeType(rec.representative_type),
+        representative_name: String(rec.representative_name || ''),
+        representative_phone: formatUaPhone(rec.representative_phone || ''),
+        representative_basis: String(rec.representative_basis || ''),
         dossier_checklist_json: JSON.stringify(checklistObj),
         notes: document.getElementById('m-cc-notes').value.trim(),
         created_by: isEdit ? rec.created_by : (state.currentUser ? state.currentUser.id : ''),
@@ -11832,6 +12008,7 @@
         }
       } else if (event.data.type === 'bpd:bvpd-save-client' && event.data.payload) {
         var bp = event.data.payload;
+        var rp = (event.data.representativePayload && typeof event.data.representativePayload === 'object') ? event.data.representativePayload : null;
         var cp = (event.data.casePayload && typeof event.data.casePayload === 'object') ? event.data.casePayload : null;
         var isAutoBvpd = Boolean(event.data.auto);
         var bName = String(bp.full_name || bp.clientName || '').trim();
@@ -11842,84 +12019,154 @@
         if (!state.db.Clients) state.db.Clients = [];
         if (!state.db.ClientCases) state.db.ClientCases = [];
         var nowBvpdIso = new Date().toISOString().slice(0, 19);
-        var bpPhone = formatUaPhone(bp.phone || '');
 
-        fetchClientDuplicatesFromServer({ full_name: bName, phone: bpPhone, rnokpp: bp.rnokpp || '' }, '', true)
-          .then(function (dups) {
-            var targetClientObj = null;
-            var existingCasesList = [];
-            var clientSyncPromise = Promise.resolve();
-            var clientUpdated = false;
-            var clientCreated = false;
-            var clientDupReason = '';
+        function pickExactAutoMatch(dupsList, targetName, targetRnokpp, targetBirthDate) {
+          if (!Array.isArray(dupsList) || !dupsList.length) return null;
+          var cleanTargetRn = String(targetRnokpp || '').replace(/\D/g, '');
+          if (cleanTargetRn.length === 10) {
+            var rnMatch = dupsList.find(function (d) {
+              return d && d.client && String(d.client.rnokpp || '').replace(/\D/g, '') === cleanTargetRn;
+            });
+            if (rnMatch) return rnMatch;
+          }
+          var nameLower = String(targetName || '').trim().toLowerCase();
+          var bdTrim = String(targetBirthDate || '').trim();
+          if (nameLower) {
+            var exactNameMatch = dupsList.find(function (d) {
+              if (!d || !d.client) return false;
+              var candName = String(d.client.full_name || '').trim().toLowerCase();
+              if (candName !== nameLower) return false;
+              var candBd = String(d.client.birth_date || '').trim();
+              if (bdTrim && candBd && bdTrim !== candBd) return false;
+              return true;
+            });
+            if (exactNameMatch) return exactNameMatch;
+          }
+          return null;
+        }
 
-            if (dups && dups.length) {
-              var targetCl = dups[0].client;
-              existingCasesList = Array.isArray(dups[0].cases) ? dups[0].cases : [];
-              clientDupReason = (dups[0].reasons || []).join(', ');
-              var mergedRnokpp = bp.rnokpp ? String(bp.rnokpp).trim() : (targetCl.rnokpp || '');
-              var mergedRnokppStatus = mergedRnokpp ? '' : (String(bp.rnokpp_status || '').trim() || targetCl.rnokpp_status || '');
-              var mergedFields = {
-                full_name: bName || targetCl.full_name || '',
-                phone: bpPhone || formatUaPhone(targetCl.phone) || '',
-                email: bp.email || targetCl.email || '',
-                address: bp.address || targetCl.address || '',
-                passport_info: bp.passport_info || targetCl.passport_info || '',
-                rnokpp: mergedRnokpp,
-                rnokpp_status: mergedRnokppStatus,
-                birth_date: String(bp.birth_date || '').trim() || targetCl.birth_date || '',
-                category: normalizeClientCategory(bp.category) || targetCl.category || '',
-                notes: targetCl.notes || bp.notes || ''
-              };
+        function upsertBvpdClientEntity(entityData, opts) {
+          var o = opts || {};
+          var isRepEntity = Boolean(o.isRepresentative);
+          var eName = String(entityData.full_name || '').trim();
+          var ePhone = formatUaPhone(entityData.phone || '');
+          var eRnokpp = isRepEntity ? '' : String(entityData.rnokpp || '').trim();
+          var eBirthDate = isRepEntity ? '' : String(entityData.birth_date || '').trim();
+          return fetchClientDuplicatesFromServer(
+            { full_name: eName, phone: ePhone, rnokpp: eRnokpp },
+            '',
+            !isRepEntity
+          ).then(function (dups) {
+            var matched = pickExactAutoMatch(dups, eName, eRnokpp, eBirthDate);
+            if (matched && matched.client) {
+              var targetCl = matched.client;
+              var existingCasesList = Array.isArray(matched.cases) ? matched.cases : [];
+              var dupReason = (matched.reasons || []).filter(function (r) {
+                return r === 'РНОКПП' || r === 'ПІБ';
+              }).join(', ') || (matched.reasons || []).join(', ');
+              var mergedFields;
+              if (isRepEntity) {
+                mergedFields = {
+                  full_name: eName || targetCl.full_name || '',
+                  phone: ePhone || formatUaPhone(targetCl.phone) || '',
+                  email: String(entityData.email || '').trim() || targetCl.email || '',
+                  address: String(entityData.address || '').trim() || targetCl.address || '',
+                  passport_info: String(entityData.passport_info || '').trim() || targetCl.passport_info || ''
+                };
+              } else {
+                var mergedRnokpp = eRnokpp ? eRnokpp : (targetCl.rnokpp || '');
+                var mergedRnokppStatus = mergedRnokpp ? '' : (String(entityData.rnokpp_status || '').trim() || targetCl.rnokpp_status || '');
+                mergedFields = {
+                  full_name: eName || targetCl.full_name || '',
+                  phone: ePhone || formatUaPhone(targetCl.phone) || '',
+                  email: String(entityData.email || '').trim() || targetCl.email || '',
+                  address: String(entityData.address || '').trim() || targetCl.address || '',
+                  passport_info: String(entityData.passport_info || '').trim() || targetCl.passport_info || '',
+                  rnokpp: mergedRnokpp,
+                  rnokpp_status: mergedRnokppStatus,
+                  birth_date: eBirthDate || targetCl.birth_date || '',
+                  category: normalizeClientCategory(entityData.category) || targetCl.category || '',
+                  notes: targetCl.notes || String(entityData.notes || '').trim()
+                };
+              }
               var hasFieldChanges = Object.keys(mergedFields).some(function (k) {
                 return String(mergedFields[k] || '') !== String(targetCl[k] || '');
               });
-              if (hasFieldChanges || !isAutoBvpd) {
+              if (hasFieldChanges || (!isAutoBvpd && !isRepEntity)) {
                 var updatedCl = Object.assign({}, targetCl, mergedFields, { updated_at: nowBvpdIso });
                 var tIdx = state.db.Clients.findIndex(function (c) { return c.id === targetCl.id; });
                 if (tIdx !== -1) state.db.Clients[tIdx] = updatedCl;
-                targetClientObj = updatedCl;
-                clientUpdated = true;
-                state.filters.selectedCaseId = '';
-                state.filters.selectedClientId = updatedCl.id;
                 saveDbToCache();
                 if (isServerClientsMode()) refreshServerClientsAfterMutation({ updatedClient: updatedCl, skipRender: true });
-                clientSyncPromise = syncMutationToCloud('update', 'Clients', { record: updatedCl });
-                updateNavBadges();
-              } else {
-                targetClientObj = targetCl;
-                state.filters.selectedCaseId = '';
-                state.filters.selectedClientId = targetCl.id;
+                var updPromise = syncMutationToCloud('update', 'Clients', { record: updatedCl });
+                return { client: updatedCl, existingCases: existingCasesList, created: false, updated: true, reason: dupReason, syncPromise: updPromise };
               }
-            } else {
-              var newRnokpp = String(bp.rnokpp || '').trim();
-              var newCl = {
-                id: genId('CLN'),
-                full_name: bName,
-                phone: bpPhone,
-                email: String(bp.email || ''),
-                address: String(bp.address || ''),
-                passport_info: String(bp.passport_info || ''),
-                rnokpp: newRnokpp,
-                rnokpp_status: newRnokpp ? '' : String(bp.rnokpp_status || ''),
-                birth_date: String(bp.birth_date || ''),
-                category: normalizeClientCategory(bp.category),
-                bureau_id: String(bp.bureau_id || (state.currentUser && state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4')),
-                staff_id: state.currentUser ? state.currentUser.id : '',
-                notes: String(bp.notes || ''),
-                created_by: state.currentUser ? state.currentUser.id : '',
-                created_at: nowBvpdIso,
-                updated_at: nowBvpdIso
+              return { client: targetCl, existingCases: existingCasesList, created: false, updated: false, reason: dupReason, syncPromise: Promise.resolve() };
+            }
+
+            var newCl = {
+              id: genId('CLN'),
+              full_name: eName,
+              phone: ePhone,
+              email: String(entityData.email || ''),
+              address: String(entityData.address || ''),
+              passport_info: String(entityData.passport_info || ''),
+              rnokpp: isRepEntity ? '' : eRnokpp,
+              rnokpp_status: isRepEntity ? '' : (eRnokpp ? '' : String(entityData.rnokpp_status || '')),
+              birth_date: isRepEntity ? '' : eBirthDate,
+              category: isRepEntity ? '' : normalizeClientCategory(entityData.category),
+              bureau_id: String(entityData.bureau_id || (state.currentUser && state.currentUser.bureau_id !== 'DEPT' ? state.currentUser.bureau_id : 'B4')),
+              staff_id: state.currentUser ? state.currentUser.id : '',
+              notes: isRepEntity ? '' : String(entityData.notes || ''),
+              created_by: state.currentUser ? state.currentUser.id : '',
+              created_at: nowBvpdIso,
+              updated_at: nowBvpdIso
+            };
+            if (!isServerClientsMode()) state.db.Clients.unshift(newCl);
+            saveDbToCache();
+            if (isServerClientsMode()) refreshServerClientsAfterMutation({ createdClient: newCl, skipRender: true });
+            var crePromise = syncMutationToCloud('create', 'Clients', { record: newCl });
+            return { client: newCl, existingCases: [], created: true, updated: false, reason: '', syncPromise: crePromise };
+          });
+        }
+
+        var repPromise = (rp && String(rp.full_name || '').trim())
+          ? upsertBvpdClientEntity(rp, { isRepresentative: true })
+          : Promise.resolve(null);
+
+        repPromise
+          .then(function (repRes) {
+            return Promise.resolve(repRes ? repRes.syncPromise : null)
+              .then(function () {
+                return upsertBvpdClientEntity(bp, { isRepresentative: false });
+              })
+              .then(function (clRes) {
+                return { repRes: repRes, clRes: clRes };
+              });
+          })
+          .then(function (both) {
+            var repRes = both.repRes;
+            var clRes = both.clRes;
+            var targetClientObj = clRes.client;
+            var existingCasesList = clRes.existingCases || [];
+            var clientSyncPromise = clRes.syncPromise;
+            var clientUpdated = clRes.updated;
+            var clientCreated = clRes.created;
+            var clientDupReason = clRes.reason;
+
+            state.filters.selectedCaseId = '';
+            state.filters.selectedClientId = targetClientObj.id;
+            updateNavBadges();
+
+            var repLinkFields = null;
+            if (repRes && repRes.client && rp) {
+              repLinkFields = {
+                representative_client_id: repRes.client.id,
+                representative_type: normalizeCaseRepresentativeType(rp.type),
+                representative_name: repRes.client.full_name || String(rp.full_name || '').trim(),
+                representative_phone: formatUaPhone(rp.phone || repRes.client.phone || ''),
+                representative_basis: String(rp.basis || '').trim()
               };
-              if (!isServerClientsMode()) state.db.Clients.unshift(newCl);
-              targetClientObj = newCl;
-              clientCreated = true;
-              state.filters.selectedCaseId = '';
-              state.filters.selectedClientId = newCl.id;
-              saveDbToCache();
-              if (isServerClientsMode()) refreshServerClientsAfterMutation({ createdClient: newCl, skipRender: true });
-              clientSyncPromise = syncMutationToCloud('create', 'Clients', { record: newCl });
-              updateNavBadges();
             }
 
             var caseToastMsg = '';
@@ -11969,6 +12216,11 @@
                   auth_staff_id: (isSwitchingToLawyer || isNoExecType) ? '' : (matchBvpdCase.auth_staff_id || ''),
                   lawyer_name: (isSwitchingToLawyer && !isNoExecType) ? (matchBvpdCase.lawyer_name || '') : '',
                   auth_lawyer_name: (isSwitchingToLawyer && !isNoExecType) ? (matchBvpdCase.auth_lawyer_name || '') : '',
+                  representative_client_id: repLinkFields ? repLinkFields.representative_client_id : String(matchBvpdCase.representative_client_id || ''),
+                  representative_type: repLinkFields ? repLinkFields.representative_type : normalizeCaseRepresentativeType(matchBvpdCase.representative_type),
+                  representative_name: repLinkFields ? repLinkFields.representative_name : String(matchBvpdCase.representative_name || ''),
+                  representative_phone: repLinkFields ? repLinkFields.representative_phone : formatUaPhone(matchBvpdCase.representative_phone || ''),
+                  representative_basis: repLinkFields ? repLinkFields.representative_basis : String(matchBvpdCase.representative_basis || ''),
                   updated_at: nowBvpdIso
                 });
                 var mcIdx = state.db.ClientCases.findIndex(function (cc) { return cc.id === matchBvpdCase.id; });
@@ -12009,6 +12261,11 @@
                   extra_orders_json: '[]',
                   dossier_checklist_json: '{}',
                   notes: '',
+                  representative_client_id: repLinkFields ? repLinkFields.representative_client_id : '',
+                  representative_type: repLinkFields ? repLinkFields.representative_type : '',
+                  representative_name: repLinkFields ? repLinkFields.representative_name : '',
+                  representative_phone: repLinkFields ? repLinkFields.representative_phone : '',
+                  representative_basis: repLinkFields ? repLinkFields.representative_basis : '',
                   created_by: state.currentUser ? state.currentUser.id : '',
                   created_at: nowBvpdIso,
                   updated_at: nowBvpdIso
@@ -12028,12 +12285,15 @@
               Promise.resolve(caseSyncPromise).then(function () { fetchClientsMeta(); });
             }
 
+            var repNote = (repRes && repRes.client)
+              ? (' · Представник: «' + repRes.client.full_name + '»')
+              : '';
             if (caseToastMsg) {
-              showToast(caseToastMsg, 'safe');
+              showToast(caseToastMsg + repNote, 'safe');
             } else if (clientCreated) {
-              showToast((isAutoBvpd ? 'Автозбережено клієнта' : 'Клієнта') + ' «' + targetClientObj.full_name + '» у Базі клієнтів', 'safe');
+              showToast((isAutoBvpd ? 'Автозбережено клієнта' : 'Клієнта') + ' «' + targetClientObj.full_name + '» у Базі клієнтів' + repNote, 'safe');
             } else if (clientUpdated) {
-              showToast((isAutoBvpd ? 'Автооновлено' : 'Оновлено') + ' картку клієнта «' + targetClientObj.full_name + '» у Базі клієнтів (' + clientDupReason + ')', 'safe');
+              showToast((isAutoBvpd ? 'Автооновлено' : 'Оновлено') + ' картку клієнта «' + targetClientObj.full_name + '» у Базі клієнтів (' + clientDupReason + ')' + repNote, 'safe');
             }
           })
           .catch(function (err) {

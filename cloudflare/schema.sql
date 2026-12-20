@@ -204,7 +204,12 @@ CREATE TABLE IF NOT EXISTS client_cases (
   created_at TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT '',
   case_year TEXT NOT NULL DEFAULT '',
-  search_text TEXT NOT NULL DEFAULT ''
+  search_text TEXT NOT NULL DEFAULT '',
+  representative_client_id TEXT NOT NULL DEFAULT '',
+  representative_type TEXT NOT NULL DEFAULT '',
+  representative_name TEXT NOT NULL DEFAULT '',
+  representative_phone TEXT NOT NULL DEFAULT '',
+  representative_basis TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_client_cases_client ON client_cases(client_id, updated_at);
@@ -220,6 +225,7 @@ CREATE INDEX IF NOT EXISTS idx_client_cases_staff ON client_cases(staff_id, crea
 CREATE INDEX IF NOT EXISTS idx_client_cases_auth_staff ON client_cases(auth_staff_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_client_cases_created_by ON client_cases(created_by, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_client_cases_law_category ON client_cases(law_category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_client_cases_rep_client_id ON client_cases(representative_client_id);
 
 CREATE TABLE IF NOT EXISTS directory_orgs (
   id TEXT PRIMARY KEY,

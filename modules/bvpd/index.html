@@ -23,7 +23,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Tinos:wght@400;700&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="css/styles.css?v=2026-12-18.3">
+    <link rel="stylesheet" href="css/styles.css?v=2026-12-20.1">
 
     <!-- Зовнішні бібліотеки -->
     <script src="https://unpkg.com/docx@7.1.0/build/index.js"></script>
@@ -34,12 +34,12 @@
     </script>
 
     <!-- Модулі додатку -->
-    <script src="js/config.js?v=2026-12-18.3"></script>
-    <script src="../../law-categories.js?v=2026-12-18.3"></script>
-    <script src="js/income-calculator.js?v=2026-12-18.3"></script>
-    <script src="js/ai-helper.js?v=2026-12-18.3"></script>
-    <script src="js/docx-generator.js?v=2026-12-18.3"></script>
-    <script src="js/app.js?v=2026-12-18.3"></script>
+    <script src="js/config.js?v=2026-12-20.1"></script>
+    <script src="../../law-categories.js?v=2026-12-20.1"></script>
+    <script src="js/income-calculator.js?v=2026-12-20.1"></script>
+    <script src="js/ai-helper.js?v=2026-12-20.1"></script>
+    <script src="js/docx-generator.js?v=2026-12-20.1"></script>
+    <script src="js/app.js?v=2026-12-20.1"></script>
 </head>
 <body class="bvpd-mode-selecting">
 
@@ -505,6 +505,14 @@
                     <span class="section-meta-hint"><span class="req-star">*</span> обов'язкові поля</span>
                 </div>
 
+                <div id="bvpdPoaRepOfferBanner" class="bvpd-poa-offer-banner" style="display: none;" role="region" aria-label="Попередній представник за довіреністю">
+                    <div class="bvpd-poa-offer-text" id="bvpdPoaRepOfferText"></div>
+                    <div class="bvpd-poa-offer-actions">
+                        <button type="button" id="btnBvpdApplyPoaRep" class="bvpd-poa-btn-apply">Підставити представника</button>
+                        <button type="button" id="btnBvpdDismissPoaRep" class="bvpd-poa-btn-dismiss">Клієнт особисто</button>
+                    </div>
+                </div>
+
                 <div class="input-group">
                     <label for="applicantName">ПІБ Заявника/Представника (у називному відмінку) <span class="req-star">*</span></label>
                     <input type="text" id="applicantName" placeholder="Іванов Іван Іванович">
@@ -582,6 +590,51 @@
                         <label for="clientBirthDate">Дата народження <span class="req-star">*</span></label>
                         <input type="text" id="clientBirthDate" inputmode="numeric" maxlength="10" placeholder="дд.мм.рррр">
                         <p class="field-subhint">Обов'язково навіть за відсутності РНОКПП (формат: дд.мм.рррр)</p>
+                    </div>
+                </div>
+
+                <div id="bvpdRepresentativePanel" class="bvpd-rep-panel" style="display: none;">
+                    <div class="bvpd-rep-banner" id="bvpdRepSummaryBanner"></div>
+                    <div class="row">
+                        <div class="input-group">
+                            <label for="bvpdRepresentativeType">Тип представника <span class="req-star">*</span></label>
+                            <select id="bvpdRepresentativeType">
+                                <option value="">Оберіть тип представника...</option>
+                                <option value="Законний представник">Законний представник</option>
+                                <option value="За довіреністю">За довіреністю</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label for="bvpdRepresentativeBasis">Підстава / примітка (необов'язково)</label>
+                            <input type="text" id="bvpdRepresentativeBasis" placeholder="Напр., свідоцтво про народження, довіреність №...">
+                        </div>
+                    </div>
+                    <p class="field-subhint bvpd-rep-subhint">Власні контакти та документ клієнта (дитини / довірителя) — лише для картки клієнта в базі, у згенеровані документи не йдуть:</p>
+                    <div class="row">
+                        <div class="input-group">
+                            <label for="bvpdClientPhone">Телефон клієнта</label>
+                            <input type="text" id="bvpdClientPhone" placeholder="+38 (0__) ___-__-__">
+                            <label class="bvpd-same-as-rep-label">
+                                <input type="checkbox" id="bvpdClientPhoneSameAsRep">
+                                <span>Як у представника</span>
+                            </label>
+                        </div>
+                        <div class="input-group">
+                            <label for="bvpdClientEmail">Email клієнта</label>
+                            <input type="text" id="bvpdClientEmail" placeholder="client@example.com">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="bvpdClientAddress">Адреса проживання клієнта</label>
+                        <input type="text" id="bvpdClientAddress" placeholder="вулиця, будинок, кв., місто, індекс">
+                        <label class="bvpd-same-as-rep-label">
+                            <input type="checkbox" id="bvpdClientAddressSameAsRep">
+                            <span>Як у представника</span>
+                        </label>
+                    </div>
+                    <div class="input-group">
+                        <label for="bvpdClientPassport">Документ особи клієнта (свідоцтво про народження / паспорт)</label>
+                        <input type="text" id="bvpdClientPassport" placeholder="Свідоцтво серії... / Паспорт...">
                     </div>
                 </div>
             </section>

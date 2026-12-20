@@ -3232,3 +3232,113 @@ body[data-bvpd-mode="refusal"] [data-section="sec-7"],
 body[data-bvpd-mode="refusal"] [data-section="sec-8"] {
     display: none !important;
 }
+
+/* Блок представника / законного представника (лише в базу клієнтів, не впливає на DOCX) */
+.bvpd-poa-offer-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--primary) 38%, var(--border-color));
+    background-color: var(--primary-tint);
+    color: var(--text-primary);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.bvpd-poa-offer-text {
+    flex: 1 1 260px;
+}
+
+.bvpd-poa-offer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.bvpd-poa-btn-apply,
+.bvpd-poa-btn-dismiss {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out, opacity 120ms ease-out;
+}
+
+.bvpd-poa-btn-apply {
+    border: 1px solid var(--primary);
+    background-color: var(--primary);
+    color: #fff;
+}
+
+.bvpd-poa-btn-apply:hover {
+    opacity: 0.92;
+}
+
+.bvpd-poa-btn-dismiss {
+    border: 1px solid var(--border-color);
+    background-color: var(--surface-card, var(--bg-surface, #fff));
+    color: var(--text-primary);
+}
+
+.bvpd-poa-btn-dismiss:hover {
+    border-color: var(--primary);
+}
+
+.bvpd-rep-panel {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    border: 1px dashed color-mix(in srgb, var(--primary) 42%, var(--border-color));
+    background-color: color-mix(in srgb, var(--primary-tint) 42%, transparent);
+}
+
+.bvpd-rep-banner {
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border-color));
+    background-color: var(--primary-tint);
+    color: var(--text-primary);
+}
+
+.bvpd-rep-subhint {
+    margin: 4px 0 10px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+.bvpd-same-as-rep-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+}
+
+.bvpd-same-as-rep-label input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+[data-theme="dark"] .bvpd-poa-btn-dismiss {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .bvpd-rep-panel {
+    background-color: color-mix(in srgb, var(--primary-tint) 26%, rgba(255, 255, 255, 0.02));
+}

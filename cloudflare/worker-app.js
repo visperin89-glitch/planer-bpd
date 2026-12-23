@@ -6,6 +6,78 @@
 const MAX_API_BODY = 524288; // 512 KB
 const BLOCKING_STATUSES = new Set(['Відпустка', 'Лікарняний', 'Відрядження', 'Виїзний прийом', 'Правопросвітництво', 'Навчання']);
 
+const VER_KEY_CORE = 'ver:core';
+const VER_KEY_CLIENTS = 'ver:clients';
+const VER_KEY_KIAS = 'ver:kias';
+const MEM_CACHE_TTL_MS = 120000;
+const KV_CACHE_TTL_SEC = 1800;
+const KIAS_KV_CACHE_TTL_SEC = 3600;
+const OVERDUE_RECALC_MEM_MS = 300000;
+const OVERDUE_RECALC_KV_SEC = 600;
+const STAFF_MEM_TTL_MS = 60000;
+
+const MEM_CACHE = {
+  coreData: null,
+  clientsMeta: null,
+  recentByStaff: new Map(),
+  staffById: new Map(),
+  staffByEmail: new Map(),
+  kiasOpts: new Map(),
+  kiasSummary: new Map(),
+  kiasQuality: new Map(),
+  lastOverdueCheckMs: 0
+};
+
+function memMapSet(map, key, value, maxSize = 60) {
+  if (map.size >= maxSize && !map.has(key)) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+async function getSingleVersion(env, key) {
+  if (!env.PLANER_CACHE) return '0';
+  try {
+    const v = await env.PLANER_CACHE.get(key);
+    return v ? String(v) : '0';
+  } catch (ignore) {
+    return '0';
+  }
+}
+
+async function getVersionTokens(env) {
+  if (!env.PLANER_CACHE) return { verCore: '0', verClients: '0', verKias: '0' };
+  const [verCore, verClients, verKias] = await Promise.all([
+    getSingleVersion(env, VER_KEY_CORE),
+    getSingleVersion(env, VER_KEY_CLIENTS),
+    getSingleVersion(env, VER_KEY_KIAS)
+  ]);
+  return { verCore, verClients, verKias };
+}
+
+async function bumpVersion(env, key) {
+  const nextVer = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  if (key === VER_KEY_CORE) {
+    MEM_CACHE.coreData = null;
+    MEM_CACHE.staffById.clear();
+    MEM_CACHE.staffByEmail.clear();
+  } else if (key === VER_KEY_CLIENTS) {
+    MEM_CACHE.clientsMeta = null;
+    MEM_CACHE.recentByStaff.clear();
+  } else if (key === VER_KEY_KIAS) {
+    MEM_CACHE.kiasOpts.clear();
+    MEM_CACHE.kiasSummary.clear();
+    MEM_CACHE.kiasQuality.clear();
+  }
+  if (env.PLANER_CACHE) {
+    try {
+      await env.PLANER_CACHE.put(key, nextVer);
+    } catch (ignore) {}
+  }
+  return nextVer;
+}
+
 function normalizeAssignedTypeServer(val) {
   if (val === 'Адвокат') return 'Адвокат';
   if (val === 'Повернення') return 'Повернення';
@@ -636,10 +708,18 @@ function mapDirectoryOrgRow(r) {
 async function resolveAccessActor(request, env) {
   const ownerEmail = String(env.OWNER_EMAIL || 'visperin89@gmail.com').trim().toLowerCase();
   const accessEmail = (request.headers.get('Cf-Access-Authenticated-User-Email') || '').trim().toLowerCase();
+  const nowMs = Date.now();
 
   const pinStaffId = await verifyPinSessionCookie(request, env);
   if (pinStaffId) {
-    const st = await env.DB.prepare('SELECT * FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(pinStaffId).first();
+    const cachedById = MEM_CACHE.staffById.get(pinStaffId);
+    let st;
+    if (cachedById && (nowMs - cachedById.ts < STAFF_MEM_TTL_MS)) {
+      st = cachedById.row;
+    } else {
+      st = await env.DB.prepare('SELECT * FROM staff WHERE id = ? AND is_active = 1 LIMIT 1').bind(pinStaffId).first();
+      memMapSet(MEM_CACHE.staffById, pinStaffId, { ts: nowMs, row: st || null }, 40);
+    }
     if (st) {
       const mapped = mapStaffRow(st);
       const stEmail = String(mapped.email || '').trim().toLowerCase();
@@ -656,9 +736,16 @@ async function resolveAccessActor(request, env) {
   }
 
   if (accessEmail) {
-    let st = await env.DB.prepare('SELECT * FROM staff WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1').bind(accessEmail).first();
-    if (!st && accessEmail === ownerEmail) {
-      st = await env.DB.prepare("SELECT * FROM staff WHERE id = 'S01' AND is_active = 1 LIMIT 1").first();
+    const cachedByEmail = MEM_CACHE.staffByEmail.get(accessEmail);
+    let st;
+    if (cachedByEmail && (nowMs - cachedByEmail.ts < STAFF_MEM_TTL_MS)) {
+      st = cachedByEmail.row;
+    } else {
+      st = await env.DB.prepare('SELECT * FROM staff WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1').bind(accessEmail).first();
+      if (!st && accessEmail === ownerEmail) {
+        st = await env.DB.prepare("SELECT * FROM staff WHERE id = 'S01' AND is_active = 1 LIMIT 1").first();
+      }
+      memMapSet(MEM_CACHE.staffByEmail, accessEmail, { ts: nowMs, row: st || null }, 40);
     }
     const mapped = st ? mapStaffRow(st) : null;
     const today = kyivNow().date;
@@ -696,16 +783,22 @@ async function logAudit(env, actor, action, entity, entityId, summary) {
 }
 
 async function recalculateOverdueInD1(env, ctx) {
+  const nowMs = Date.now();
+  if (nowMs - MEM_CACHE.lastOverdueCheckMs < OVERDUE_RECALC_MEM_MS) return false;
+
   if (env.PLANER_CACHE) {
     try {
       const last = await env.PLANER_CACHE.get('recalc:overdue:last');
-      if (last) return;
-      await env.PLANER_CACHE.put('recalc:overdue:last', '1', { expirationTtl: 60 });
+      if (last) {
+        MEM_CACHE.lastOverdueCheckMs = nowMs;
+        return false;
+      }
+      await env.PLANER_CACHE.put('recalc:overdue:last', '1', { expirationTtl: OVERDUE_RECALC_KV_SEC });
     } catch (ignore) {}
   }
 
   const { date: today, time: nowTime } = kyivNow();
-  await env.DB.batch([
+  const [tRes, dRes] = await env.DB.batch([
     env.DB.prepare(
       "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(today, today, nowTime),
@@ -713,65 +806,76 @@ async function recalculateOverdueInD1(env, ctx) {
       "UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(today, today, nowTime)
   ]);
+  MEM_CACHE.lastOverdueCheckMs = nowMs;
+  const changed = (tRes?.meta?.changes || 0) > 0 || (dRes?.meta?.changes || 0) > 0;
+  if (changed) {
+    await bumpVersion(env, VER_KEY_CORE);
+  }
+  return changed;
 }
 
-async function readClientsMeta(env, actor) {
-  const me = actor && actor.staff ? actor.staff : null;
-  const isAdm = isActorAdmin(actor);
-  const weekAgo = shiftIsoDateServer(kyivNow().date, -6);
+async function readClientsMetaShared(env, verClients, forceFresh = false) {
+  const today = kyivNow().date;
+  const nowMs = Date.now();
+  const mem = MEM_CACHE.clientsMeta;
+  if (!forceFresh && mem && mem.ver === verClients && mem.day === today && (nowMs - mem.ts < MEM_CACHE_TTL_MS)) {
+    return mem.data;
+  }
 
+  const kvKey = `cache:cmeta:${verClients}:${today}`;
+  if (!forceFresh && env.PLANER_CACHE) {
+    try {
+      const cached = await env.PLANER_CACHE.get(kvKey, 'json');
+      if (cached && typeof cached === 'object') {
+        MEM_CACHE.clientsMeta = { ver: verClients, day: today, ts: nowMs, data: cached };
+        return cached;
+      }
+    } catch (ignore) {}
+  }
+
+  const weekAgo = shiftIsoDateServer(today, -6);
   const stmts = [
-    env.DB.prepare('SELECT COUNT(*) AS cnt FROM clients'),
-    env.DB.prepare('SELECT COUNT(*) AS cnt FROM client_cases'),
-    env.DB.prepare("SELECT COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна'"),
-    env.DB.prepare("SELECT COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND substr(COALESCE(NULLIF(created_at,''), updated_at), 1, 10) >= ?").bind(weekAgo),
-    env.DB.prepare("SELECT bureau_id, COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND bureau_id <> '' GROUP BY bureau_id"),
     env.DB.prepare('SELECT category, COUNT(*) AS cnt FROM clients GROUP BY category'),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS total_cases, SUM(CASE WHEN status = 'Активна' THEN 1 ELSE 0 END) AS active_cases, SUM(CASE WHEN status = 'Активна' AND substr(COALESCE(NULLIF(created_at,''), updated_at), 1, 10) >= ? THEN 1 ELSE 0 END) AS recent_week_active FROM client_cases"
+    ).bind(weekAgo),
+    env.DB.prepare("SELECT bureau_id, COUNT(*) AS cnt FROM client_cases WHERE status = 'Активна' AND bureau_id <> '' GROUP BY bureau_id"),
     env.DB.prepare("SELECT DISTINCT case_year FROM client_cases WHERE case_year <> '' ORDER BY case_year DESC"),
     env.DB.prepare('SELECT law_category, COUNT(*) AS cnt FROM client_cases GROUP BY law_category'),
-    env.DB.prepare('SELECT intake_channel, COUNT(*) AS cnt FROM client_cases GROUP BY intake_channel')
+    env.DB.prepare('SELECT intake_channel, COUNT(*) AS cnt FROM client_cases GROUP BY intake_channel'),
+    env.DB.prepare(
+      'SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id ORDER BY cc.updated_at DESC, cc.created_at DESC LIMIT 6'
+    ),
+    env.DB.prepare(
+      "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type NOT IN ('Повернення', 'Відмова') AND cc.auth_order_num = '' ORDER BY cc.updated_at DESC LIMIT 30"
+    ),
+    env.DB.prepare(
+      "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type NOT IN ('Адвокат', 'Повернення', 'Відмова') AND cc.auth_order_date <> '' ORDER BY cc.updated_at DESC LIMIT 50"
+    )
   ];
-
-  if (me) {
-    stmts.push(
-      env.DB.prepare(
-        'SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.staff_id = ? OR cc.auth_staff_id = ? ORDER BY cc.updated_at DESC, cc.created_at DESC LIMIT 6'
-      ).bind(me.id, me.id),
-      env.DB.prepare(
-        'SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id ORDER BY cc.updated_at DESC, cc.created_at DESC LIMIT 6'
-      )
-    );
-  }
-  if (isAdm) {
-    stmts.push(
-      env.DB.prepare(
-        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type NOT IN ('Повернення', 'Відмова') AND TRIM(cc.auth_order_num) = '' ORDER BY cc.updated_at DESC LIMIT 30"
-      ),
-      env.DB.prepare(
-        "SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.status = 'Активна' AND cc.assigned_type NOT IN ('Адвокат', 'Повернення', 'Відмова') AND cc.auth_order_date <> '' ORDER BY cc.updated_at DESC LIMIT 50"
-      )
-    );
-  }
 
   const results = await env.DB.batch(stmts);
   let idx = 0;
-  const totalClients = Number(results[idx++]?.results?.[0]?.cnt || 0);
-  const totalCases = Number(results[idx++]?.results?.[0]?.cnt || 0);
-  const activeCasesTotal = Number(results[idx++]?.results?.[0]?.cnt || 0);
-  const recentWeekActiveCases = Number(results[idx++]?.results?.[0]?.cnt || 0);
 
-  const activeCasesByBureau = {};
-  for (const r of (results[idx++]?.results || [])) {
-    if (r.bureau_id) activeCasesByBureau[r.bureau_id] = Number(r.cnt) || 0;
-  }
-
+  let totalClients = 0;
   const categoryCounts = {};
   let emptyCategoryCount = 0;
   for (const r of (results[idx++]?.results || [])) {
     const cnt = Number(r.cnt) || 0;
+    totalClients += cnt;
     const normCat = normalizeClientCategoryServer(r.category);
     if (!normCat) emptyCategoryCount += cnt;
     else categoryCounts[normCat] = (categoryCounts[normCat] || 0) + cnt;
+  }
+
+  const caseAgg = results[idx++]?.results?.[0] || {};
+  const totalCases = Number(caseAgg.total_cases || 0);
+  const activeCasesTotal = Number(caseAgg.active_cases || 0);
+  const recentWeekActiveCases = Number(caseAgg.recent_week_active || 0);
+
+  const activeCasesByBureau = {};
+  for (const r of (results[idx++]?.results || [])) {
+    if (r.bureau_id) activeCasesByBureau[r.bureau_id] = Number(r.cnt) || 0;
   }
 
   const availableYears = (results[idx++]?.results || [])
@@ -796,38 +900,19 @@ async function readClientsMeta(env, actor) {
     else caseIntakeChannelCounts[ic] = (caseIntakeChannelCounts[ic] || 0) + cnt;
   }
 
-  const recentCases = [];
-  if (me) {
-    const myRes = results[idx++]?.results || [];
-    const anyRes = results[idx++]?.results || [];
-    const seen = new Set();
-    for (const r of [...myRes, ...anyRes]) {
-      if (!r || !r.id || seen.has(r.id)) continue;
-      seen.add(r.id);
-      recentCases.push(mapClientCaseRow(r));
-    }
-    recentCases.sort((a, b) => {
-      const mineA = (a.staff_id === me.id || a.auth_staff_id === me.id) ? 0 : (a.bureau_id === me.bureau_id ? 1 : 2);
-      const mineB = (b.staff_id === me.id || b.auth_staff_id === me.id) ? 0 : (b.bureau_id === me.bureau_id ? 1 : 2);
-      if (mineA !== mineB) return mineA - mineB;
-      return String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''));
-    });
-    if (recentCases.length > 8) recentCases.length = 8;
-  }
+  const anyRecentCases = (results[idx++]?.results || []).map(mapClientCaseRow);
 
+  const missRes = results[idx++]?.results || [];
+  const dosRes = results[idx++]?.results || [];
   const alertCases = [];
-  if (isAdm) {
-    const missRes = results[idx++]?.results || [];
-    const dosRes = results[idx++]?.results || [];
-    const seenAlerts = new Set();
-    for (const r of [...missRes, ...dosRes]) {
-      if (!r || !r.id || seenAlerts.has(r.id)) continue;
-      seenAlerts.add(r.id);
-      alertCases.push(mapClientCaseRow(r));
-    }
+  const seenAlerts = new Set();
+  for (const r of [...missRes, ...dosRes]) {
+    if (!r || !r.id || seenAlerts.has(r.id)) continue;
+    seenAlerts.add(r.id);
+    alertCases.push(mapClientCaseRow(r));
   }
 
-  return {
+  const shared = {
     totalClients,
     totalCases,
     activeCasesTotal,
@@ -840,12 +925,98 @@ async function readClientsMeta(env, actor) {
     caseIntakeChannelCounts,
     emptyCaseIntakeChannelCount,
     availableYears,
-    recentCases,
+    anyRecentCases,
     alertCases
+  };
+
+  MEM_CACHE.clientsMeta = { ver: verClients, day: today, ts: nowMs, data: shared };
+  if (env.PLANER_CACHE) {
+    try {
+      await env.PLANER_CACHE.put(kvKey, JSON.stringify(shared), { expirationTtl: KV_CACHE_TTL_SEC });
+    } catch (ignore) {}
+  }
+  return shared;
+}
+
+async function readClientsMeta(env, actor, opts = {}) {
+  const me = actor && actor.staff ? actor.staff : null;
+  const isAdm = isActorAdmin(actor);
+  const verClients = opts.verClients || await getSingleVersion(env, VER_KEY_CLIENTS);
+  const forceFresh = Boolean(opts.forceFresh);
+  const shared = await readClientsMetaShared(env, verClients, forceFresh);
+
+  const recentCases = [];
+  if (me) {
+    const staffKey = `${verClients}:${me.id}`;
+    const cachedRec = MEM_CACHE.recentByStaff.get(staffKey);
+    const nowMs = Date.now();
+    let myCases;
+    if (!forceFresh && cachedRec && (nowMs - cachedRec.ts < MEM_CACHE_TTL_MS)) {
+      myCases = cachedRec.data;
+    } else {
+      const [s1, s2] = await env.DB.batch([
+        env.DB.prepare(
+          'SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.staff_id = ? ORDER BY cc.created_at DESC LIMIT 6'
+        ).bind(me.id),
+        env.DB.prepare(
+          'SELECT cc.*, c.full_name AS client_full_name, c.phone AS client_phone FROM client_cases cc LEFT JOIN clients c ON c.id = cc.client_id WHERE cc.auth_staff_id = ? ORDER BY cc.created_at DESC LIMIT 6'
+        ).bind(me.id)
+      ]);
+      myCases = [...(s1?.results || []), ...(s2?.results || [])].map(mapClientCaseRow);
+      memMapSet(MEM_CACHE.recentByStaff, staffKey, { ts: nowMs, data: myCases }, 60);
+    }
+
+    const seen = new Set();
+    for (const r of [...myCases, ...(shared.anyRecentCases || [])]) {
+      if (!r || !r.id || seen.has(r.id)) continue;
+      seen.add(r.id);
+      recentCases.push(r);
+    }
+    recentCases.sort((a, b) => {
+      const mineA = (a.staff_id === me.id || a.auth_staff_id === me.id) ? 0 : (a.bureau_id === me.bureau_id ? 1 : 2);
+      const mineB = (b.staff_id === me.id || b.auth_staff_id === me.id) ? 0 : (b.bureau_id === me.bureau_id ? 1 : 2);
+      if (mineA !== mineB) return mineA - mineB;
+      return String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''));
+    });
+    if (recentCases.length > 8) recentCases.length = 8;
+  }
+
+  return {
+    totalClients: shared.totalClients,
+    totalCases: shared.totalCases,
+    activeCasesTotal: shared.activeCasesTotal,
+    recentWeekActiveCases: shared.recentWeekActiveCases,
+    activeCasesByBureau: shared.activeCasesByBureau,
+    categoryCounts: shared.categoryCounts,
+    emptyCategoryCount: shared.emptyCategoryCount,
+    caseLawCategoryCounts: shared.caseLawCategoryCounts,
+    emptyCaseLawCategoryCount: shared.emptyCaseLawCategoryCount,
+    caseIntakeChannelCounts: shared.caseIntakeChannelCounts,
+    emptyCaseIntakeChannelCount: shared.emptyCaseIntakeChannelCount,
+    availableYears: shared.availableYears,
+    recentCases,
+    alertCases: isAdm ? (shared.alertCases || []) : []
   };
 }
 
-async function readAllData(env, actor = null) {
+async function readCoreData(env, verCore, forceFresh = false) {
+  const nowMs = Date.now();
+  const mem = MEM_CACHE.coreData;
+  if (!forceFresh && mem && mem.ver === verCore && (nowMs - mem.ts < MEM_CACHE_TTL_MS)) {
+    return mem.data;
+  }
+
+  const kvKey = `cache:core:${verCore}`;
+  if (!forceFresh && env.PLANER_CACHE) {
+    try {
+      const cached = await env.PLANER_CACHE.get(kvKey, 'json');
+      if (cached && typeof cached === 'object' && Array.isArray(cached.Staff)) {
+        MEM_CACHE.coreData = { ver: verCore, ts: nowMs, data: cached };
+        return cached;
+      }
+    } catch (ignore) {}
+  }
+
   const [bRes, sRes, tRes, dRes, aRes, avRes, logRes] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM bureaus ORDER BY rowid'),
     env.DB.prepare('SELECT id, full_name, position, short_position, bureau_id, email, phone, role, telegram_chat_id, is_active, acting_head_mode, acting_head_from, acting_head_to FROM staff ORDER BY id'),
@@ -864,9 +1035,7 @@ async function readAllData(env, actor = null) {
     directoryOrgs = [];
   }
 
-  const clientsMeta = await readClientsMeta(env, actor);
-
-  return {
+  const core = {
     Bureaus: (bRes.results || []).map(mapBureauRow),
     Staff: (sRes.results || []).map(mapStaffRow),
     Tasks: tRes.results || [],
@@ -875,16 +1044,46 @@ async function readAllData(env, actor = null) {
     Availability: avRes.results || [],
     RecurringTemplates: [],
     AuditLog: logRes.results || [],
+    DirectoryOrgs: directoryOrgs
+  };
+
+  MEM_CACHE.coreData = { ver: verCore, ts: nowMs, data: core };
+  if (env.PLANER_CACHE) {
+    try {
+      await env.PLANER_CACHE.put(kvKey, JSON.stringify(core), { expirationTtl: KV_CACHE_TTL_SEC });
+    } catch (ignore) {}
+  }
+  return core;
+}
+
+async function readAllData(env, actor = null, opts = {}) {
+  const forceFresh = Boolean(opts.forceFresh);
+  const verCore = opts.verCore || await getSingleVersion(env, VER_KEY_CORE);
+  const verClients = opts.verClients || await getSingleVersion(env, VER_KEY_CLIENTS);
+  const [core, clientsMeta] = await Promise.all([
+    readCoreData(env, verCore, forceFresh),
+    readClientsMeta(env, actor, { verClients, forceFresh })
+  ]);
+
+  return {
+    Bureaus: core.Bureaus,
+    Staff: core.Staff,
+    Tasks: core.Tasks,
+    Directives: core.Directives,
+    Appointments: core.Appointments,
+    Availability: core.Availability,
+    RecurringTemplates: core.RecurringTemplates,
+    AuditLog: core.AuditLog,
     Clients: [],
     ClientCases: [],
     ClientsMode: 'server',
     ClientsMeta: clientsMeta,
-    DirectoryOrgs: directoryOrgs
+    DirectoryOrgs: core.DirectoryOrgs
   };
 }
 
 async function readFullDataForBackup(env) {
-  const base = await readAllData(env, null);
+  const base = await readAllData(env, null, { forceFresh: true });
   const [clRes, ccRes] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM clients ORDER BY updated_at DESC, full_name ASC'),
     env.DB.prepare('SELECT * FROM client_cases ORDER BY updated_at DESC, created_at DESC')
@@ -1214,7 +1413,23 @@ async function handleApiGet(request, url, env, ctx) {
   }
 
   await recalculateOverdueInD1(env, ctx);
-  const rawData = await readAllData(env, actor);
+  const { verCore, verClients } = await getVersionTokens(env);
+  const today = kyivNow().date;
+  const dataVersion = `${verCore}:${verClients}:${today}:${actor.staff.id}:${actor.role || 'USER'}:${actor.isActingHead ? 1 : 0}`;
+  const since = (url.searchParams.get('since') || '').trim();
+  const nocache = url.searchParams.get('nocache') === '1';
+
+  if (action === 'getAll' && !nocache && since && since === dataVersion) {
+    return jsonResponse({
+      ok: true,
+      notModified: true,
+      storage: 'd1',
+      dataVersion,
+      syncedAt: new Date().toISOString()
+    });
+  }
+
+  const rawData = await readAllData(env, actor, { verCore, verClients, forceFresh: nocache });
   const data = filterDataByActor(rawData, actor);
 
   if (action === 'getSheet') {
@@ -1234,6 +1449,7 @@ async function handleApiGet(request, url, env, ctx) {
   return jsonResponse({
     ok: true,
     storage: 'd1',
+    dataVersion,
     auth: {
       email: actor.email || '',
       staffId: actor.staff ? actor.staff.id : '',
@@ -1349,6 +1565,7 @@ async function handleApiPost(request, env, ctx) {
     }
     const hashed = await hashPin(newPin);
     await env.DB.prepare('UPDATE staff SET pin_code = ? WHERE id = ?').bind(hashed, st.id).run();
+    await bumpVersion(env, VER_KEY_CORE);
     await logAudit(env, actor, 'change_pin', 'Auth', st.id, `Змінено PIN-код для ${st.full_name}`);
     return jsonResponse({ ok: true });
   }
@@ -1361,6 +1578,7 @@ async function handleApiPost(request, env, ctx) {
     if (!st) return jsonResponse({ ok: false, error: 'Працівника не знайдено' }, 404);
     const defaultHash = await hashPin('1111');
     await env.DB.prepare('UPDATE staff SET pin_code = ? WHERE id = ?').bind(defaultHash, st.id).run();
+    await bumpVersion(env, VER_KEY_CORE);
     await logAudit(env, actor, 'reset_pin', 'Staff', st.id, `Скинуто PIN на 1111 для ${st.full_name}`);
     return jsonResponse({ ok: true });
   }
@@ -1388,6 +1606,7 @@ async function handleApiPost(request, env, ctx) {
     await env.DB.prepare(
       'UPDATE staff SET acting_head_mode = ?, acting_head_from = ?, acting_head_to = ? WHERE id = ?'
     ).bind(mode, dateFrom, dateTo, st.id).run();
+    await bumpVersion(env, VER_KEY_CORE);
     const updated = await env.DB.prepare('SELECT * FROM staff WHERE id = ? LIMIT 1').bind(st.id).first();
     const summaryText = mode === 'permanent'
       ? `Призначено постійним В.о. начальника відділу: ${st.full_name}`
@@ -1438,7 +1657,10 @@ async function handleApiPost(request, env, ctx) {
         env.DB.prepare('UPDATE client_cases SET case_year = ?, search_text = ? WHERE id = ?').bind(cy, st, r.id)
       );
     }
-    if (stmts.length) await env.DB.batch(stmts);
+    if (stmts.length) {
+      await env.DB.batch(stmts);
+      await Promise.all([bumpVersion(env, VER_KEY_CLIENTS), bumpVersion(env, VER_KEY_CORE)]);
+    }
 
     const hasMore = clRows.length >= batchLimit || ccRows.length >= batchLimit;
     return jsonResponse({
@@ -1500,6 +1722,7 @@ async function handleApiPost(request, env, ctx) {
       String(record.time_to || '')
     ).run();
     await logAudit(env, actor, 'upsert', 'Availability', avId, `${targetStaffId} на ${record.date}: ${record.status}`);
+    await bumpVersion(env, VER_KEY_CORE);
     return jsonResponse({ ok: true, record: Object.assign({}, record, { id: avId }) });
   }
 
@@ -1552,6 +1775,7 @@ async function handleApiPost(request, env, ctx) {
       );
     }
     await env.DB.batch(stmts);
+    await bumpVersion(env, VER_KEY_CORE);
     await logAudit(env, actor, 'upsert_range', 'Availability', staffId, `${staffId} (${dFrom} – ${dTo}): ${body.status}`);
     return jsonResponse({ ok: true, count: createdRecords.length, records: createdRecords });
   }
@@ -1585,6 +1809,7 @@ async function handleApiPost(request, env, ctx) {
         record.inactive_time_to || '', record.inactive_reason || ''
       ).run();
       await logAudit(env, actor, action, 'Bureaus', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} підрозділ ${record.short_name || record.name}`);
+      await bumpVersion(env, VER_KEY_CORE);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1612,6 +1837,7 @@ async function handleApiPost(request, env, ctx) {
         ahMode, ahFrom, ahTo
       ).run();
       await logAudit(env, actor, action, 'Staff', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} працівника ${record.full_name}`);
+      await bumpVersion(env, VER_KEY_CORE);
       return jsonResponse({ ok: true, record: Object.assign({}, record, { acting_head_mode: ahMode, acting_head_from: ahFrom, acting_head_to: ahTo }) });
     }
 
@@ -1670,6 +1896,7 @@ async function handleApiPost(request, env, ctx) {
       ).run();
       if (action === 'create') ctx.waitUntil(notifyTelegramOnCreate(env, 'Tasks', record));
       await logAudit(env, actor, action, 'Tasks', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} завдання: ${record.title} (${record.status})`);
+      await bumpVersion(env, VER_KEY_CORE);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1711,6 +1938,7 @@ async function handleApiPost(request, env, ctx) {
       ).run();
       if (action === 'create') ctx.waitUntil(notifyTelegramOnCreate(env, 'Directives', record));
       await logAudit(env, actor, action, 'Directives', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} доручення: ${record.askod_ref || record.summary}`);
+      await bumpVersion(env, VER_KEY_CORE);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1779,6 +2007,7 @@ async function handleApiPost(request, env, ctx) {
       }
 
       await logAudit(env, actor, action, 'Appointments', record.id, `${action === 'create' ? 'Записано' : 'Оновлено'} ${record.client_name} на ${record.visit_date} ${record.visit_time} (${record.status})`);
+      await bumpVersion(env, VER_KEY_CORE);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1797,6 +2026,7 @@ async function handleApiPost(request, env, ctx) {
         String(record.day_trigger || '1'), record.target_bureau_ids || 'ALL', toBoolInt(record.is_active, 1)
       ).run();
       await logAudit(env, actor, action, 'RecurringTemplates', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} шаблон: ${record.title}`);
+      await bumpVersion(env, VER_KEY_CORE);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1832,6 +2062,7 @@ async function handleApiPost(request, env, ctx) {
         derived.full_name_lower, derived.sort_name, derived.phone_digits, derived.phone_tail9, derived.search_text
       ).run();
       await logAudit(env, actor, action, 'Clients', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} клієнта: ${record.full_name}`);
+      await Promise.all([bumpVersion(env, VER_KEY_CLIENTS), bumpVersion(env, VER_KEY_CORE)]);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1905,6 +2136,7 @@ async function handleApiPost(request, env, ctx) {
         record.intake_channel
       ).run();
       await logAudit(env, actor, action, 'ClientCases', record.id, `${action === 'create' ? 'Створено' : 'Оновлено'} справу БВПД: ${record.kias_number || record.case_title || record.id}`);
+      await Promise.all([bumpVersion(env, VER_KEY_CLIENTS), bumpVersion(env, VER_KEY_CORE)]);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1926,6 +2158,7 @@ async function handleApiPost(request, env, ctx) {
         record.court_fee_info || '', record.notes || '', toBoolInt(record.is_active, 1), record.updated_at
       ).run();
       await logAudit(env, actor, action, 'DirectoryOrgs', record.id, `${action === 'create' ? 'Додано' : 'Оновлено'} установу в довіднику: ${record.name || record.id}`);
+      await bumpVersion(env, VER_KEY_CORE);
       return jsonResponse({ ok: true, record });
     }
 
@@ -1975,6 +2208,11 @@ async function handleApiPost(request, env, ctx) {
       await env.DB.prepare('DELETE FROM client_cases WHERE client_id = ?').bind(delId).run();
     }
     await logAudit(env, actor, 'delete', sheet, delId, `Видалено запис ${delId} з ${sheet}`);
+    if (sheet === 'Clients' || sheet === 'ClientCases') {
+      await Promise.all([bumpVersion(env, VER_KEY_CLIENTS), bumpVersion(env, VER_KEY_CORE)]);
+    } else {
+      await bumpVersion(env, VER_KEY_CORE);
+    }
     return jsonResponse({ ok: true });
   }
 
@@ -2155,7 +2393,10 @@ async function handleNakaz10Cases(request, url, env) {
         )
       );
     }
-    if (stmts.length) await env.DB.batch(stmts);
+    if (stmts.length) {
+      await env.DB.batch(stmts);
+      await Promise.all([bumpVersion(env, VER_KEY_CLIENTS), bumpVersion(env, VER_KEY_CORE)]);
+    }
     return jsonResponse({ ok: true, synced: stmts.length, remaining: Math.max(0, rawList.length - list.length) });
   }
 
@@ -2797,7 +3038,7 @@ function evaluateKiasQuality(rec, todayIso) {
 
   // 4. Semantic mismatch between Вид послуги КІАС and summary (WARNING)
   if (prelim === 'Надано БППД' && summaryLower) {
-    if (/(представництв\w*\s+інтерес|захист\w*\s+інтерес|призначен\w*\s+адвокат|уповноважен\w*\s+працівник|складенн\w*\s+документів\s+процесуальн)/i.test(summaryLower)) {
+    if (/(представництв[а-яіїєґ']*\s+інтерес|захист[а-яіїєґ']*\s+інтерес|призначен[а-яіїєґ']*\s+адвокат|уповноважен[а-яіїєґ']*\s+працівник|складенн[а-яіїєґ']*\s+документів\s+процесуальн)/i.test(summaryLower)) {
       flags.push('kias_service_summary_conflict');
     }
   } else if (prelim === 'Прийнято заяву про надання БВПД' && summaryLower) {
@@ -2811,7 +3052,7 @@ function evaluateKiasQuality(rec, todayIso) {
   const combinedHintText = `${summaryLower} ${categoryLower}`;
   let hasCharHint = false;
   if (rawChar === 'Клієнт не належить до жодної з запропонованих категорій') {
-    if (/(убд\b|ветеран|військовослужб|учасник\w*\s+бойов|впо\b|внутрішньо\s+переміщ|переселен|інвалід|мсек|домашн\w*\s+насильств|зникл\w*\s+безвісти|військовополон|загибл\w*\s+(захисн|військов))/i.test(combinedHintText)) {
+    if (/(^|[^а-яіїєґa-z])(убд|впо)([^а-яіїєґa-z]|$)|(ветеран|військовослужб|учасник[а-яіїєґ']*\s+бойов|внутрішньо\s+переміщ|переселен|інвалід|мсек|домашн[а-яіїєґ']*\s+насильств|зникл[а-яіїєґ']*\s+безвісти|військовополон|загибл[а-яіїєґ']*\s+(захисн|військов))/i.test(combinedHintText)) {
       flags.push('char_summary_hint');
       hasCharHint = true;
     }
@@ -3026,6 +3267,80 @@ function mapKiasRecordRow(r) {
   };
 }
 
+async function readKiasFilterOptions(env, scope, verKias) {
+  const scopeKey = scope.isAdmin ? 'all' : `own:${scope.ownJuristLower}`;
+  const memKey = `${verKias}:${scopeKey}`;
+  const nowMs = Date.now();
+  const cachedMem = MEM_CACHE.kiasOpts.get(memKey);
+  if (cachedMem && (nowMs - cachedMem.ts < MEM_CACHE_TTL_MS * 5)) {
+    return cachedMem.data;
+  }
+
+  const kvKey = `cache:kias_opts:${verKias}:all`;
+  if (scope.isAdmin && env.PLANER_CACHE) {
+    try {
+      const kvVal = await env.PLANER_CACHE.get(kvKey, 'json');
+      if (kvVal && kvVal.filterOptions) {
+        memMapSet(MEM_CACHE.kiasOpts, memKey, { ts: nowMs, data: kvVal }, 30);
+        return kvVal;
+      }
+    } catch (ignore) {}
+  }
+
+  const optWhereSql = scope.isAdmin ? '' : 'WHERE jurist_name_lower = ?';
+  const optBinds = scope.isAdmin ? [] : [scope.ownJuristLower];
+  const stmts = [
+    env.DB.prepare(`SELECT DISTINCT record_year FROM kias_records ${optWhereSql} ORDER BY record_year DESC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT bureau FROM kias_records ${optWhereSql} ORDER BY bureau ASC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT case_state FROM kias_records ${optWhereSql} ORDER BY case_state ASC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT question_category FROM kias_records ${optWhereSql} ORDER BY question_category ASC`).bind(...optBinds),
+    env.DB.prepare(`SELECT DISTINCT preliminary_review_type FROM kias_records ${optWhereSql} ORDER BY preliminary_review_type ASC`).bind(...optBinds)
+  ];
+  if (scope.isAdmin) {
+    stmts.push(
+      env.DB.prepare('SELECT full_name FROM staff WHERE is_active = 1'),
+      env.DB.prepare("SELECT DISTINCT jurist_name FROM kias_records WHERE jurist_name <> '' ORDER BY jurist_name ASC"),
+      env.DB.prepare('SELECT * FROM kias_imports ORDER BY uploaded_at DESC LIMIT 12')
+    );
+  } else {
+    stmts.push(
+      env.DB.prepare('SELECT id, filename, uploaded_at, period_from, period_to FROM kias_imports ORDER BY uploaded_at DESC LIMIT 1')
+    );
+  }
+
+  const res = await env.DB.batch(stmts);
+  let i = 0;
+  const years = (res[i++]?.results || []).map((r) => r.record_year).filter(Boolean);
+  const bureaus = (res[i++]?.results || []).map((r) => r.bureau).filter(Boolean);
+  const states = (res[i++]?.results || []).map((r) => r.case_state).filter(Boolean);
+  const categories = (res[i++]?.results || []).map((r) => r.question_category).filter(Boolean);
+  const prelimTypes = (res[i++]?.results || []).map((r) => r.preliminary_review_type);
+
+  let jurists = [];
+  let imports = [];
+  let activeStaffList = [];
+  if (scope.isAdmin) {
+    activeStaffList = (res[i++]?.results || []).map((s) => normalizeKiasPersonName(s.full_name).lower).filter(Boolean);
+    jurists = (res[i++]?.results || []).map((r) => r.jurist_name).filter(Boolean);
+    imports = res[i++]?.results || [];
+  } else {
+    imports = res[i++]?.results || [];
+  }
+
+  const data = {
+    filterOptions: { years, bureaus, states, categories, prelimTypes, jurists },
+    imports,
+    activeStaffList
+  };
+  memMapSet(MEM_CACHE.kiasOpts, memKey, { ts: nowMs, data }, 30);
+  if (scope.isAdmin && env.PLANER_CACHE) {
+    try {
+      await env.PLANER_CACHE.put(kvKey, JSON.stringify(data), { expirationTtl: KIAS_KV_CACHE_TTL_SEC });
+    } catch (ignore) {}
+  }
+  return data;
+}
+
 async function handleKiasSummary(request, url, env) {
   const actor = await resolveAccessActor(request, env);
   const scope = getKiasScope(actor);
@@ -3033,9 +3348,36 @@ async function handleKiasSummary(request, url, env) {
     return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
   }
 
+  const verKias = await getSingleVersion(env, VER_KEY_KIAS);
+  const sigPairs = [];
+  for (const [k, v] of Array.from(url.searchParams.entries()).sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))) {
+    if (!v || v === 'ALL' || k === '_' || k === 't' || k === 'nocache') continue;
+    sigPairs.push(`${k}=${v}`);
+  }
+  const filterSig = sigPairs.join('&');
+  const scopeKey = scope.isAdmin ? 'all' : `own:${scope.ownJuristLower}`;
+  const cacheKey = `${verKias}:${scopeKey}:${filterSig}`;
+  const nowMs = Date.now();
+
+  const memHit = MEM_CACHE.kiasSummary.get(cacheKey);
+  if (memHit && (nowMs - memHit.ts < MEM_CACHE_TTL_MS * 5)) {
+    return jsonResponse(memHit.payload);
+  }
+
+  const isLowCardAdmin = scope.isAdmin && (filterSig === '' || /^year=[^&]*$/.test(filterSig));
+  const kvKey = `cache:kias_sum:${cacheKey}`;
+  if (isLowCardAdmin && env.PLANER_CACHE) {
+    try {
+      const kvVal = await env.PLANER_CACHE.get(kvKey, 'json');
+      if (kvVal && kvVal.ok) {
+        memMapSet(MEM_CACHE.kiasSummary, cacheKey, { ts: nowMs, payload: kvVal }, 50);
+        return jsonResponse(kvVal);
+      }
+    } catch (ignore) {}
+  }
+
   const { whereSql, binds } = buildKiasWhere(url, scope, { skipExtraFilters: false });
-  const optWhereSql = scope.isAdmin ? '' : 'WHERE jurist_name_lower = ?';
-  const optBinds = scope.isAdmin ? [] : [scope.ownJuristLower];
+  const optsData = await readKiasFilterOptions(env, scope, verKias);
 
   const stmts = [
     env.DB.prepare(
@@ -3106,12 +3448,7 @@ async function handleKiasSummary(request, url, env) {
       `SELECT client_characteristics, COUNT(*) AS cnt
        FROM kias_records r ${whereSql}
        GROUP BY client_characteristics`
-    ).bind(...binds),
-    env.DB.prepare(`SELECT DISTINCT record_year FROM kias_records ${optWhereSql} ORDER BY record_year DESC`).bind(...optBinds),
-    env.DB.prepare(`SELECT DISTINCT bureau FROM kias_records ${optWhereSql} ORDER BY bureau ASC`).bind(...optBinds),
-    env.DB.prepare(`SELECT DISTINCT case_state FROM kias_records ${optWhereSql} ORDER BY case_state ASC`).bind(...optBinds),
-    env.DB.prepare(`SELECT DISTINCT question_category FROM kias_records ${optWhereSql} ORDER BY question_category ASC`).bind(...optBinds),
-    env.DB.prepare(`SELECT DISTINCT preliminary_review_type FROM kias_records ${optWhereSql} ORDER BY preliminary_review_type ASC`).bind(...optBinds)
+    ).bind(...binds)
   ];
 
   if (scope.isAdmin) {
@@ -3131,10 +3468,7 @@ async function handleKiasSummary(request, url, env) {
          FROM kias_records r ${whereSql}
          GROUP BY jurist_name_lower
          ORDER BY total DESC`
-      ).bind(...binds),
-      env.DB.prepare('SELECT full_name FROM staff WHERE is_active = 1'),
-      env.DB.prepare('SELECT DISTINCT jurist_name FROM kias_records WHERE jurist_name <> \'\' ORDER BY jurist_name ASC'),
-      env.DB.prepare('SELECT * FROM kias_imports ORDER BY uploaded_at DESC LIMIT 12')
+      ).bind(...binds)
     );
   }
 
@@ -3162,20 +3496,10 @@ async function handleKiasSummary(request, url, env) {
     .map(([name, cnt]) => ({ name, cnt }))
     .sort((a, b) => b.cnt - a.cnt);
 
-  const years = (res[i++]?.results || []).map((r) => r.record_year).filter(Boolean);
-  const bureaus = (res[i++]?.results || []).map((r) => r.bureau).filter(Boolean);
-  const states = (res[i++]?.results || []).map((r) => r.case_state).filter(Boolean);
-  const categories = (res[i++]?.results || []).map((r) => r.question_category).filter(Boolean);
-  const prelimTypes = (res[i++]?.results || []).map((r) => r.preliminary_review_type);
-
   let byJurist = [];
-  let jurists = [];
-  let imports = [];
   if (scope.isAdmin) {
     const jRows = res[i++]?.results || [];
-    const activeStaffSet = new Set(
-      (res[i++]?.results || []).map((s) => normalizeKiasPersonName(s.full_name).lower).filter(Boolean)
-    );
+    const activeStaffSet = new Set(optsData.activeStaffList || []);
     byJurist = jRows.map((r) => ({
       jurist_name_lower: r.jurist_name_lower || '',
       jurist_name: r.jurist_name || '(не вказано)',
@@ -3190,14 +3514,9 @@ async function handleKiasSummary(request, url, env) {
       openIssues: Number(r.open_issues) || 0,
       isActiveStaff: activeStaffSet.has(r.jurist_name_lower || '')
     }));
-    jurists = (res[i++]?.results || []).map((r) => r.jurist_name).filter(Boolean);
-    imports = res[i++]?.results || [];
-  } else {
-    const impRes = await env.DB.prepare('SELECT id, filename, uploaded_at, period_from, period_to FROM kias_imports ORDER BY uploaded_at DESC LIMIT 1').all();
-    imports = impRes.results || [];
   }
 
-  return jsonResponse({
+  const payload = {
     ok: true,
     scope: scope.isAdmin ? 'all' : 'own',
     ownJuristName: scope.staff.full_name || '',
@@ -3225,9 +3544,18 @@ async function handleKiasSummary(request, url, env) {
       byCharacteristics,
       byJurist
     },
-    filterOptions: { years, bureaus, states, categories, prelimTypes, jurists },
-    imports
-  });
+    filterOptions: optsData.filterOptions,
+    imports: optsData.imports
+  };
+
+  memMapSet(MEM_CACHE.kiasSummary, cacheKey, { ts: nowMs, payload }, 50);
+  if (isLowCardAdmin && env.PLANER_CACHE) {
+    try {
+      await env.PLANER_CACHE.put(kvKey, JSON.stringify(payload), { expirationTtl: KIAS_KV_CACHE_TTL_SEC });
+    } catch (ignore) {}
+  }
+
+  return jsonResponse(payload);
 }
 
 async function handleKiasQuality(request, url, env) {
@@ -3235,6 +3563,14 @@ async function handleKiasQuality(request, url, env) {
   const scope = getKiasScope(actor);
   if (!scope) {
     return jsonResponse({ ok: false, error: 'Потрібна авторизація', authRequired: true }, 401);
+  }
+
+  const verKias = await getSingleVersion(env, VER_KEY_KIAS);
+  const qKey = `${verKias}:${scope.isAdmin ? 'all' : scope.ownJuristLower}:${url.search}`;
+  const nowMs = Date.now();
+  const cachedMem = MEM_CACHE.kiasQuality.get(qKey);
+  if (cachedMem && (nowMs - cachedMem.ts < 300000)) {
+    return jsonResponse(cachedMem.payload);
   }
 
   const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
@@ -3293,7 +3629,7 @@ async function handleKiasQuality(request, url, env) {
   const items = (res[1]?.results || []).map(mapKiasRecordRow);
   const total = Number(res[2]?.results?.[0]?.cnt || 0);
 
-  return jsonResponse({
+  const payload = {
     ok: true,
     scope: scope.isAdmin ? 'all' : 'own',
     ruleCounts: {
@@ -3321,7 +3657,9 @@ async function handleKiasQuality(request, url, env) {
     items,
     total,
     hasMore: offset + items.length < total
-  });
+  };
+  memMapSet(MEM_CACHE.kiasQuality, qKey, { ts: nowMs, payload }, 50);
+  return jsonResponse(payload);
 }
 
 async function handleKiasRecords(request, url, env) {
@@ -3384,6 +3722,7 @@ async function handleKiasImportStart(request, env) {
 
   if (importMode === 'replace') {
     await env.DB.prepare('DELETE FROM kias_records').run();
+    await bumpVersion(env, VER_KEY_KIAS);
   }
 
   await env.DB.prepare(
@@ -3611,13 +3950,14 @@ async function handleKiasImportFinalize(request, env) {
   const updatedCount = Math.max(0, Number(body.updatedCount) || 0);
   const fixedIssuesCount = Math.max(0, Number(body.fixedIssuesCount) || 0);
 
-  // Flag same-day duplicate submissions in SQL using idx_kias_dup
+  // Flag same-day duplicate submissions in SQL using idx_kias_dup (scoped to rows from this import)
   await env.DB.prepare(
     `UPDATE kias_records
      SET quality_flags = CASE WHEN quality_flags = '' THEN 'same_day_dup' ELSE quality_flags || ',same_day_dup' END,
          quality_severity = CASE WHEN quality_severity = 'critical' THEN 'critical' ELSE 'warning' END,
          issues_count = issues_count + 1
-     WHERE client_full_name_lower <> ''
+     WHERE last_import_id = ?
+       AND client_full_name_lower <> ''
        AND (',' || quality_flags || ',') NOT LIKE '%,same_day_dup,%'
        AND EXISTS (
          SELECT 1 FROM kias_records k2
@@ -3627,21 +3967,21 @@ async function handleKiasImportFinalize(request, env) {
            AND k2.question_category = kias_records.question_category
            AND k2.registration_number <> kias_records.registration_number
        )`
-  ).run();
+  ).bind(importId).run();
 
-  const [periodRes, dupCntRes] = await env.DB.batch([
-    env.DB.prepare(
-      "SELECT MIN(NULLIF(registered_at, '')) AS min_d, MAX(NULLIF(registered_at, '')) AS max_d FROM kias_records WHERE last_import_id = ?"
-    ).bind(importId),
-    env.DB.prepare(
-      "SELECT COUNT(*) AS cnt FROM kias_records WHERE last_import_id = ? AND (',' || quality_flags || ',') LIKE '%,same_day_dup,%'"
-    ).bind(importId)
-  ]);
+  const statsRes = await env.DB.prepare(
+    `SELECT
+       MIN(NULLIF(registered_at, '')) AS min_d,
+       MAX(NULLIF(registered_at, '')) AS max_d,
+       SUM(CASE WHEN (',' || quality_flags || ',') LIKE '%,same_day_dup,%' THEN 1 ELSE 0 END) AS dup_cnt
+     FROM kias_records
+     WHERE last_import_id = ?`
+  ).bind(importId).first();
 
-  const pRow = periodRes?.results?.[0] || {};
+  const pRow = statsRes || {};
   const periodFrom = pRow.min_d || '';
   const periodTo = pRow.max_d || '';
-  const sameDayDupRows = Number(dupCntRes?.results?.[0]?.cnt || 0);
+  const sameDayDupRows = Number(pRow.dup_cnt || 0);
 
   await env.DB.prepare(
     `UPDATE kias_imports
@@ -3650,6 +3990,7 @@ async function handleKiasImportFinalize(request, env) {
   ).bind(totalRows, insertedCount, updatedCount, fixedIssuesCount, periodFrom, periodTo, importId).run();
 
   const impRow = await env.DB.prepare('SELECT * FROM kias_imports WHERE id = ? LIMIT 1').bind(importId).first();
+  await Promise.all([bumpVersion(env, VER_KEY_KIAS), bumpVersion(env, VER_KEY_CORE)]);
   await logAudit(
     env,
     actor,
@@ -3701,6 +4042,7 @@ async function handleKiasReview(request, env) {
   await env.DB.prepare(
     'UPDATE kias_records SET review_status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ? WHERE registration_number = ?'
   ).bind(reviewStatus, reviewNote, reviewedBy, now.iso, regNum).run();
+  await bumpVersion(env, VER_KEY_KIAS);
 
   const updated = await env.DB.prepare('SELECT * FROM kias_records WHERE registration_number = ? LIMIT 1').bind(regNum).first();
   return jsonResponse({ ok: true, record: mapKiasRecordRow(updated) });

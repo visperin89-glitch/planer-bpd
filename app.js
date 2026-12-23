@@ -312,6 +312,7 @@
     storageMode: 'local',
     clientsMode: 'local', // 'local' | 'server'
     lastFingerprint: '',
+    lastDataVersion: '',
     activeView: 'home',
     syncMode: 'local', // 'cloud' | 'local' | 'syncing'
     lastSyncedAt: null,
@@ -1089,7 +1090,12 @@
     updateSyncBadge();
 
     var sep = apiUrl.indexOf('?') === -1 ? '?' : '&';
-    var requestUrl = apiUrl + sep + 'action=getAll' + ((!silent && apiUrl === '/api') ? '&nocache=1' : '');
+    var requestUrl = apiUrl + sep + 'action=getAll';
+    if (!silent && apiUrl === '/api') {
+      requestUrl += '&nocache=1';
+    } else if (silent && apiUrl === '/api' && state.lastDataVersion) {
+      requestUrl += '&since=' + encodeURIComponent(state.lastDataVersion);
+    }
     return flushOfflineOutbox().then(function () {
       return fetch(requestUrl, { method: 'GET', credentials: 'same-origin', redirect: 'follow' });
     })
@@ -1130,8 +1136,16 @@
           }
           return false;
         }
+        if (res && res.ok && res.notModified) {
+          if (res.dataVersion) state.lastDataVersion = res.dataVersion;
+          state.syncMode = loadOutbox().length ? 'local' : 'cloud';
+          state.lastSyncedAt = new Date();
+          updateSyncBadge();
+          return false;
+        }
         if (!res || !res.ok || !res.data) throw new Error((res && res.error) || 'Некоректна відповідь сервера');
         var prevFp = state.lastFingerprint;
+        if (res.dataVersion) state.lastDataVersion = res.dataVersion;
         if (res.auth) state.accessAuth = res.auth;
         state.storageMode = res.storage || (getApiUrl() === '/api' ? 'd1' : 'sheets');
         state.clientsMode = (res.data && res.data.ClientsMode) || (state.storageMode === 'd1' ? 'server' : 'local');
@@ -1697,6 +1711,7 @@
   }
 
   function showAuthScreen() {
+    state.lastDataVersion = '';
     populateLoginSelect();
     document.getElementById('auth-overlay').classList.remove('hidden');
     document.getElementById('app-shell').classList.add('hidden');
@@ -12625,7 +12640,7 @@
       if (state.currentUser && !document.hidden && getApiUrl()) {
         loadData(true);
       }
-    }, 60000);
+    }, 120000);
 
     setTimeout(function () {
       checkForAppUpdate({});

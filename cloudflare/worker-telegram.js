@@ -178,11 +178,19 @@ async function notifyTelegramTaskOverdue(env, task) {
   });
 }
 
+async function bumpCoreVersion(env) {
+  if (!env.PLANER_CACHE) return;
+  try {
+    const nextVer = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    await env.PLANER_CACHE.put('ver:core', nextVer);
+  } catch (ignore) {}
+}
+
 async function recalculateOverdue(env, nowInfo) {
   const todayIso = typeof nowInfo === 'string' ? nowInfo : nowInfo.date;
   const nowTime = (typeof nowInfo === 'object' && nowInfo.time) ? nowInfo.time : '00:00';
 
-  await env.DB.batch([
+  const [tRes, dRes] = await env.DB.batch([
     env.DB.prepare(
       "UPDATE tasks SET status = 'Прострочено', overdue_notified = 1 WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(todayIso, todayIso, nowTime),
@@ -190,6 +198,9 @@ async function recalculateOverdue(env, nowInfo) {
       "UPDATE directives SET status = 'Прострочено' WHERE deadline <> '' AND (deadline < ? OR (deadline = ? AND deadline_time <> '' AND deadline_time < ?)) AND status NOT IN ('Виконано', 'Прострочено')"
     ).bind(todayIso, todayIso, nowTime)
   ]);
+  if ((tRes?.meta?.changes || 0) > 0 || (dRes?.meta?.changes || 0) > 0) {
+    await bumpCoreVersion(env);
+  }
 }
 
 function fmtDeadlineTg(dDate, dTime) {
@@ -389,6 +400,7 @@ async function handleCallbackQuery(env, cq) {
     const newStatus = act === 'done' ? 'Виконано' : 'В роботі';
     const closedAt = act === 'done' ? kyivNow().iso : '';
     await env.DB.prepare('UPDATE tasks SET status = ?, closed_at = COALESCE(NULLIF(?, \'\'), closed_at) WHERE id = ?').bind(newStatus, closedAt, entityId).run();
+    await bumpCoreVersion(env);
     await logAudit(env, actorId, actorName, 'tg_status', 'Tasks', entityId, `Telegram: статус завдання -> ${newStatus}`);
     toast = act === 'done' ? 'Завдання: Виконано' : 'Завдання прийнято: В роботі';
     statusBadge = `\n\n<i>Статус у планері оновлено: ${escTg(newStatus)}</i>`;
@@ -405,6 +417,7 @@ async function handleCallbackQuery(env, cq) {
     }
     const newStatus = act === 'done' ? 'Виконано' : 'В роботі';
     await env.DB.prepare('UPDATE directives SET status = ? WHERE id = ?').bind(newStatus, entityId).run();
+    await bumpCoreVersion(env);
     await logAudit(env, actorId, actorName, 'tg_status', 'Directives', entityId, `Telegram: статус доручення -> ${newStatus}`);
     toast = act === 'done' ? 'Доручення: Виконано' : 'Доручення прийнято: В роботі';
     statusBadge = `\n\n<i>Статус у планері оновлено: ${escTg(newStatus)}</i>`;
@@ -421,6 +434,7 @@ async function handleCallbackQuery(env, cq) {
     }
     const newStatus = act === 'done' ? 'Прийом відбувся' : "Клієнт не з'явився";
     await env.DB.prepare('UPDATE appointments SET status = ? WHERE id = ?').bind(newStatus, entityId).run();
+    await bumpCoreVersion(env);
     await logAudit(env, actorId, actorName, 'tg_status', 'Appointments', entityId, `Telegram: статус прийому -> ${newStatus}`);
     toast = `Прийом: ${newStatus}`;
     statusBadge = `\n\n<i>Відмітка збережена: ${escTg(newStatus)}</i>`;
@@ -480,6 +494,7 @@ async function handleUpdate(env, update) {
     }
     await env.PLANER_CACHE.delete(kvKey);
     await env.DB.prepare('UPDATE staff SET telegram_chat_id = ? WHERE id = ?').bind(chatId, st.id).run();
+    await bumpCoreVersion(env);
     await logAudit(env, st.id, st.full_name, 'tg_bind', 'Staff', st.id, `Прив'язано Telegram Chat ID ${chatId} за одноразовим кодом`);
     await sendTelegram(
       env,

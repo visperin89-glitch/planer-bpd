@@ -308,3 +308,4 @@ CREATE INDEX IF NOT EXISTS idx_kias_state ON kias_records(case_state, registered
 CREATE INDEX IF NOT EXISTS idx_kias_severity ON kias_records(quality_severity, jurist_name_lower, registered_at DESC);
 CREATE INDEX IF NOT EXISTS idx_kias_review ON kias_records(review_status, jurist_name_lower);
 CREATE INDEX IF NOT EXISTS idx_kias_dup ON kias_records(registered_at, client_full_name_lower, aid_type, question_category);
+CREATE INDEX IF NOT EXISTS idx_kias_import_id ON kias_records(last_import_id);

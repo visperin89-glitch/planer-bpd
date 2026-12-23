@@ -1,0 +1,16 @@
+.git
+.gitignore
+.assetsignore
+2026
+backend
+cloudflare
+nakaz_ypp
+tityl redag
+Довідник категорії права
+README.md
+*.docx
+*.pdf
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

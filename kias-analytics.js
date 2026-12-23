@@ -145,7 +145,8 @@
     scope: 'own',
     ownJuristName: '',
     summaryLoading: false,
-    summaryError: ''
+    summaryError: '',
+    lastLoadedAt: 0
   };
 
   var searchTimers = { quality: null, records: null };
@@ -1733,6 +1734,7 @@
     try {
       var res = await ctx.apiGetJson('/kias/summary', buildQueryParams({}));
       kiasState.summaryData = res.summary || null;
+      if (res.summary) kiasState.lastLoadedAt = Date.now();
       kiasState.filterOptions = res.filterOptions || {};
       kiasState.imports = res.imports || [];
       kiasState.scope = res.scope || 'own';
@@ -1828,6 +1830,7 @@
       kiasState.qualityItems = [];
       kiasState.recordsItems = [];
       kiasState.summaryData = null;
+      kiasState.lastLoadedAt = 0;
     } else if (!kiasState.tab) {
       kiasState.tab = isAdm ? 'overview' : 'quality';
     }
@@ -1836,6 +1839,10 @@
         '<div class="p-gutter-lg rounded-lg border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-center font-body text-body-md">' +
           'Модуль «Аналітика КІАС» потребує підключеного сервера Cloudflare D1 (API не налаштовано).' +
         '</div>';
+      return;
+    }
+    if (kiasState.summaryData && kiasState.lastLoadedAt && (Date.now() - kiasState.lastLoadedAt < 300000) && !kiasState.summaryLoading) {
+      renderHtmlOnly(container, ctx);
       return;
     }
     loadAllAndRender(container, ctx);
